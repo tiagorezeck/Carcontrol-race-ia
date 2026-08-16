@@ -1,0 +1,929 @@
+{
+  "versao": "2.0.0",
+  "ultimoBackup": "2026-03-26T19:44:19.449Z",
+  "contadorOS": 7,
+  "workflowStages": [
+    {
+      "id": "wf_agendamento",
+      "label": "Agendamento",
+      "color": "blue-500",
+      "order": 0
+    },
+    {
+      "id": "wf_checkin",
+      "label": "Check-in",
+      "color": "purple-500",
+      "order": 1
+    },
+    {
+      "id": "wf_diagnostico",
+      "label": "Diagnóstico",
+      "color": "indigo-500",
+      "order": 2
+    },
+    {
+      "id": "wf_orcamento",
+      "label": "Orçamento",
+      "color": "amber-500",
+      "order": 3
+    },
+    {
+      "id": "wf_execucao",
+      "label": "Execução",
+      "color": "orange-500",
+      "order": 4
+    },
+    {
+      "id": "wf_testes",
+      "label": "Testes",
+      "color": "emerald-500",
+      "order": 5
+    },
+    {
+      "id": "wf_finalizacao",
+      "label": "Finalização",
+      "color": "teal-600",
+      "order": 6
+    }
+  ],
+  "automationRules": [
+    {
+      "id": "rule1",
+      "trigger": "proposta_aprovada",
+      "action": "move_to_stage",
+      "targetStageId": "st4",
+      "active": true
+    },
+    {
+      "id": "rule2",
+      "trigger": "diagnostico_salvo",
+      "action": "move_to_stage",
+      "targetStageId": "st3",
+      "active": true
+    }
+  ],
+  "clientes": [
+    {
+      "id": "c1",
+      "nome": "João Silva",
+      "telefone": "(11) 99999-1234",
+      "email": "joao@email.com",
+      "criadoEm": "2025-01-10"
+    },
+    {
+      "id": "c2",
+      "nome": "Maria Oliveira",
+      "telefone": "(11) 98888-5678",
+      "criadoEm": "2025-02-15"
+    },
+    {
+      "id": "c3",
+      "nome": "Carlos Souza",
+      "telefone": "(11) 97777-9012",
+      "criadoEm": "2025-03-01"
+    },
+    {
+      "id": "c4",
+      "nome": "Ana Costa",
+      "telefone": "(11) 96666-3456",
+      "criadoEm": "2025-03-05"
+    }
+  ],
+  "carros": [
+    {
+      "id": "car1",
+      "clienteId": "c1",
+      "placa": "ABC-1D23",
+      "marca": "Fiat",
+      "modelo": "Uno",
+      "ano": 2019,
+      "cor": "Prata",
+      "km": 45000
+    },
+    {
+      "id": "car2",
+      "clienteId": "c2",
+      "placa": "DEF-4G56",
+      "marca": "VW",
+      "modelo": "Gol",
+      "ano": 2021,
+      "cor": "Branco",
+      "km": 28000
+    },
+    {
+      "id": "car3",
+      "clienteId": "c3",
+      "placa": "GHI-7H89",
+      "marca": "Chevrolet",
+      "modelo": "Onix",
+      "ano": 2022,
+      "cor": "Preto",
+      "km": 15000
+    },
+    {
+      "id": "car4",
+      "clienteId": "c4",
+      "placa": "JKL-0I12",
+      "marca": "Toyota",
+      "modelo": "Corolla",
+      "ano": 2020,
+      "cor": "Cinza",
+      "km": 62000
+    },
+    {
+      "id": "car5",
+      "clienteId": "c1",
+      "placa": "MNO-3J45",
+      "marca": "Honda",
+      "modelo": "Civic",
+      "ano": 2023,
+      "cor": "Azul",
+      "km": 8000
+    }
+  ],
+  "mecanicos": [
+    {
+      "id": "m1",
+      "nome": "Pedro Mecânico",
+      "especialidade": "Motor",
+      "ativo": true,
+      "criadoEm": "2024-01-01",
+      "telefone": "(11) 91111-1111"
+    },
+    {
+      "id": "m2",
+      "nome": "Roberto Freios",
+      "especialidade": "Freios e Suspensão",
+      "ativo": true,
+      "criadoEm": "2024-01-01",
+      "telefone": "(11) 92222-2222"
+    },
+    {
+      "id": "m3",
+      "nome": "Lucas Elétrica",
+      "especialidade": "Elétrica",
+      "ativo": true,
+      "criadoEm": "2024-06-01"
+    }
+  ],
+  "fornecedores": [
+    {
+      "id": "f1",
+      "nome": "AutoPeças Central",
+      "telefone": "(11) 3333-4444",
+      "segmento": "Peças gerais"
+    },
+    {
+      "id": "f2",
+      "nome": "Distribuidora de Óleos",
+      "telefone": "(11) 3333-5555",
+      "segmento": "Lubrificantes"
+    }
+  ],
+  "produtos": [
+    {
+      "id": "p1",
+      "nome": "Óleo Motor 5W30 (1L)",
+      "codigo": "OL001",
+      "categoria": "Lubrificantes",
+      "unidade": "un",
+      "precoCusto": 25,
+      "precoVenda": 45,
+      "estoque": 30,
+      "estoqueMinimo": 10,
+      "fornecedorId": "f2",
+      "ativo": true
+    },
+    {
+      "id": "p2",
+      "nome": "Filtro de Óleo",
+      "codigo": "FO001",
+      "categoria": "Filtros",
+      "unidade": "un",
+      "precoCusto": 18,
+      "precoVenda": 35,
+      "estoque": 15,
+      "estoqueMinimo": 5,
+      "fornecedorId": "f1",
+      "ativo": true
+    },
+    {
+      "id": "p3",
+      "nome": "Pastilha de Freio Dianteira",
+      "codigo": "PF001",
+      "categoria": "Freios",
+      "unidade": "jg",
+      "precoCusto": 65,
+      "precoVenda": 120,
+      "estoque": 8,
+      "estoqueMinimo": 3,
+      "fornecedorId": "f1",
+      "ativo": true
+    },
+    {
+      "id": "p4",
+      "nome": "Disco de Freio",
+      "codigo": "DF001",
+      "categoria": "Freios",
+      "unidade": "un",
+      "precoCusto": 95,
+      "precoVenda": 180,
+      "estoque": 4,
+      "estoqueMinimo": 2,
+      "fornecedorId": "f1",
+      "ativo": true
+    },
+    {
+      "id": "p5",
+      "nome": "Lâmpada Farol H7",
+      "codigo": "LF001",
+      "categoria": "Elétrica",
+      "unidade": "un",
+      "precoCusto": 15,
+      "precoVenda": 35,
+      "estoque": 20,
+      "estoqueMinimo": 5,
+      "ativo": true
+    },
+    {
+      "id": "p6",
+      "nome": "Correia Dentada",
+      "codigo": "CD001",
+      "categoria": "Motor",
+      "unidade": "un",
+      "precoCusto": 45,
+      "precoVenda": 90,
+      "estoque": 3,
+      "estoqueMinimo": 2,
+      "fornecedorId": "f1",
+      "ativo": true
+    },
+    {
+      "id": "0943953e-95b7-44c0-9043-614b5c6aa6ee",
+      "sku": "7891266001258",
+      "nome": "Óleo de Motor Castrol Magnatec 10W-40 ",
+      "imageUrl": "data:image/webp;base64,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",
+      "grupo": "Óleo",
+      "categoria": "Óleo de Motor",
+      "unidade": "lt",
+      "estoque": 100,
+      "precoCusto": 35,
+      "precoVenda": 0,
+      "fornecedorId": "f2",
+      "temVencimento": true,
+      "dataVencimento": "2028-10-30",
+      "ativo": true
+    }
+  ],
+  "servicos": [
+    {
+      "id": "s1",
+      "nome": "Troca de Óleo",
+      "categoria": "Manutenção",
+      "precoBase": 80,
+      "tempoEstimado": 30,
+      "descricao": "Troca de óleo do motor com filtro",
+      "ativo": true
+    },
+    {
+      "id": "s2",
+      "nome": "Alinhamento e Balanceamento",
+      "categoria": "Pneus",
+      "precoBase": 120,
+      "tempoEstimado": 45,
+      "ativo": true
+    },
+    {
+      "id": "s3",
+      "nome": "Troca de Pastilha de Freio",
+      "categoria": "Freios",
+      "precoBase": 150,
+      "tempoEstimado": 60,
+      "ativo": true
+    },
+    {
+      "id": "s4",
+      "nome": "Revisão Elétrica",
+      "categoria": "Elétrica",
+      "precoBase": 200,
+      "tempoEstimado": 90,
+      "ativo": true
+    },
+    {
+      "id": "s5",
+      "nome": "Diagnóstico Computadorizado",
+      "categoria": "Diagnóstico",
+      "precoBase": 100,
+      "tempoEstimado": 40,
+      "ativo": true
+    },
+    {
+      "id": "s6",
+      "nome": "Troca de Correia Dentada",
+      "categoria": "Motor",
+      "precoBase": 350,
+      "tempoEstimado": 180,
+      "ativo": true
+    }
+  ],
+  "usuarios": [
+    {
+      "id": "u1",
+      "nome": "Admin",
+      "email": "admin@oficina.com",
+      "perfil": "admin",
+      "ativo": true,
+      "criadoEm": "2024-01-01"
+    },
+    {
+      "id": "m1",
+      "nome": "Pedro Mecânico",
+      "email": "pedro@oficina.com",
+      "perfil": "mecanico",
+      "ativo": true,
+      "criadoEm": "2024-01-01",
+      "telefone": "(11) 91111-1111",
+      "especialidade": "Motor",
+      "comissaoServico": 30,
+      "comissaoPeca": 5
+    },
+    {
+      "id": "m2",
+      "nome": "Roberto Freios",
+      "email": "roberto@oficina.com",
+      "perfil": "mecanico",
+      "ativo": true,
+      "criadoEm": "2024-01-01",
+      "telefone": "(11) 92222-2222",
+      "especialidade": "Freios e Suspensão",
+      "comissaoServico": 25,
+      "comissaoPeca": 3
+    },
+    {
+      "id": "m3",
+      "nome": "Lucas Elétrica",
+      "email": "lucas@oficina.com",
+      "perfil": "mecanico",
+      "ativo": true,
+      "criadoEm": "2024-06-01",
+      "especialidade": "Elétrica",
+      "comissaoServico": 40,
+      "comissaoPeca": 10
+    }
+  ],
+  "checkIns": [
+    {
+      "id": "249fab0d-18c6-4685-ac9d-b44cdcb5ccaf",
+      "carroId": "car5",
+      "clienteId": "c1",
+      "dataEntrada": "2026-03-25T23:09:45.142Z",
+      "kmEntrada": 8000,
+      "nivelCombustivel": 35,
+      "danosExistentes": [],
+      "sintomasRelatados": [
+        "motor",
+        "direcao"
+      ],
+      "descricaoProblema": "gthjkrhetw",
+      "pertencesNoVeiculo": "Itens: Dinheiro / Moedas, Macaco, Chave de Roda, Estepe, Extintor | Relato: qegwbe"
+    }
+  ],
+  "ordensServico": [
+    {
+      "id": "os1",
+      "numero": 1,
+      "checkInId": "",
+      "carroId": "car1",
+      "clienteId": "c1",
+      "mecanicoId": "m1",
+      "statusId": "st4",
+      "itens": [
+        {
+          "id": "i1",
+          "descricao": "Troca de óleo",
+          "tipo": "servico_terceiro",
+          "quantidade": 1,
+          "valorUnitario": 45
+        },
+        {
+          "id": "i2",
+          "descricao": "Filtro de óleo",
+          "tipo": "peca",
+          "quantidade": 1,
+          "valorUnitario": 35,
+          "statusPeca": "disponivel"
+        }
+      ],
+      "aprovadoPeloCliente": true,
+      "dataCriacao": "2026-03-04",
+      "tempoDecorrido": 85,
+      "timerAtivo": true
+    },
+    {
+      "id": "os2",
+      "numero": 2,
+      "checkInId": "",
+      "carroId": "car2",
+      "clienteId": "c2",
+      "statusId": "st1",
+      "itens": [],
+      "aprovadoPeloCliente": false,
+      "dataCriacao": "2026-03-05",
+      "tempoDecorrido": 0,
+      "timerAtivo": false
+    },
+    {
+      "id": "os3",
+      "numero": 3,
+      "checkInId": "",
+      "carroId": "car3",
+      "clienteId": "c3",
+      "mecanicoId": "m2",
+      "statusId": "st2",
+      "itens": [
+        {
+          "id": "i3",
+          "descricao": "Pastilha de freio dianteira",
+          "tipo": "peca",
+          "quantidade": 1,
+          "valorUnitario": 120,
+          "statusPeca": "disponivel"
+        },
+        {
+          "id": "i4",
+          "descricao": "Disco de freio",
+          "tipo": "peca",
+          "quantidade": 2,
+          "valorUnitario": 180,
+          "statusPeca": "pedida"
+        },
+        {
+          "id": "i5",
+          "descricao": "Mão de obra freios",
+          "tipo": "mao_de_obra",
+          "quantidade": 1,
+          "valorUnitario": 200
+        }
+      ],
+      "aprovadoPeloCliente": false,
+      "dataCriacao": "2026-03-03",
+      "tempoDecorrido": 45,
+      "timerAtivo": false,
+      "historicoStatus": [
+        {
+          "statusId": "st2",
+          "data": "2026-03-25T22:56:34.648Z"
+        }
+      ]
+    },
+    {
+      "id": "os4",
+      "numero": 4,
+      "checkInId": "",
+      "carroId": "car4",
+      "clienteId": "c4",
+      "mecanicoId": "m3",
+      "statusId": "st5",
+      "itens": [
+        {
+          "id": "i6",
+          "descricao": "Reparo chicote elétrico",
+          "tipo": "mao_de_obra",
+          "quantidade": 1,
+          "valorUnitario": 350
+        }
+      ],
+      "aprovadoPeloCliente": true,
+      "dataCriacao": "2026-03-02",
+      "tempoDecorrido": 210,
+      "timerAtivo": false
+    },
+    {
+      "id": "os5",
+      "numero": 5,
+      "checkInId": "",
+      "carroId": "car5",
+      "clienteId": "c1",
+      "mecanicoId": "m1",
+      "statusId": "st4",
+      "itens": [],
+      "aprovadoPeloCliente": false,
+      "dataCriacao": "2026-03-05",
+      "tempoDecorrido": 20,
+      "timerAtivo": true,
+      "historicoStatus": [
+        {
+          "statusId": "st3",
+          "data": "2026-03-25T22:56:21.949Z"
+        },
+        {
+          "statusId": "st4",
+          "data": "2026-03-25T22:57:34.512Z"
+        }
+      ]
+    },
+    {
+      "id": "os6",
+      "numero": 6,
+      "checkInId": "",
+      "carroId": "car2",
+      "clienteId": "c2",
+      "mecanicoId": "m2",
+      "statusId": "st6",
+      "itens": [
+        {
+          "id": "i7",
+          "descricao": "Alinhamento e balanceamento",
+          "tipo": "servico_terceiro",
+          "quantidade": 1,
+          "valorUnitario": 120
+        }
+      ],
+      "aprovadoPeloCliente": true,
+      "dataCriacao": "2026-03-01",
+      "tempoDecorrido": 150,
+      "timerAtivo": false
+    },
+    {
+      "id": "daf2a42b-53b6-4b40-b375-755dbea8bd7c",
+      "numero": 7,
+      "checkInId": "249fab0d-18c6-4685-ac9d-b44cdcb5ccaf",
+      "carroId": "car5",
+      "clienteId": "c1",
+      "statusId": "st1",
+      "itens": [],
+      "aprovadoPeloCliente": false,
+      "dataCriacao": "2026-03-25T23:09:45.143Z",
+      "tempoDecorrido": 0,
+      "timerAtivo": false,
+      "historicoStatus": [
+        {
+          "statusId": "st1",
+          "data": "2026-03-25T23:09:45.143Z"
+        }
+      ]
+    }
+  ],
+  "vendas": [],
+  "compras": [],
+  "despesas": [],
+  "cotacoes": [
+    {
+      "id": "da47526c-df1f-4ac9-a952-5a285a5f8e0d",
+      "ordemServicoId": "os6",
+      "itensCotacao": [
+        {
+          "id": "735e6805-1c2d-4da7-9066-628347916f49",
+          "descricao": "acdsfgh",
+          "qualidade": "original",
+          "quantidade": 1
+        },
+        {
+          "id": "fe879cfe-7aeb-4b78-bfdb-dfb1de4d074b",
+          "descricao": "amortecedor",
+          "qualidade": "original",
+          "quantidade": 1
+        }
+      ],
+      "cotacoesFornecedores": [],
+      "dataCriacao": "2026-03-25T23:20:36.252Z"
+    }
+  ],
+  "propostas": [],
+  "movimentacoesCaixa": [
+    {
+      "id": "mc1",
+      "tipo": "entrada",
+      "status": "realizado",
+      "descricao": "Venda Balcão - Óleo Motor",
+      "valor": 135,
+      "data": "2026-03-10",
+      "formaPagamento": "pix",
+      "banco": "Nubank",
+      "responsavel": "Admin",
+      "categoria": "Venda de Peças"
+    },
+    {
+      "id": "mc2",
+      "tipo": "saida",
+      "status": "realizado",
+      "descricao": "Pagamento Fornecedor AutoPeças",
+      "valor": 850,
+      "data": "2026-03-10",
+      "formaPagamento": "boleto",
+      "banco": "Itaú",
+      "responsavel": "Admin",
+      "categoria": "Fornecedores"
+    },
+    {
+      "id": "mc3",
+      "tipo": "entrada",
+      "status": "realizado",
+      "descricao": "Faturamento OS #0001",
+      "valor": 480,
+      "data": "2026-03-11",
+      "formaPagamento": "credito",
+      "banco": "Nubank",
+      "responsavel": "Admin",
+      "categoria": "Serviços"
+    },
+    {
+      "id": "mc4",
+      "tipo": "saida",
+      "status": "realizado",
+      "descricao": "Conta de Energia",
+      "valor": 320,
+      "data": "2026-03-11",
+      "formaPagamento": "debito",
+      "banco": "Itaú",
+      "responsavel": "Admin",
+      "categoria": "Despesas Fixas"
+    },
+    {
+      "id": "mc5",
+      "tipo": "entrada",
+      "status": "realizado",
+      "descricao": "Faturamento OS #0003",
+      "valor": 1200,
+      "data": "2026-03-12",
+      "formaPagamento": "pix",
+      "banco": "Nubank",
+      "responsavel": "Admin",
+      "categoria": "Serviços"
+    },
+    {
+      "id": "mc6",
+      "tipo": "saida",
+      "status": "realizado",
+      "descricao": "Aluguel Oficina",
+      "valor": 2500,
+      "data": "2026-03-12",
+      "formaPagamento": "boleto",
+      "banco": "Itaú",
+      "responsavel": "Admin",
+      "categoria": "Despesas Fixas"
+    },
+    {
+      "id": "mc7",
+      "tipo": "entrada",
+      "status": "previsto",
+      "descricao": "Faturamento OS #0004 (previsto)",
+      "valor": 350,
+      "data": "2026-03-14",
+      "categoria": "Serviços"
+    },
+    {
+      "id": "mc8",
+      "tipo": "saida",
+      "status": "previsto",
+      "descricao": "Pagamento Fornecedor Óleos",
+      "valor": 600,
+      "data": "2026-03-15",
+      "categoria": "Fornecedores"
+    },
+    {
+      "id": "mc9",
+      "tipo": "entrada",
+      "status": "atrasado",
+      "descricao": "Recebimento Cliente - Ana Costa",
+      "valor": 280,
+      "data": "2026-03-08",
+      "formaPagamento": "boleto",
+      "categoria": "Serviços"
+    },
+    {
+      "id": "mc10",
+      "tipo": "transferencia",
+      "status": "realizado",
+      "descricao": "Transferência Caixa → Banco",
+      "valor": 1000,
+      "data": "2026-03-11",
+      "banco": "Itaú",
+      "responsavel": "Admin"
+    },
+    {
+      "id": "mc11",
+      "tipo": "entrada",
+      "status": "realizado",
+      "descricao": "Venda Balcão - Pastilhas",
+      "valor": 240,
+      "data": "2026-03-13",
+      "formaPagamento": "dinheiro",
+      "banco": "Caixa",
+      "responsavel": "Admin",
+      "categoria": "Venda de Peças"
+    },
+    {
+      "id": "mc12",
+      "tipo": "saida",
+      "status": "realizado",
+      "descricao": "Compra Material Limpeza",
+      "valor": 85,
+      "data": "2026-03-13",
+      "formaPagamento": "dinheiro",
+      "banco": "Caixa",
+      "responsavel": "Admin",
+      "categoria": "Despesas Diversas"
+    }
+  ],
+  "planoContas": [
+    {
+      "codigo": "1.1",
+      "nome": "Caixa",
+      "tipo": "ativo",
+      "grupo": "Ativo Circulante"
+    },
+    {
+      "codigo": "1.2",
+      "nome": "Banco",
+      "tipo": "ativo",
+      "grupo": "Ativo Circulante"
+    },
+    {
+      "codigo": "2.1",
+      "nome": "Fornecedores a pagar",
+      "tipo": "passivo",
+      "grupo": "Passivo Circulante"
+    },
+    {
+      "codigo": "3.1",
+      "nome": "Receita de Serviços",
+      "tipo": "receita",
+      "grupo": "Receitas"
+    },
+    {
+      "codigo": "3.2",
+      "nome": "Venda de Peças",
+      "tipo": "receita",
+      "grupo": "Receitas"
+    },
+    {
+      "codigo": "4.1",
+      "nome": "Custo de Peças",
+      "tipo": "despesa",
+      "grupo": "Custos"
+    },
+    {
+      "codigo": "4.2",
+      "nome": "Salários",
+      "tipo": "despesa",
+      "grupo": "Despesas Operacionais"
+    },
+    {
+      "codigo": "4.3",
+      "nome": "Aluguel",
+      "tipo": "despesa",
+      "grupo": "Despesas Operacionais"
+    },
+    {
+      "codigo": "4.4",
+      "nome": "Energia/Água",
+      "tipo": "despesa",
+      "grupo": "Despesas Operacionais"
+    },
+    {
+      "codigo": "4.5",
+      "nome": "Despesas Diversas",
+      "tipo": "despesa",
+      "grupo": "Despesas Operacionais"
+    }
+  ],
+  "interacoesCRM": [],
+  "configuracoesInterface": {
+    "atalhosCabecalho": [
+      "agenda",
+      "checkin"
+    ],
+    "modulosAtivos": [
+      "painel",
+      "agenda",
+      "checkin",
+      "caixa",
+      "estoque",
+      "crm",
+      "comercial",
+      "pos-venda",
+      "financeiro",
+      "dashboard",
+      "cadastros",
+      "configuracoes"
+    ]
+  },
+  "contadorPedidoCompra": 0,
+  "crmStages": [
+    {
+      "id": "crm_entrada",
+      "label": "Entrada",
+      "color": "slate-400",
+      "order": 0
+    },
+    {
+      "id": "crm_contato",
+      "label": "Contato",
+      "color": "blue-400",
+      "order": 1
+    },
+    {
+      "id": "crm_qualificacao",
+      "label": "Qualificação",
+      "color": "purple-400",
+      "order": 2
+    },
+    {
+      "id": "crm_agendamento",
+      "label": "Agendamento",
+      "color": "indigo-400",
+      "order": 3
+    },
+    {
+      "id": "crm_proposta",
+      "label": "Proposta",
+      "color": "amber-400",
+      "order": 4
+    },
+    {
+      "id": "crm_aprovacao",
+      "label": "Aprovação",
+      "color": "emerald-400",
+      "order": 5
+    },
+    {
+      "id": "crm_faturamento",
+      "label": "Faturamento",
+      "color": "orange-400",
+      "order": 6
+    },
+    {
+      "id": "crm_entrega",
+      "label": "Entrega",
+      "color": "teal-500",
+      "order": 7
+    },
+    {
+      "id": "crm_ganho",
+      "label": "Ganho",
+      "color": "emerald-600",
+      "order": 8
+    },
+    {
+      "id": "crm_perdido",
+      "label": "Perdido",
+      "color": "rose-500",
+      "order": 9
+    }
+  ],
+  "origensLead": [
+    "Instagram",
+    "Google",
+    "Indicação",
+    "Passagem",
+    "Facebook",
+    "WhatsApp"
+  ],
+  "leads": [
+    {
+      "id": "l1",
+      "nome": "Ricardo Mendes",
+      "telefone": "(11) 95555-1111",
+      "origem": "Instagram",
+      "statusId": "crm1",
+      "dataCriacao": "2025-03-10",
+      "ultimaInteracao": "2026-03-24T00:03:57.141Z",
+      "veiculoInteresse": "Revisão Geral Civic",
+      "noFunil": true
+    },
+    {
+      "id": "l2",
+      "nome": "Fernanda Lima",
+      "telefone": "(11) 94444-2222",
+      "origem": "Google",
+      "statusId": "crm2",
+      "dataCriacao": "2025-03-08",
+      "ultimaInteracao": "2026-03-24T00:04:08.079Z",
+      "veiculoInteresse": "Pintura Parachoque",
+      "noFunil": true
+    }
+  ],
+  "oportunidades": [
+    {
+      "id": "opt-1",
+      "cliente": "Ricardo Almeida",
+      "titulo": "Revisão Completa - BMW X3",
+      "valor": 4500,
+      "status": "negociacao",
+      "vendedor": "Carlos",
+      "dataCriacao": "2026-03-25T14:03:21.030Z"
+    },
+    {
+      "id": "opt-2",
+      "cliente": "Mariana Costa",
+      "titulo": "Troca de Óleo e Filtros",
+      "valor": 850,
+      "status": "orcamento",
+      "vendedor": "Ana",
+      "dataCriacao": "2026-03-25T14:03:21.030Z"
+    }
+  ],
+  "compromissos": [],
+  "pedidosCompra": []
+}
