@@ -209,29 +209,50 @@ export function parseDateTimeNatural(text: string, baseDate = new Date()): { dat
       'dezembro': 11, 'dez': 11
     };
 
-    const writtenMonthRegex = /(?:dia\s+)?(primeiro|\d{1,2})\s+(?:de\s+)?(janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/i;
+    const writtenMonthRegex = /(?:dia|data)?\s*[:/-]?\s*(primeiro|1º|1o|\d{1,2})\s+(?:de\s+)?(janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?:\s+(?:de\s+)?(\d{2,4}))?\b/i;
     const writtenMatch = lower.match(writtenMonthRegex);
 
     if (writtenMatch) {
       const dayStr = writtenMatch[1];
       const monthStr = writtenMatch[2];
-      const day = dayStr === 'primeiro' ? 1 : parseInt(dayStr, 10);
+      const yearStr = writtenMatch[3];
+      const day = (dayStr === 'primeiro' || dayStr === '1º' || dayStr === '1o') ? 1 : parseInt(dayStr, 10);
       const month = monthMap[monthStr];
       if (month !== undefined) {
+        const year = yearStr ? (yearStr.length === 2 ? 2000 + parseInt(yearStr, 10) : parseInt(yearStr, 10)) : targetDate.getFullYear();
         targetDate.setDate(1); // Evita overflow do dia do mês atual
-        targetDate.setMonth(month);
-        targetDate.setDate(day);
+        targetDate.setFullYear(year, month, day);
       }
     } else {
-      // Procura por datas expressas "dia 15", "15/08", "15/08/2026", "2026-08-15"
-      const dateMatch = text.match(/(?:dia\s*)?(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/i) ||
-                        text.match(/dia\s*(\d{1,2})/i);
-      if (dateMatch) {
-        const day = parseInt(dateMatch[1], 10);
-        const month = dateMatch[2] ? parseInt(dateMatch[2], 10) - 1 : targetDate.getMonth();
-        const year = dateMatch[3] ? (dateMatch[3].length === 2 ? 2000 + parseInt(dateMatch[3], 10) : parseInt(dateMatch[3], 10)) : targetDate.getFullYear();
-        targetDate.setDate(1); // Evita overflow do dia do mês atual antes de mudar ano e mês
-        targetDate.setFullYear(year, month, day);
+      // 1. Procura formato ISO "2026-08-01" ou "2026/08/01"
+      const isoMatch = text.match(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/);
+      if (isoMatch) {
+        const y = parseInt(isoMatch[1], 10);
+        const m = parseInt(isoMatch[2], 10) - 1;
+        const d = parseInt(isoMatch[3], 10);
+        targetDate.setDate(1);
+        targetDate.setFullYear(y, m, d);
+      } else {
+        // 2. Procura datas expressas "dia / 01/08", "dia: 01/08", "dia 01/08", "01/08/2026", "01/08", "01-08-2026", "01.08.2026", "dia 01/08/2026", "em 01/08"
+        const fullDateMatch = text.match(/(?:dia|data|em)?\s*[:/-]?\s*(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/i);
+        if (fullDateMatch && fullDateMatch[1] && fullDateMatch[2]) {
+          const day = parseInt(fullDateMatch[1], 10);
+          const month = parseInt(fullDateMatch[2], 10) - 1;
+          const year = fullDateMatch[3] ? (fullDateMatch[3].length === 2 ? 2000 + parseInt(fullDateMatch[3], 10) : parseInt(fullDateMatch[3], 10)) : targetDate.getFullYear();
+          if (day >= 1 && day <= 31 && month >= 0 && month <= 11) {
+            targetDate.setDate(1); // Evita overflow do dia do mês atual antes de mudar ano e mês
+            targetDate.setFullYear(year, month, day);
+          }
+        } else {
+          // 3. Procura apenas dia "dia 15", "dia 01", "no dia 5"
+          const onlyDayMatch = text.match(/(?:dia|no dia)\s*[:/-]?\s*(\d{1,2})\b/i);
+          if (onlyDayMatch) {
+            const day = parseInt(onlyDayMatch[1], 10);
+            if (day >= 1 && day <= 31) {
+              targetDate.setDate(day);
+            }
+          }
+        }
       }
     }
   }
@@ -650,26 +671,32 @@ export function parseFinancialTextLocally(
 
   // 5. Conta Bancária Inteligente
   let toAccountId = contasBancarias[0]?.id || 'acc_1';
-  let accountLabel = contasBancarias[0]?.nome || 'Caixa Principal';
+  let accountLabel = contasBancarias[0]?.nome || contasBancarias[0]?.label || 'Caixa Principal';
 
   for (const acc of contasBancarias) {
-    const accNomeLower = acc.nome.toLowerCase();
-    const accBancoLower = (acc.banco || '').toLowerCase();
+    const accNomeLower = (acc.nome || acc.label || acc.name || '').toLowerCase();
+    const accBancoLower = (acc.banco || acc.institution || '').toLowerCase();
     if (
-      lower.includes(accNomeLower) ||
+      (accNomeLower && lower.includes(accNomeLower)) ||
       (accBancoLower && lower.includes(accBancoLower)) ||
+      (lower.includes('cora') && (accNomeLower.includes('cora') || accBancoLower.includes('cora'))) ||
       (lower.includes('itau') && (accNomeLower.includes('itau') || accBancoLower.includes('itau'))) ||
       (lower.includes('bradesco') && (accNomeLower.includes('bradesco') || accBancoLower.includes('bradesco'))) ||
       (lower.includes('santander') && (accNomeLower.includes('santander') || accBancoLower.includes('santander'))) ||
-      (lower.includes('nubank') && (accNomeLower.includes('nubank') || accBancoLower.includes('nubank'))) ||
+      (lower.includes('nubank') && (accNomeLower.includes('nubank') || accBancoLower.includes('nubank') || accBancoLower.includes('nu'))) ||
       (lower.includes('inter') && (accNomeLower.includes('inter') || accBancoLower.includes('inter'))) ||
+      (lower.includes('c6') && (accNomeLower.includes('c6') || accBancoLower.includes('c6'))) ||
       (lower.includes('sicredi') && (accNomeLower.includes('sicredi') || accBancoLower.includes('sicredi'))) ||
       (lower.includes('sicoob') && (accNomeLower.includes('sicoob') || accBancoLower.includes('sicoob'))) ||
       (lower.includes('caixa') && (accNomeLower.includes('caixa') || accBancoLower.includes('caixa') || accBancoLower.includes('cef'))) ||
-      (lower.includes('gaveta') || lower.includes('balcão') || lower.includes('loja') && (accNomeLower.includes('caixa') || accNomeLower.includes('loja')))
+      ((lower.includes('banco do brasil') || lower.includes(' bb ')) && (accNomeLower.includes('brasil') || accNomeLower.includes('bb') || accBancoLower.includes('brasil') || accBancoLower.includes('bb'))) ||
+      ((lower.includes('mercado pago') || lower.includes('mercadopago')) && (accNomeLower.includes('mercado') || accBancoLower.includes('mercado'))) ||
+      (lower.includes('stone') && (accNomeLower.includes('stone') || accBancoLower.includes('stone'))) ||
+      (lower.includes('pagseguro') && (accNomeLower.includes('pagseguro') || accBancoLower.includes('pagseguro'))) ||
+      ((lower.includes('gaveta') || lower.includes('balcão') || lower.includes('balcao') || lower.includes('loja') || lower.includes('dinheiro') || lower.includes('em mãos') || lower.includes('em maos')) && (accNomeLower.includes('caixa') || accNomeLower.includes('loja') || accNomeLower.includes('dinheiro')))
     ) {
       toAccountId = acc.id;
-      accountLabel = acc.nome;
+      accountLabel = acc.nome || acc.label || acc.name || 'Conta Bancária';
       break;
     }
   }
@@ -744,7 +771,7 @@ export function parseFinancialTextLocally(
     autoPickedDescription = 'Despesas de Padaria / Lanches (Bom Sabor)';
   }
 
-  // Checa se o texto menciona algum Usuário/Colaborador cadastrado do sistema (Folha / Salários)
+  // Checa se o texto menciona algum Usuário/Colaborador cadastrado do sistema (Folha / Salários / Pró-Labore)
   if (!contact && usuarios && Array.isArray(usuarios) && usuarios.length > 0) {
     for (const u of usuarios) {
       if (!u || !u.nome) continue;
@@ -757,18 +784,72 @@ export function parseFinancialTextLocally(
     }
   }
 
-  // Se mencionou palavras ligadas a salário ou folha de pagamento, auto-classifica categoria de Pessoal/Salários
-  const isSalaryOrPayroll = lower.includes('salario') || lower.includes('salário') || lower.includes('folha') || lower.includes('vale') || lower.includes('adiantamento') || lower.includes('pro-labore') || lower.includes('pró-labore') || lower.includes('prolabore');
-  if (isSalaryOrPayroll) {
-    if (!autoPickedDescription) {
-      autoPickedDescription = contact ? `Salário - ${contact}` : 'Folha de Pagamento / Salários';
+  // Se mencionou Juliano especificamente (dono/proprietário da oficina)
+  if (!contact && (lower.includes('juliano') || lower.includes('dono') || lower.includes('socio') || lower.includes('sócio') || lower.includes('proprietario') || lower.includes('proprietário'))) {
+    if (lower.includes('juliano')) {
+      contact = 'Juliano';
     }
-    const catSalary = (planoContas || []).find(p => {
+  }
+
+  // Checa se o texto refere-se a Retirada de Pró-Labore / Sócios / Dono / Distribuição de Lucros
+  const isOwnerWithdrawalOrProLabore = 
+    lower.includes('pro-labore') || 
+    lower.includes('pró-labore') || 
+    lower.includes('prolabore') || 
+    lower.includes('pro labore') || 
+    lower.includes('retirei') || 
+    lower.includes('retirada') || 
+    lower.includes('retirou') || 
+    lower.includes('retirando') || 
+    lower.includes('sangria') || 
+    lower.includes('distribuição de lucros') || 
+    lower.includes('distribuicao de lucros') || 
+    lower.includes('lucros') || 
+    lower.includes('sócio') || 
+    lower.includes('socio') || 
+    lower.includes('sócia') || 
+    lower.includes('socia') || 
+    lower.includes('dono') || 
+    lower.includes('donos') || 
+    lower.includes('proprietário') || 
+    lower.includes('proprietario');
+
+  if (isOwnerWithdrawalOrProLabore) {
+    if (!autoPickedDescription) {
+      autoPickedDescription = contact ? `Pró-Labore / Retirada - ${contact}` : 'Retirada de Pró-Labore dos Sócios';
+    }
+    const catProLabore = (planoContas || []).find(p => {
       const pLower = p.nome.toLowerCase();
-      return pLower.includes('salár') || pLower.includes('pessoal') || pLower.includes('mão de obra') || pLower.includes('pró-labore');
+      return p.codigo === '7.1.2' || 
+             pLower.includes('pró-labore') || 
+             pLower.includes('pro-labore') || 
+             pLower.includes('prolabore') || 
+             pLower.includes('pro labore') || 
+             pLower.includes('sócio') || 
+             pLower.includes('socio') || 
+             pLower.includes('retirada') || 
+             pLower.includes('diretoria') || 
+             pLower.includes('lucros');
     });
-    if (catSalary && !autoPickedCategoryId) {
-      autoPickedCategoryId = catSalary.codigo;
+    if (catProLabore) {
+      autoPickedCategoryId = catProLabore.codigo;
+      categoryLabel = catProLabore.nome;
+    }
+  } else {
+    // Se mencionou palavras ligadas a salário ou folha de pagamento, auto-classifica categoria de Pessoal/Salários
+    const isSalaryOrPayroll = lower.includes('salario') || lower.includes('salário') || lower.includes('folha') || lower.includes('vale') || lower.includes('adiantamento') || lower.includes('comissao') || lower.includes('comissão');
+    if (isSalaryOrPayroll) {
+      if (!autoPickedDescription) {
+        autoPickedDescription = contact ? `Salário - ${contact}` : 'Folha de Pagamento / Salários';
+      }
+      const catSalary = (planoContas || []).find(p => {
+        const pLower = p.nome.toLowerCase();
+        return p.codigo === '7.1.1' || pLower.includes('salár') || pLower.includes('pessoal') || pLower.includes('mão de obra');
+      });
+      if (catSalary && !autoPickedCategoryId) {
+        autoPickedCategoryId = catSalary.codigo;
+        categoryLabel = catSalary.nome;
+      }
     }
   }
 
@@ -821,29 +902,34 @@ export function parseFinancialTextLocally(
 
   // Se não achou na base, extrai usando padrões altamente inteligentes de verbos e preposições em português
   if (!contact && !osMatch) {
-    const lowerText = text.toLowerCase();
     const patterns = [
+      // "retirei 500 para o Juliano", "retirada para juliano"
+      /(?:retirei|retirada|retirou|sangria)\s+(?:de\s+)?(?:r\$\s*)?(?:\d+[.,]?\d*)\s+(?:reais\s+)?(?:para\s+(?:o|a)?|ao|à|pro|pró)\s*([A-Za-zÁ-ú0-9\s.&()#-]{2,30})/i,
       // "paguei para o joao", "paguei o joao", "paguei para joao"
-      /(?:paguei|pago\s+a|pago\s+para)\s+(?:o|a|os|as|para\s+o|para\s+a)?\s*([A-Za-zÁ-ú0-9\s.&-]{3,30})/i,
+      /(?:paguei|pago\s+a|pago\s+para)\s+(?:o|a|os|as|para\s+o|para\s+a)?\s*([A-Za-zÁ-ú0-9\s.&()#-]{2,30})/i,
       // "comprei de joao", "comprei da autopeças"
-      /(?:comprei|compra|adquiri)\s+(?:de|do|da|no|na)\s*([A-Za-zÁ-ú0-9\s.&-]{3,30})/i,
+      /(?:comprei|compra|adquiri)\s+(?:de|do|da|no|na)\s*([A-Za-zÁ-ú0-9\s.&()#-]{2,30})/i,
       // "recebi de joao", "recebido do joao"
-      /(?:recebi|recebido|recebimento)\s+(?:de|do|da|no|na)\s*([A-Za-zÁ-ú0-9\s.&-]{3,30})/i,
+      /(?:recebi|recebido|recebimento)\s+(?:de|do|da|no|na)\s*([A-Za-zÁ-ú0-9\s.&()#-]{2,30})/i,
       // Padrões gerais de preposição
-      /(?:para\s+(?:o|a)?|ao|à|do\s+|da\s+|com\s+(?:o|a)?|no\s+(?:posto|fornecedor|auto\s*peças)?|na\s+)\s*([A-Za-zÁ-ú0-9\s.&-]{3,30})/i
+      /(?:para\s+(?:o|a)?|ao|à|do\s+|da\s+|com\s+(?:o|a)?|no\s+(?:posto|fornecedor|auto\s*peças)?|na\s+)\s*([A-Za-zÁ-ú0-9\s.&()#-]{2,30})/i
     ];
 
     for (const regex of patterns) {
       const match = text.match(regex);
       if (match && match[1]) {
         let candidate = match[1].trim();
-        // Divide o candidato para ignorar o restante de termos informativos no fim da frase (ex: "no pix", "hoje", "de peças")
-        candidate = candidate.split(/\s+(?:no|na|via|em|pelo|pela|com|hoje|ontem|r\$|\d+|de\s+peças|de\s+pecas|de\s+servico|de\s+serviço|dinheiro|pix|debito|débito|credito|crédito|boleto)\b/i)[0].trim();
+        // Remove parênteses como (dono), (socio), (cliente), etc.
+        candidate = candidate.replace(/\s*\([^)]*\)/g, '').trim();
+        // Divide o candidato para ignorar o restante de termos informativos no fim da frase
+        candidate = candidate.split(/\s+(?:no|na|via|em|pelo|pela|com|hoje|ontem|r\$|\d+|de\s+peças|de\s+pecas|de\s+servico|de\s+serviço|dinheiro|pix|debito|débito|credito|crédito|boleto|banco)\b/i)[0].trim();
         // Remove artigos definidos no começo do nome
         candidate = candidate.replace(/^(o|a|os|as|um|uma|meu|minha)\s+/i, '').trim();
+        // Remove sufixos de papel
+        candidate = candidate.replace(/\s+(?:dono|donos|proprietario|proprietário|socio|sócio|socia|sócia|gerente|mecanico|mecânico)\b/gi, '').trim();
 
-        const ignored = ['banco', 'caixa', 'conta', 'valor', 'reais', 'peças', 'pecas', 'servico', 'serviço', 'oficina', 'mecanico', 'mecânico', 'gasolina', 'combustivel', 'combustível', 'dia', 'mes', 'mês'];
-        if (candidate.length >= 3 && !ignored.includes(candidate.toLowerCase())) {
+        const ignored = ['banco', 'caixa', 'conta', 'valor', 'reais', 'peças', 'pecas', 'servico', 'serviço', 'oficina', 'mecanico', 'mecânico', 'gasolina', 'combustivel', 'combustível', 'dia', 'mes', 'mês', 'dono', 'socio', 'sócio', 'proprietario', 'proprietário'];
+        if (candidate.length >= 2 && !ignored.includes(candidate.toLowerCase())) {
           contact = candidate.charAt(0).toUpperCase() + candidate.slice(1);
           break;
         }
@@ -1052,9 +1138,11 @@ REGRAS OBRIGATÓRIAS DE VINCULAÇÃO E INTERPRETAÇÃO:
 2. Sempre que mencionar "luz" ou "energia", o favorecido é "Light".
 3. Sempre que mencionar "internet", o favorecido é "Zamix".
 4. Verifique a lista de Favorecidos, Fornecedores e Usuários/Colaboradores cadastrados abaixo para vincular o contact correto automaticamente.
-5. Se o texto mencionar o nome de um Usuário/Colaborador cadastrado do sistema ou mencionar "salário", "folha", "adiantamento", "vale", "comissão", vincule o "contact" ao nome do Usuário cadastrado correspondente e selecione a categoria de Salários/Despesas com Pessoal/Mão de Obra.
-6. Identifique valores com termos informais de milhares como "mil" ou "k" (ex: "3 mil" = 3000, "15 mil" = 15000, "1.5 mil" = 1500, "3,5k" = 3500) e faça a conversão exata do valor real para o campo "amount".
-7. Identifique com precisão o favorecido in frases que usam verbos como "paguei", "comprei", "recebi", "gastei" e preposições como "de", "do", "da", "para o", "para a", "no", "na". Se o favorecido/cliente não estiver cadastrado no banco de dados abaixo, extraia o nome/razão social citado diretamente do texto para o campo "contact" (ex: "comprei do João" -> contact: "João").
+5. Se o texto mencionar "retirei", "retirada", "sangria", "pró-labore", "pro-labore", "prolabore", "distribuição de lucros", "dono", "sócio", "proprietário" ou mencionar o nome de um sócio/administrador (ex: "Juliano"), classifique ESTRITAMENTE como Pró-Labore / Retirada de Sócios (código 7.1.2 ou categoria de Pró-Labore/Sócios), definindo o contact como o nome da pessoa (ex: "Juliano") sem parênteses, e a description como "Pró-Labore / Retirada - Juliano".
+6. Se o texto mencionar o nome de um Usuário/Colaborador cadastrado do sistema ou mencionar "salário", "folha", "adiantamento", "vale", "comissão", vincule o "contact" ao nome do Usuário cadastrado correspondente e selecione a categoria de Salários/Despesas com Pessoal/Mão de Obra (código 7.1.1).
+7. Se o usuário mencionar banco Cora ou Pix do banco Cora, vincule "toAccountId" à conta do Cora se disponível.
+8. Identifique valores com termos informais de milhares como "mil" ou "k" (ex: "3 mil" = 3000, "15 mil" = 15000, "1.5 mil" = 1500, "3,5k" = 3500) e faça a conversão exata do valor real para o campo "amount".
+9. Extraia a data exata se o usuário fornecer qualquer formato como "dia / 01/08", "01/08", "01/08/2026", "dia 1 de agosto", "ontem", "hoje", "amanhã" calculando com base no ano de referência atual.
 
 BANCO DE DADOS DA OFICINA:
 - Data de referência atual (hoje): ${new Date().toISOString().split('T')[0]} (dia da semana: ${new Date().toLocaleDateString('pt-BR', { weekday: 'long' })})
@@ -1181,7 +1269,8 @@ Retorne ESTRITAMENTE este JSON:
     ordensServico,
     clientes,
     carros,
-    favorecidos
+    favorecidos,
+    usuarios
   );
 }
 
@@ -1678,19 +1767,32 @@ export async function chatWithCarlos(
     }
   }
 
-  // CENÁRIO 5: LANÇAMENTOS FINANCEIROS (DESPESAS / RECEITAS / VENDAS)
+  // CENÁRIO 5: LANÇAMENTOS FINANCEIROS (DESPESAS / RECEITAS / VENDAS / RETIRADAS)
   const isDirectLaunchIntent = 
     lower.startsWith('paguei') ||
     lower.startsWith('recebi') ||
     lower.startsWith('gastei') ||
     lower.startsWith('comprei') ||
+    lower.startsWith('retirei') ||
+    lower.startsWith('retirada') ||
+    lower.startsWith('sangria') ||
+    lower.startsWith('transferi') ||
+    lower.startsWith('pro-labore') ||
+    lower.startsWith('pró-labore') ||
     lower.startsWith('lançar') ||
     lower.startsWith('lancar') ||
+    lower.includes('retirei ') ||
+    lower.includes('retirada ') ||
+    lower.includes('pró-labore') ||
+    lower.includes('pro-labore') ||
     lower.includes('despesa de') ||
     lower.includes('conta de luz') ||
     lower.includes('conta de agua') ||
+    lower.includes('conta de água') ||
     lower.includes('reais de ') ||
-    lower.includes('reais no ');
+    lower.includes('reais para') ||
+    lower.includes('reais no ') ||
+    ((lower.startsWith('dia ') || lower.startsWith('dia /') || lower.startsWith('dia:')) && (lower.includes('reais') || lower.includes('r$') || lower.includes('paguei') || lower.includes('retirei') || lower.includes('recebi')));
 
   if (isDirectLaunchIntent) {
     const draft = parseFinancialTextLocally(
@@ -1699,7 +1801,9 @@ export async function chatWithCarlos(
       contasBancarias,
       ordensServico,
       clientes,
-      carros
+      carros,
+      undefined,
+      usuarios
     );
 
     return {

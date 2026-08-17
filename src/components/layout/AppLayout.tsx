@@ -9,7 +9,7 @@ import { GoogleDriveModal } from '@/components/settings/GoogleDriveModal';
 import { CheckpointsModal } from '@/components/settings/CheckpointsModal';
 import { 
   Menu, ShoppingCart, Calendar, ClipboardCheck, Package, 
-  BarChart3, TrendingUp, Database, Monitor, User, LogOut, ChevronDown, Sun, Moon, Mic, Sparkles, Radio, Maximize2
+  BarChart3, TrendingUp, Database, Monitor, User, LogOut, ChevronDown, Sun, Moon, Mic, Sparkles, Radio, Maximize2, Smartphone
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -97,6 +97,16 @@ export function AppLayout() {
             >
               <Radio className="w-3.5 h-3.5 animate-pulse text-amber-400" />
               <span>Race Control</span>
+            </button>
+
+            {/* Botão App Mobile / Pocket */}
+            <button
+              onClick={() => navigate('/mobile')}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 border border-primary/40 text-primary font-extrabold text-xs rounded-full shadow-sm hover:bg-primary/20 active:scale-95 transition-all"
+              title="Abrir Modo App Mobile / Caixa de Ferramentas"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Modo App</span>
             </button>
 
             {/* Botão FIN (Lançamento Rápido por Voz/Texto) */}

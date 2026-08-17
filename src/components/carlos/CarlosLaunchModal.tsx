@@ -185,6 +185,18 @@ export function CarlosLaunchModal({
       }
     });
 
+    // Sócios / Donos conhecidos (Juliano)
+    if (!addedNames.has('juliano')) {
+      addedNames.add('juliano');
+      list.push({
+        value: 'Juliano',
+        label: 'Juliano (Dono / Sócio)',
+        sublabel: 'Pró-Labore & Retirada de Sócios',
+        badge: 'Sócio / Dono',
+        badgeColor: 'bg-violet-500/15 text-violet-500 border border-violet-500/30'
+      });
+    }
+
     // 2. Favorecidos (Empresas como SAAE, Light, Zamix, Bom Sabor...)
     const favList = data.favorecidos && data.favorecidos.length > 0 ? data.favorecidos : (data.destinatarios || []);
     favList.forEach(d => {
@@ -389,14 +401,34 @@ export function CarlosLaunchModal({
     let newAccount = draft.toAccountId;
     let newAmount = draft.amount;
 
-    // Se for um Usuário / Colaborador cadastrado no sistema
-    if (userMatch) {
+    // Se for um Usuário / Colaborador cadastrado no sistema ou Sócio (Juliano)
+    const isProLaboreContact = 
+      contactLower.includes('juliano') ||
+      contactLower.includes('dono') ||
+      contactLower.includes('socio') ||
+      contactLower.includes('sócio') ||
+      contactLower.includes('proprietario') ||
+      contactLower.includes('proprietário');
+
+    if (isProLaboreContact) {
+      if (!newDesc || newDesc === 'Lançamento via FIN' || newDesc === 'Despesa Operacional' || newDesc === 'Pagamento') {
+        newDesc = `Pró-Labore / Retirada - ${val}`;
+      }
+      const catProLabore = (data.planoContas || []).find(p => {
+        const n = p.nome.toLowerCase();
+        return p.codigo === '7.1.2' || n.includes('pró-labore') || n.includes('pro-labore') || n.includes('prolabore') || n.includes('sócio') || n.includes('socio') || n.includes('retirada') || n.includes('diretoria');
+      });
+      if (catProLabore) {
+        newCat = catProLabore.codigo;
+        newCatLabel = catProLabore.nome;
+      }
+    } else if (userMatch) {
       if (!newDesc || newDesc === 'Lançamento via FIN' || newDesc === 'Despesa Operacional' || newDesc === 'Pagamento') {
         newDesc = `Salário - ${userMatch.nome}`;
       }
       const salaryCat = (data.planoContas || []).find(p => {
         const n = p.nome.toLowerCase();
-        return n.includes('salár') || n.includes('pessoal') || n.includes('mão de obra') || n.includes('pró-labore');
+        return p.codigo === '7.1.1' || n.includes('salár') || n.includes('pessoal') || n.includes('mão de obra');
       });
       if (salaryCat) {
         newCat = salaryCat.codigo;
@@ -472,20 +504,48 @@ export function CarlosLaunchModal({
       return uLower.length >= 3 && (descLower.includes(uLower) || (firstName.length >= 3 && descLower.includes(firstName)));
     });
 
-    if (matchedUser && (!autoContact || autoContact === matchedUser.nome)) {
+    // Checa se mencionou Pró-Labore, Retirada ou Sócios (Juliano)
+    const isProLaboreDesc = 
+      descLower.includes('retirei') ||
+      descLower.includes('retirada') ||
+      descLower.includes('retirou') ||
+      descLower.includes('sangria') ||
+      descLower.includes('pro-labore') ||
+      descLower.includes('pró-labore') ||
+      descLower.includes('prolabore') ||
+      descLower.includes('dono') ||
+      descLower.includes('sócio') ||
+      descLower.includes('socio') ||
+      descLower.includes('proprietario') ||
+      descLower.includes('proprietário') ||
+      descLower.includes('juliano');
+
+    if (isProLaboreDesc) {
+      if (descLower.includes('juliano') && (!autoContact || autoContact === 'SAAE' || autoContact === 'Light')) {
+        autoContact = 'Juliano';
+      }
+      const catProLabore = (data.planoContas || []).find(p => {
+        const n = p.nome.toLowerCase();
+        return p.codigo === '7.1.2' || n.includes('pró-labore') || n.includes('pro-labore') || n.includes('prolabore') || n.includes('sócio') || n.includes('socio') || n.includes('retirada') || n.includes('diretoria');
+      });
+      if (catProLabore) {
+        autoCat = catProLabore.codigo;
+        autoCatLabel = catProLabore.nome;
+      }
+    } else if (matchedUser && (!autoContact || autoContact === matchedUser.nome)) {
       autoContact = matchedUser.nome;
       const salaryCat = (data.planoContas || []).find(p => {
         const n = p.nome.toLowerCase();
-        return n.includes('salár') || n.includes('pessoal') || n.includes('mão de obra') || n.includes('pró-labore');
+        return p.codigo === '7.1.1' || n.includes('salár') || n.includes('pessoal') || n.includes('mão de obra');
       });
       if (salaryCat) {
         autoCat = salaryCat.codigo;
         autoCatLabel = salaryCat.nome;
       }
-    } else if (descLower.includes('salario') || descLower.includes('salário') || descLower.includes('folha') || descLower.includes('adiantamento') || descLower.includes('vale') || descLower.includes('pro-labore') || descLower.includes('pró-labore')) {
+    } else if (descLower.includes('salario') || descLower.includes('salário') || descLower.includes('folha') || descLower.includes('adiantamento') || descLower.includes('vale') || descLower.includes('comissao') || descLower.includes('comissão')) {
       const salaryCat = (data.planoContas || []).find(p => {
         const n = p.nome.toLowerCase();
-        return n.includes('salár') || n.includes('pessoal') || n.includes('mão de obra') || n.includes('pró-labore');
+        return p.codigo === '7.1.1' || n.includes('salár') || n.includes('pessoal') || n.includes('mão de obra');
       });
       if (salaryCat) {
         autoCat = salaryCat.codigo;
@@ -1142,6 +1202,17 @@ export function CarlosLaunchModal({
                     🔁 Conta Recorrente
                   </div>
                   <div className="text-[10px] opacity-75">2.500 todo dia 10</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("dia / 01/08 retirei 500 reais para o Juliano (dono) no pix do banco Cora")}
+                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-purple-500">
+                    👑 Pró-Labore (Juliano)
+                  </div>
+                  <div className="text-[10px] opacity-75">500 no Cora (01/08)</div>
                 </button>
 
                 <button

@@ -2,7 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   Wrench, ClipboardCheck, DollarSign, Database,
   Settings, CalendarClock, Calendar, Package, Users,
-  Zap, PieChart, ListChecks, Radio
+  Zap, PieChart, ListChecks, Radio, Smartphone
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
@@ -15,6 +15,7 @@ const navGroups = [
     items: [
       { key: 'dashboard', path: '/dashboard', label: 'Intelligence Hub', icon: PieChart },
       { key: 'satelite', path: '/satelite', label: 'Race Control', icon: Radio },
+      { key: 'mobile', path: '/mobile', label: 'App Mobile Pocket', icon: Smartphone },
     ]
   },
   {
@@ -65,6 +66,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
     return navGroups.map(group => ({
       ...group,
       items: group.items.filter(item => {
+        if (item.key === 'mobile') return true;
         // Mapeamento de chaves de permissão
         const permKey = item.key === 'performance' ? 'painel' : item.key;
         return modulosAtivos.includes(permKey) && hasPermission(permKey);

@@ -25,6 +25,7 @@ import GestaoAVistaPage from "./pages/GestaoAVistaPage";
 import CometRacePage from "./pages/CometRacePage";
 import LoginPage from "./pages/LoginPage";
 import PerformancePage from "./pages/PerformancePage";
+import MobilePage from "./pages/MobilePage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -46,6 +47,8 @@ const App = () => (
             >
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/mobile" element={<ProtectedRoute><MobilePage /></ProtectedRoute>} />
+                <Route path="/app" element={<Navigate to="/mobile" replace />} />
                 <Route path="/gestao-a-vista" element={<ProtectedRoute><GestaoAVistaPage /></ProtectedRoute>} />
                 <Route path="/satelite" element={<ProtectedRoute moduloKey="satelite"><CometRacePage /></ProtectedRoute>} />
                 <Route path="/comet-race" element={<ProtectedRoute moduloKey="satelite"><CometRacePage /></ProtectedRoute>} />

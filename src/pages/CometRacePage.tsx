@@ -46,7 +46,7 @@ import {
 } from '@/types/cometRace';
 import { OrdemServico, Carro, Cliente } from '@/types/mecanicaflow';
 
-export default function CometRacePage() {
+export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVista?: boolean } = {}) {
   const { data, setData, updateOSStatus } = useApp();
   const navigate = useNavigate();
 
@@ -371,7 +371,7 @@ export default function CometRacePage() {
   };
 
   return (
-    <div className={`h-screen w-screen overflow-y-auto flex flex-col font-sans selection:bg-amber-500 selection:text-black transition-colors ${
+    <div className={`${isGestaoAVista ? 'w-full min-h-[calc(100vh-140px)] rounded-2xl' : 'h-screen w-screen'} overflow-y-auto flex flex-col font-sans selection:bg-amber-500 selection:text-black transition-colors ${
       isLightMode 
         ? 'bg-slate-100 text-slate-900' 
         : 'bg-slate-950 text-slate-100'
