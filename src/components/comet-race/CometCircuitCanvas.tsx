@@ -37,6 +37,33 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
   const [boxCount, setBoxCount] = useState<number>(6);
   const [hoveredVehicle, setHoveredVehicle] = useState<CometVehicle | null>(null);
   const [podiumModalTier, setPodiumModalTier] = useState<'ouro' | 'prata' | 'bronze' | null>(null);
+  const [bouncingTier, setBouncingTier] = useState<'ouro' | 'prata' | 'bronze' | null>(null);
+  const prevFinishedCountRef = useRef<number>(0);
+
+  const triggerTrophyBounce = (tier: 'ouro' | 'prata' | 'bronze') => {
+    setBouncingTier(tier);
+    setTimeout(() => {
+      setBouncingTier(null);
+    }, 5000);
+  };
+
+  // Watch for newly finished vehicles to trigger 5-second bounce celebration
+  useEffect(() => {
+    const currentFinished = vehicles.filter(v => 
+      v.stage === 'wf_finalizado' || v.stage === 'podio' || v.stage === 'st6' || v.progress === 100
+    );
+    if (currentFinished.length > prevFinishedCountRef.current && prevFinishedCountRef.current > 0) {
+      const latest = currentFinished[currentFinished.length - 1];
+      let tier: 'ouro' | 'prata' | 'bronze' = 'ouro';
+      if (latest?.hasRetrabalho || (latest?.tempoMinutos && latest.tempoMinutos > 120)) {
+        tier = 'bronze';
+      } else if (latest?.tempoMinutos && latest.tempoMinutos > 75) {
+        tier = 'prata';
+      }
+      triggerTrophyBounce(tier);
+    }
+    prevFinishedCountRef.current = currentFinished.length;
+  }, [vehicles]);
 
   // Drag and Drop State
   const [draggedVehicle, setDraggedVehicle] = useState<CometVehicle | null>(null);
@@ -242,6 +269,15 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
           cometAudio.playEngineRev();
         } else if (targetStage === 'standby') {
           cometAudio.playBrakingSound();
+        } else if (targetStage === 'wf_finalizado' || targetStage === 'podio' || targetStage === 'finalizacao') {
+          cometAudio.playPitWrenchSound();
+          let tier: 'ouro' | 'prata' | 'bronze' = 'ouro';
+          if (draggedVehicle.hasRetrabalho || (draggedVehicle.tempoMinutos && draggedVehicle.tempoMinutos > 120)) {
+            tier = 'bronze';
+          } else if (draggedVehicle.tempoMinutos && draggedVehicle.tempoMinutos > 75) {
+            tier = 'prata';
+          }
+          triggerTrophyBounce(tier);
         } else {
           cometAudio.playPitWrenchSound();
         }
@@ -1025,38 +1061,46 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
             {/* --- 🏆 PÓDIO (PODIUM STAND BELOW BOXES & OUTSIDE THE TRACK) --- */}
             <g transform="translate(770, 480)">
               {/* Podium Title Badge */}
-              <g className="cursor-pointer group" onClick={() => setPodiumModalTier('ouro')}>
-                <rect x="-140" y="-25" width="280" height="20" rx="6" fill={isLightMode ? "#ffffff" : "#020617"} stroke="#f59e0b" strokeWidth="1.5" className="group-hover:stroke-amber-400" />
-                <text x="0" y="-11" textAnchor="middle" fill="#d97706" fontWeight="900" fontSize="10" fontFamily="sans-serif" letterSpacing="1">
-                  🏆 PÓDIO DA SEMANA • CLIQUE PARA VER LISTA
+              <g className="cursor-pointer group" onClick={() => { setPodiumModalTier('ouro'); triggerTrophyBounce('ouro'); }}>
+                <rect x="-165" y="-27" width="330" height="24" rx="8" fill={isLightMode ? "#ffffff" : "#020617"} stroke="#f59e0b" strokeWidth="1.5" className="group-hover:stroke-amber-400" />
+                <text x="0" y="-11" textAnchor="middle" fill="#d97706" fontWeight="900" fontSize="11" fontFamily="sans-serif" letterSpacing="0.5">
+                  🏆 PÓDIO DA SEMANA • CLIQUE PARA VER A LISTA
                 </text>
               </g>
 
               {/* 2nd Place Silver Pedestal (Left) */}
-              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => setPodiumModalTier('prata')}>
+              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => { setPodiumModalTier('prata'); triggerTrophyBounce('prata'); }}>
                 <rect x="-110" y="25" width="70" height="42" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#94a3b8" strokeWidth="2.5" className="group-hover:stroke-slate-200" filter="url(#dropShadow)" />
                 <text x="-75" y="52" textAnchor="middle" fill={isLightMode ? "#475569" : "#94a3b8"} fontWeight="900" fontSize="18" fontFamily="monospace">
                   2º 🥈
                 </text>
+                {/* Silver Medal Icon on top of 2nd place stand */}
+                <text x="-75" y="16" textAnchor="middle" fontSize="18" className={bouncingTier === 'prata' ? 'animate-bounce' : ''}>
+                  🥈
+                </text>
               </g>
 
               {/* 1st Place Gold Pedestal (Center) */}
-              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => setPodiumModalTier('ouro')}>
+              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => { setPodiumModalTier('ouro'); triggerTrophyBounce('ouro'); }}>
                 <rect x="-35" y="0" width="70" height="67" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#eab308" strokeWidth="3" className="group-hover:stroke-amber-300" filter="url(#dropShadow)" />
                 <text x="0" y="38" textAnchor="middle" fill="#d97706" fontWeight="900" fontSize="22" fontFamily="monospace">
                   1º 🥇
                 </text>
-                {/* Golden Trophy on top */}
-                <text x="0" y="-6" textAnchor="middle" fontSize="18" className="animate-bounce">
+                {/* Golden Trophy on top of 1st place stand */}
+                <text x="0" y="-8" textAnchor="middle" fontSize="20" className={bouncingTier === 'ouro' ? 'animate-bounce' : ''}>
                   🏆
                 </text>
               </g>
 
               {/* 3rd Place Bronze Pedestal (Right) */}
-              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => setPodiumModalTier('bronze')}>
+              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => { setPodiumModalTier('bronze'); triggerTrophyBounce('bronze'); }}>
                 <rect x="40" y="35" width="70" height="32" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#b45309" strokeWidth="2.5" className="group-hover:stroke-amber-500" filter="url(#dropShadow)" />
                 <text x="75" y="58" textAnchor="middle" fill="#b45309" fontWeight="900" fontSize="16" fontFamily="monospace">
                   3º 🥉
+                </text>
+                {/* Bronze Medal Icon on top of 3rd place stand */}
+                <text x="75" y="26" textAnchor="middle" fontSize="18" className={bouncingTier === 'bronze' ? 'animate-bounce' : ''}>
+                  🥉
                 </text>
               </g>
             </g>
