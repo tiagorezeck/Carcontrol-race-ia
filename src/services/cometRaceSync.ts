@@ -44,6 +44,55 @@ const CAR_COLORS = [
   '#ec4899'  // Rosa
 ];
 
+export function parseCarColorToHex(colorName?: any, fallbackIndex: number = 0): string {
+  if (!colorName || typeof colorName !== 'string') {
+    return CAR_COLORS[fallbackIndex % CAR_COLORS.length];
+  }
+  
+  const trimmed = colorName.trim();
+  if (trimmed.startsWith('#') || trimmed.startsWith('rgb')) {
+    return trimmed;
+  }
+
+  const normalized = trimmed.toLowerCase();
+  
+  if (normalized.includes('preto') || normalized.includes('preta') || normalized.includes('black') || normalized.includes('escuro')) {
+    return '#27272a';
+  }
+  if (normalized.includes('branco') || normalized.includes('branca') || normalized.includes('white') || normalized.includes('perola') || normalized.includes('pérola')) {
+    return '#f8fafc';
+  }
+  if (normalized.includes('vermelh') || normalized.includes('red') || normalized.includes('vinho') || normalized.includes('bordo')) {
+    return '#dc2626';
+  }
+  if (normalized.includes('azul') || normalized.includes('blue') || normalized.includes('marinho')) {
+    return '#2563eb';
+  }
+  if (normalized.includes('amarel') || normalized.includes('yellow') || normalized.includes('dourad') || normalized.includes('gold')) {
+    return '#eab308';
+  }
+  if (normalized.includes('verd') || normalized.includes('green') || normalized.includes('lima')) {
+    return '#16a34a';
+  }
+  if (normalized.includes('cinza') || normalized.includes('prata') || normalized.includes('silver') || normalized.includes('gray') || normalized.includes('grey') || normalized.includes('chumbo')) {
+    return '#94a3b8';
+  }
+  if (normalized.includes('laranj') || normalized.includes('orange')) {
+    return '#f97316';
+  }
+  if (normalized.includes('rox') || normalized.includes('purp') || normalized.includes('violet')) {
+    return '#9333ea';
+  }
+  if (normalized.includes('ros') || normalized.includes('pink')) {
+    return '#ec4899';
+  }
+  if (normalized.includes('marrom') || normalized.includes('brown') || normalized.includes('bege') || normalized.includes('bronze')) {
+    return '#78350f';
+  }
+
+  return CAR_COLORS[fallbackIndex % CAR_COLORS.length];
+}
+
 export function getCarColor(index: number): string {
   return CAR_COLORS[index % CAR_COLORS.length];
 }
@@ -167,7 +216,7 @@ export function convertAppOSToCometVehicles(data: MecanicaflowData): CometVehicl
       progress,
       tempoMinutos,
       statusTexto,
-      corCarro: getCarColor(idx),
+      corCarro: parseCarColorToHex(carro?.cor, idx),
       entrandoTimestamp,
       dataHora,
       dataAgendamentoFormatada: dataHora,

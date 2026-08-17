@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Sun, CloudRain, Moon, ZoomIn, ZoomOut, RefreshCw, Sparkles, CheckCircle, Clock, Volume2, Flame, AlertTriangle, Trophy, Calendar, Wrench, ShieldCheck, ArrowRight, Play, Maximize2, Minimize2 } from 'lucide-react';
 import { CometVehicle, WeatherMode, VehicleStage } from '@/types/cometRace';
 import { cometAudio } from '@/utils/cometAudio';
@@ -36,12 +36,33 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
   const [zoom, setZoom] = useState<number>(1);
   const [boxCount, setBoxCount] = useState<number>(6);
   const [hoveredVehicle, setHoveredVehicle] = useState<CometVehicle | null>(null);
+  const [podiumModalTier, setPodiumModalTier] = useState<'ouro' | 'prata' | 'bronze' | null>(null);
 
   // Drag and Drop State
   const [draggedVehicle, setDraggedVehicle] = useState<CometVehicle | null>(null);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [hoveredStageTarget, setHoveredStageTarget] = useState<VehicleStage | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  // Helper to filter finished vehicles for Podium Modal
+  const getFinishedVehiclesByTier = (tier: 'ouro' | 'prata' | 'bronze') => {
+    const finished = vehicles.filter(v => 
+      v.stage === 'wf_finalizado' || 
+      v.stage === 'podio' || 
+      v.stage === 'st6' || 
+      v.progress === 100
+    );
+
+    return finished.filter(v => {
+      let vTier: 'ouro' | 'prata' | 'bronze' = 'ouro';
+      if (v.hasRetrabalho || (v.tempoMinutos && v.tempoMinutos > 120)) {
+        vTier = 'bronze';
+      } else if (v.tempoMinutos && v.tempoMinutos > 75) {
+        vTier = 'prata';
+      }
+      return vTier === tier;
+    });
+  };
 
   // Helper to format service time
   const formatTempoTotal = (minutos?: number) => {
@@ -231,18 +252,25 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
     setHoveredStageTarget(null);
   };
 
-  // Pre-calculate vehicle index per stage for clean two-lane (duas mãos) positioning
-  const stageCounter: Record<string, number> = {};
-
-  // Separate vehicles by stage
-  const scheduledVehicles = vehicles.filter(v => v.stage === 'wf_agendamento');
-  const finishedVehicles = vehicles.filter(v => v.stage === 'wf_finalizado' || v.stage === 'podio' || v.stage === 'finalizacao');
-
   // Map vehicles to realistic isometric track & two-lane (duas mãos) coordinates
   const getVehicleCoordinates = (vehicle: CometVehicle) => {
-    const st = vehicle.stage;
-    const currIndex = stageCounter[st] || 0;
-    stageCounter[st] = currIndex + 1;
+    if (!vehicle || !vehicle.id) {
+      return { x: 200, y: 200, rotation: 0, labelPos: 'top' as const };
+    }
+    const st = vehicle.stage || 'wf_checkin';
+    
+    // Find index of this vehicle among all vehicles in the same stage group deterministically
+    const sameStageVehicles = vehicles.filter(v => {
+      if (st === 'wf_diagnostico' || st === 'diagnostico') return v.stage === 'wf_diagnostico' || v.stage === 'diagnostico';
+      if (st === 'wf_orcamento' || st === 'orcamento' || st === 'wf_liberado') return v.stage === 'wf_orcamento' || v.stage === 'orcamento' || v.stage === 'wf_liberado';
+      if (st === 'wf_execucao' || st === 'execucao') return v.stage === 'wf_execucao' || v.stage === 'execucao';
+      if (st === 'wf_checkin' || st === 'entrada') return v.stage === 'wf_checkin' || v.stage === 'entrada';
+      if (st === 'wf_finalizado' || st === 'podio' || st === 'finalizacao' || st === 'wf_cancelado') return v.stage === 'wf_finalizado' || v.stage === 'podio' || v.stage === 'finalizacao' || v.stage === 'wf_cancelado';
+      return v.stage === st;
+    });
+    
+    const idx = sameStageVehicles.findIndex(v => v.id === vehicle.id);
+    const currIndex = idx >= 0 ? idx : 0;
 
     const lane = currIndex % 2; // 0 = faixa interna, 1 = faixa externa (duas mãos)
     const row = Math.floor(currIndex / 2);
@@ -318,9 +346,24 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
     especialidade: i === 0 ? 'Motor & Turbo' : i === 1 ? 'Suspensão & Freios' : i === 2 ? 'Injeção Eletrônica' : i === 3 ? 'Câmbio GT3' : i === 4 ? 'Elétrica & ECU' : 'Revisão Geral'
   }));
 
+  // Handle Escape key to exit fullscreen expanded view mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isExpandedView && onToggleExpandView) {
+        onToggleExpandView();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isExpandedView, onToggleExpandView]);
+
   return (
-    <div className={`border rounded-2xl p-2 shadow-2xl relative overflow-hidden flex flex-col h-full min-h-[680px] transition-colors ${
-      isLightMode ? 'bg-white border-slate-200' : 'bg-[#070c18] border-slate-800/80'
+    <div className={`transition-all duration-300 flex flex-col ${
+      isExpandedView
+        ? 'fixed inset-0 z-[9999] w-screen h-screen p-4 overflow-hidden shadow-2xl ' +
+          (isLightMode ? 'bg-slate-100 text-slate-900' : 'bg-[#030712] text-slate-100')
+        : 'border rounded-2xl p-2 shadow-2xl relative overflow-hidden h-full min-h-[680px] ' +
+          (isLightMode ? 'bg-white border-slate-200' : 'bg-[#070c18] border-slate-800/80')
     }`}>
       {/* Top Track Controls Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3 z-10">
@@ -938,7 +981,8 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
             {/* --- 🛠️ PIT BOXES / BOX BAYS ("AS CAIXA PARA CADA CARRO") --- */}
             <g transform="translate(0, 0)">
               {pitBoxes.map((box, bIdx) => {
-                const vehInBox = vehicles.find(v => (v.stage === 'wf_execucao' || v.stage === 'execucao') && (v.boxSlot === box.id || stageCounter['wf_execucao_assigned'] === bIdx));
+                const execucaoVehicles = vehicles.filter(v => v.stage === 'wf_execucao' || v.stage === 'execucao');
+                const vehInBox = execucaoVehicles.find(v => v.boxSlot === box.id) || execucaoVehicles[bIdx];
                 
                 return (
                   <g key={box.id} transform={`translate(${box.x}, ${box.y})`}>
@@ -981,32 +1025,40 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
             {/* --- 🏆 PÓDIO (PODIUM STAND BELOW BOXES & OUTSIDE THE TRACK) --- */}
             <g transform="translate(770, 480)">
               {/* Podium Title Badge */}
-              <rect x="-140" y="-25" width="280" height="20" rx="6" fill={isLightMode ? "#ffffff" : "#020617"} stroke="#f59e0b" strokeWidth="1" />
-              <text x="0" y="-11" textAnchor="middle" fill="#d97706" fontWeight="900" fontSize="10" fontFamily="sans-serif" letterSpacing="1">
-                🏆 PÓDIO DA SEMANA • CAMPEÕES DO CIRCUITO
-              </text>
+              <g className="cursor-pointer group" onClick={() => setPodiumModalTier('ouro')}>
+                <rect x="-140" y="-25" width="280" height="20" rx="6" fill={isLightMode ? "#ffffff" : "#020617"} stroke="#f59e0b" strokeWidth="1.5" className="group-hover:stroke-amber-400" />
+                <text x="0" y="-11" textAnchor="middle" fill="#d97706" fontWeight="900" fontSize="10" fontFamily="sans-serif" letterSpacing="1">
+                  🏆 PÓDIO DA SEMANA • CLIQUE PARA VER LISTA
+                </text>
+              </g>
 
               {/* 2nd Place Silver Pedestal (Left) */}
-              <rect x="-110" y="25" width="70" height="42" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#94a3b8" strokeWidth="2" filter="url(#dropShadow)" />
-              <text x="-75" y="52" textAnchor="middle" fill={isLightMode ? "#475569" : "#94a3b8"} fontWeight="900" fontSize="18" fontFamily="monospace">
-                2º 🥈
-              </text>
+              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => setPodiumModalTier('prata')}>
+                <rect x="-110" y="25" width="70" height="42" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#94a3b8" strokeWidth="2.5" className="group-hover:stroke-slate-200" filter="url(#dropShadow)" />
+                <text x="-75" y="52" textAnchor="middle" fill={isLightMode ? "#475569" : "#94a3b8"} fontWeight="900" fontSize="18" fontFamily="monospace">
+                  2º 🥈
+                </text>
+              </g>
 
               {/* 1st Place Gold Pedestal (Center) */}
-              <rect x="-35" y="0" width="70" height="67" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#eab308" strokeWidth="2.5" filter="url(#dropShadow)" />
-              <text x="0" y="38" textAnchor="middle" fill="#d97706" fontWeight="900" fontSize="22" fontFamily="monospace">
-                1º 🥇
-              </text>
-              {/* Golden Trophy on top */}
-              <text x="0" y="-6" textAnchor="middle" fontSize="18">
-                🏆
-              </text>
+              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => setPodiumModalTier('ouro')}>
+                <rect x="-35" y="0" width="70" height="67" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#eab308" strokeWidth="3" className="group-hover:stroke-amber-300" filter="url(#dropShadow)" />
+                <text x="0" y="38" textAnchor="middle" fill="#d97706" fontWeight="900" fontSize="22" fontFamily="monospace">
+                  1º 🥇
+                </text>
+                {/* Golden Trophy on top */}
+                <text x="0" y="-6" textAnchor="middle" fontSize="18" className="animate-bounce">
+                  🏆
+                </text>
+              </g>
 
               {/* 3rd Place Bronze Pedestal (Right) */}
-              <rect x="40" y="35" width="70" height="32" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#b45309" strokeWidth="2" filter="url(#dropShadow)" />
-              <text x="75" y="58" textAnchor="middle" fill="#b45309" fontWeight="900" fontSize="16" fontFamily="monospace">
-                3º 🥉
-              </text>
+              <g className="cursor-pointer group transition-transform hover:scale-105" onClick={() => setPodiumModalTier('bronze')}>
+                <rect x="40" y="35" width="70" height="32" rx="6" fill={isLightMode ? "#f8fafc" : "url(#asphaltGrad)"} stroke="#b45309" strokeWidth="2.5" className="group-hover:stroke-amber-500" filter="url(#dropShadow)" />
+                <text x="75" y="58" textAnchor="middle" fill="#b45309" fontWeight="900" fontSize="16" fontFamily="monospace">
+                  3º 🥉
+                </text>
+              </g>
             </g>
 
             {/* --- DYNAMIC VEHICLES ON CIRCUIT (DUAS MÃOS / SIDE-BY-SIDE / NO STACKING) --- */}
@@ -1136,48 +1188,65 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
                     <rect x="-32" y="4" width="64" height="3" rx="1.5" fill="#1e293b" />
                     <rect x="-32" y="4" width={(64 * v.progress) / 100} height="3" rx="1.5" fill={v.progress === 100 ? "#10b981" : "#f97316"} />
                   </g>
-
-                  {/* --- FLOATING DETAILED HOVER TOOLTIP --- */}
-                  {isHovered && !draggedVehicle && (
-                    <g transform={`translate(-110, -145) rotate(${-coords.rotation})`} className="pointer-events-none z-50">
-                      <foreignObject width="220" height="130">
-                        <div className="bg-[#0b1329]/95 border border-amber-500/80 rounded-xl p-3 shadow-2xl text-slate-100 font-sans text-xs space-y-1.5 backdrop-blur-md ring-1 ring-amber-500/30">
-                          <div className="flex items-center justify-between pb-1 border-b border-slate-800">
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: v.corCarro }} />
-                              <span className="font-mono font-black text-amber-400 text-xs">
-                                {v.placa}
-                              </span>
-                            </div>
-                            <span className="font-mono text-[10px] text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded font-bold">
-                              OS-{v.osNumber}
-                            </span>
-                          </div>
-                          
-                          <div className="flex items-center gap-1.5 text-slate-200 text-[11px] font-medium">
-                            <span className="text-cyan-400">👤</span>
-                            <span className="truncate">{v.cliente}</span>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[11px] font-mono">
-                            <div className="flex items-center gap-1 text-emerald-400 font-bold">
-                              <CheckCircle className="w-3 h-3" />
-                              <span>{v.progress}% concluído</span>
-                            </div>
-                            <span className="text-amber-400 font-bold font-mono">Arrastar ⇄</span>
-                          </div>
-
-                          <div className="text-[10px] text-slate-300 font-semibold truncate pt-1 border-t border-slate-800/80 flex items-center justify-between">
-                            <span className="text-slate-400">{v.modelo}</span>
-                            <span className="text-orange-400 uppercase font-mono">{v.stage}</span>
-                          </div>
-                        </div>
-                      </foreignObject>
-                    </g>
-                  )}
                 </g>
               );
             })}
+
+            {/* --- TOP OVERLAY LAYER: FLOATING DETAILED HOVER TOOLTIP (ALWAYS RENDERED ON TOP OF ALL CARS) --- */}
+            {hoveredVehicle && !draggedVehicle && (() => {
+              const hCoords = getVehicleCoordinates(hoveredVehicle);
+              let offsetX = -110;
+              let offsetY = -150;
+
+              if (hCoords.y < 160) {
+                offsetY = 25;
+              }
+              if (hCoords.x < 120) {
+                offsetX = -10;
+              } else if (hCoords.x > 1460) {
+                offsetX = -210;
+              }
+
+              return (
+                <g transform={`translate(${hCoords.x}, ${hCoords.y})`} className="pointer-events-none z-50">
+                  <g transform={`translate(${offsetX}, ${offsetY})`}>
+                    <foreignObject width="220" height="145">
+                      <div className="bg-[#0b1329]/95 border-2 border-amber-500/90 rounded-xl p-3 shadow-2xl text-slate-100 font-sans text-xs space-y-1.5 backdrop-blur-md ring-2 ring-amber-500/40">
+                        <div className="flex items-center justify-between pb-1 border-b border-slate-800">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full shadow" style={{ backgroundColor: hoveredVehicle.corCarro }} />
+                            <span className="font-mono font-black text-amber-400 text-xs">
+                              {hoveredVehicle.placa}
+                            </span>
+                          </div>
+                          <span className="font-mono text-[10px] text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded font-bold">
+                            OS-{hoveredVehicle.osNumber}
+                          </span>
+                        </div>
+                        
+                        <div className="flex items-center gap-1.5 text-slate-200 text-[11px] font-medium">
+                          <span className="text-cyan-400">👤</span>
+                          <span className="truncate">{hoveredVehicle.cliente}</span>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] font-mono">
+                          <div className="flex items-center gap-1 text-emerald-400 font-bold">
+                            <CheckCircle className="w-3 h-3" />
+                            <span>{hoveredVehicle.progress}% concluído</span>
+                          </div>
+                          <span className="text-amber-400 font-bold font-mono">Arrastar ⇄</span>
+                        </div>
+
+                        <div className="text-[10px] text-slate-300 font-semibold truncate pt-1 border-t border-slate-800/80 flex items-center justify-between">
+                          <span className="text-slate-400">{hoveredVehicle.modelo}</span>
+                          <span className="text-orange-400 uppercase font-mono">{hoveredVehicle.stage}</span>
+                        </div>
+                      </div>
+                    </foreignObject>
+                  </g>
+                </g>
+              );
+            })()}
 
             {/* --- FLOATING ACTIVE DRAGGED VEHICLE SPRITE --- */}
             {draggedVehicle && dragPos && (
@@ -1227,6 +1296,127 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
           Circuito Alargado Duas Mãos • RACE CONTROL CIRCUIT
         </div>
       </div>
+
+      {/* Modal / Popup for Podium Tier Vehicle List */}
+      {podiumModalTier && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+          <div className={`w-full max-w-2xl rounded-2xl border p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto ${
+            isLightMode ? 'bg-white border-slate-200 text-slate-800' : 'bg-[#091124] border-amber-500/40 text-slate-100'
+          }`}>
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className={`p-2.5 rounded-xl text-xl font-bold border ${
+                  podiumModalTier === 'ouro' ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' :
+                  podiumModalTier === 'prata' ? 'bg-slate-400/20 border-slate-400/40 text-slate-300' :
+                  'bg-amber-800/20 border-amber-700/40 text-amber-500'
+                }`}>
+                  {podiumModalTier === 'ouro' ? '🥇' : podiumModalTier === 'prata' ? '🥈' : '🥉'}
+                </div>
+                <div>
+                  <h3 className="text-lg font-black tracking-wide uppercase flex items-center gap-2">
+                    {podiumModalTier === 'ouro' ? 'PÓDIO OURO 🥇' : podiumModalTier === 'prata' ? 'PÓDIO PRATA 🥈' : 'PÓDIO BRONZE 🥉'}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    {podiumModalTier === 'ouro' ? 'Veículos entregues no prazo máximo com excelência' :
+                     podiumModalTier === 'prata' ? 'Veículos concluídos com ótimo tempo e padrão' :
+                     'Veículos concluídos ou com retrabalho/atraso monitorado'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Tabs inside modal to switch tier */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPodiumModalTier('ouro')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
+                    podiumModalTier === 'ouro' ? 'bg-amber-500 text-black border-amber-400' : 'bg-slate-900/50 text-slate-400 border-slate-800'
+                  }`}
+                >
+                  🥇 Ouro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPodiumModalTier('prata')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
+                    podiumModalTier === 'prata' ? 'bg-slate-300 text-black border-slate-200' : 'bg-slate-900/50 text-slate-400 border-slate-800'
+                  }`}
+                >
+                  🥈 Prata
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPodiumModalTier('bronze')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
+                    podiumModalTier === 'bronze' ? 'bg-amber-700 text-white border-amber-600' : 'bg-slate-900/50 text-slate-400 border-slate-800'
+                  }`}
+                >
+                  🥉 Bronze
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPodiumModalTier(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors text-lg font-black ml-2 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {/* List of Vehicles */}
+            {(() => {
+              const tierVehicles = getFinishedVehiclesByTier(podiumModalTier);
+              if (tierVehicles.length === 0) {
+                return (
+                  <div className="p-8 text-center rounded-xl border border-dashed border-slate-800/80 my-4 space-y-2">
+                    <Trophy className="w-10 h-10 mx-auto text-amber-500/50" />
+                    <p className="text-sm font-bold text-slate-300">Nenhum veículo neste grau do pódio ainda.</p>
+                    <p className="text-xs text-slate-500">Conclua Ordens de Serviço no Race Control para preencher o pódio da vitória.</p>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {tierVehicles.map(v => (
+                    <div
+                      key={v.id}
+                      onClick={() => {
+                        setPodiumModalTier(null);
+                        if (onSelectVehicle) onSelectVehicle(v);
+                      }}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer hover:scale-[1.02] flex flex-col justify-between space-y-2.5 ${
+                        isLightMode ? 'bg-slate-50 border-slate-200 hover:border-amber-500' : 'bg-slate-900/90 border-slate-800 hover:border-amber-500/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: v.corCarro }} />
+                          <span className="font-mono font-black text-amber-400 text-sm">{v.placa}</span>
+                        </div>
+                        <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">
+                          OS-{v.osNumber}
+                        </span>
+                      </div>
+
+                      <div className="text-xs space-y-1">
+                        <p className="font-bold text-foreground truncate">{v.modelo}</p>
+                        <p className="text-muted-foreground truncate">👤 {v.cliente}</p>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] font-mono pt-2 border-t border-slate-800/60">
+                        <span className="text-emerald-400 font-bold">100% Concluído</span>
+                        <span className="text-amber-400 font-bold flex items-center gap-1">Inspecionar 🔍</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
 
     </div>
   );
