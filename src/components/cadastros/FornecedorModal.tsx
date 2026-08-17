@@ -24,19 +24,30 @@ export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModal
   });
 
   const [contatos, setContatos] = useState<Partial<ContatoFornecedor>[]>(
-    fornecedor?.contatos || [{ id: crypto.randomUUID(), nome: '', cargo: 'Vendedor', telefone: '', email: '' }]
+    fornecedor?.contatos || [{ id: crypto.randomUUID(), nome: '', cargo: 'Vendedor', telefone: '', email: '', mostrarAtalho: false }]
   );
 
   const addContato = () => {
-    setContatos([...contatos, { id: crypto.randomUUID(), nome: '', cargo: 'Vendedor', telefone: '', email: '' }]);
+    setContatos([...contatos, { id: crypto.randomUUID(), nome: '', cargo: 'Vendedor', telefone: '', email: '', mostrarAtalho: false }]);
   };
 
   const removeContato = (id: string) => {
     setContatos(contatos.filter(c => c.id !== id));
   };
 
-  const updateContato = (id: string, field: keyof ContatoFornecedor, value: string) => {
+  const updateContato = (id: string, field: keyof ContatoFornecedor, value: string | boolean) => {
     setContatos(contatos.map(c => c.id === id ? { ...c, [field]: value } : c));
+  };
+
+  const handleToggleAtalho = (id: string, checked: boolean) => {
+    if (checked) {
+      const checkedCount = contatos.filter(c => c.mostrarAtalho).length;
+      if (checkedCount >= 3) {
+        toast.error("Você já selecionou os 3 contatos mais importantes. Desmarque um antes de selecionar outro.");
+        return;
+      }
+    }
+    updateContato(id, 'mostrarAtalho', checked);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -45,7 +56,7 @@ export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModal
       toast.error("O nome do fornecedor é obrigatório.");
       return;
     }
-    onSave({ ...formData, contatos: contatos.filter(c => c.nome) });
+    onSave({ ...formData, contatos: (contatos.filter(c => c.nome) as ContatoFornecedor[]) });
   };
 
   return (
@@ -234,6 +245,25 @@ export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModal
                         />
                       </div>
                     </div>
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-border/50 flex items-center justify-between">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input 
+                        type="checkbox"
+                        checked={!!contato.mostrarAtalho}
+                        onChange={e => handleToggleAtalho(contato.id!, e.target.checked)}
+                        className="rounded border-border text-primary focus:ring-primary h-3.5 w-3.5"
+                      />
+                      <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                        Mostrar no atalho do card (Contato Importante)
+                      </span>
+                    </label>
+                    {contato.mostrarAtalho && (
+                      <span className="text-[9px] font-black text-primary bg-primary/10 px-2 py-0.5 rounded uppercase tracking-wider animate-pulse">
+                        Destaque Ativo
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}

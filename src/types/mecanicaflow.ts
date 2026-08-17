@@ -620,6 +620,7 @@ export interface ContatoFornecedor {
   cargo: string;
   telefone: string;
   email?: string;
+  mostrarAtalho?: boolean;
 }
 
 export interface PedidoCompra {

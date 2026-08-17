@@ -68,6 +68,11 @@ export interface FinanceiroDraft {
   contact?: string;
   person?: string;
   amount: number;
+  discount?: number;
+  interest?: number;
+  recurrent?: boolean;
+  recurrenceFrequency?: 'mensal' | 'semanal' | 'anual';
+  extractedChips?: Array<{ label: string; value: string; icon?: string }>;
   type?: 'entrada' | 'saida' | 'transferencia';
   categoryId?: string;
   categoryLabel?: string;
@@ -159,6 +164,8 @@ export function parseDateTimeNatural(text: string, baseDate = new Date()): { dat
     targetDate.setDate(targetDate.getDate() + 2);
   } else if (lower.includes('amanhã') || lower.includes('amanha')) {
     targetDate.setDate(targetDate.getDate() + 1);
+  } else if (lower.includes('ontem')) {
+    targetDate.setDate(targetDate.getDate() - 1);
   } else if (lower.includes('hoje')) {
     // Mantém a data de hoje
   } else if (lower.includes('segunda')) {
@@ -186,14 +193,46 @@ export function parseDateTimeNatural(text: string, baseDate = new Date()): { dat
     const diff = (6 - day + 7) % 7 || 7;
     targetDate.setDate(targetDate.getDate() + diff);
   } else {
-    // Procura por datas expressas "dia 15", "15/08", "15/08/2026", "2026-08-15"
-    const dateMatch = text.match(/(?:dia\s*)?(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/i) ||
-                      text.match(/dia\s*(\d{1,2})/i);
-    if (dateMatch) {
-      const day = parseInt(dateMatch[1], 10);
-      const month = dateMatch[2] ? parseInt(dateMatch[2], 10) - 1 : targetDate.getMonth();
-      const year = dateMatch[3] ? (dateMatch[3].length === 2 ? 2000 + parseInt(dateMatch[3], 10) : parseInt(dateMatch[3], 10)) : targetDate.getFullYear();
-      targetDate.setFullYear(year, month, day);
+    // Procura por meses por extenso em português (ex: "dia 1 de agosto", "15 de julho")
+    const monthMap: Record<string, number> = {
+      'janeiro': 0, 'jan': 0,
+      'fevereiro': 1, 'fev': 1,
+      'março': 2, 'marco': 2, 'mar': 2,
+      'abril': 3, 'abr': 3,
+      'maio': 4, 'mai': 4,
+      'junho': 5, 'jun': 5,
+      'julho': 6, 'jul': 6,
+      'agosto': 7, 'ago': 7,
+      'setembro': 8, 'set': 8,
+      'outubro': 9, 'out': 9,
+      'novembro': 10, 'nov': 10,
+      'dezembro': 11, 'dez': 11
+    };
+
+    const writtenMonthRegex = /(?:dia\s+)?(primeiro|\d{1,2})\s+(?:de\s+)?(janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/i;
+    const writtenMatch = lower.match(writtenMonthRegex);
+
+    if (writtenMatch) {
+      const dayStr = writtenMatch[1];
+      const monthStr = writtenMatch[2];
+      const day = dayStr === 'primeiro' ? 1 : parseInt(dayStr, 10);
+      const month = monthMap[monthStr];
+      if (month !== undefined) {
+        targetDate.setDate(1); // Evita overflow do dia do mês atual
+        targetDate.setMonth(month);
+        targetDate.setDate(day);
+      }
+    } else {
+      // Procura por datas expressas "dia 15", "15/08", "15/08/2026", "2026-08-15"
+      const dateMatch = text.match(/(?:dia\s*)?(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/i) ||
+                        text.match(/dia\s*(\d{1,2})/i);
+      if (dateMatch) {
+        const day = parseInt(dateMatch[1], 10);
+        const month = dateMatch[2] ? parseInt(dateMatch[2], 10) - 1 : targetDate.getMonth();
+        const year = dateMatch[3] ? (dateMatch[3].length === 2 ? 2000 + parseInt(dateMatch[3], 10) : parseInt(dateMatch[3], 10)) : targetDate.getFullYear();
+        targetDate.setDate(1); // Evita overflow do dia do mês atual antes de mudar ano e mês
+        targetDate.setFullYear(year, month, day);
+      }
     }
   }
 
@@ -234,12 +273,12 @@ export function parseDateTimeNatural(text: string, baseDate = new Date()): { dat
  * Utilitário para extrair placas de veículos (padrão antigo ABC-1234 ou Mercosul ABC1D23)
  */
 export function extractVehiclePlate(text: string): string | null {
-  const plateMatch = text.match(/\b([a-zA-Z]{3}[-\s]?[0-9][a-zA-Z0-9][0-9]{2})\b/);
-  if (plateMatch && plateMatch[1]) {
-    const raw = plateMatch[1].replace(/[-\s]/g, '').toUpperCase();
-    if (raw.length === 7) {
-      return `${raw.slice(0, 3)}-${raw.slice(3)}`;
-    }
+  // Padrão Mercosul (ABC1D23) ou Tradicional (ABC-1234) com ou sem traço/espaço
+  const plateMatch = text.match(/\b([a-zA-Z]{3})[-\s]?([0-9][a-zA-Z0-9][0-9]{2}|[0-9]{4})\b/);
+  if (plateMatch && plateMatch[1] && plateMatch[2]) {
+    const letters = plateMatch[1].toUpperCase();
+    const numbers = plateMatch[2].toUpperCase();
+    return `${letters}-${numbers}`;
   }
   return null;
 }
@@ -407,6 +446,8 @@ export function parseFinancialTextLocally(
 ): FinancialDraftExt {
   const lower = text.toLowerCase();
   const today = new Date().toISOString().split('T')[0];
+  const parsedDateObj = parseDateTimeNatural(text);
+  const extractedDate = parsedDateObj.date;
 
   // 1. Pre-processamento inteligente de valores por extenso ou abreviações de milhar ("mil", "k")
   let processedText = text;
@@ -539,9 +580,60 @@ export function parseFinancialTextLocally(
     paymentMethod = 'À vista (Dinheiro)';
   }
 
-  // 4. Status (Confirmado / Planejado)
+  // 4. Detecção de Descontos e Juros/Acréscimos
+  let discount = 0;
+  let interest = 0;
+
+  // Desconto em R$ ou %
+  const pctDiscountMatch = text.match(/(\d+(?:[.,]\d{1,2})?)\s*%\s*de\s*desconto/i);
+  if (pctDiscountMatch && pctDiscountMatch[1]) {
+    const pct = parseFloat(pctDiscountMatch[1].replace(',', '.'));
+    if (!isNaN(pct) && pct > 0 && amount > 0) {
+      discount = (amount * pct) / 100;
+    }
+  } else {
+    const descMatch = 
+      text.match(/(?:com\s*)?(?:desconto\s*(?:de)?|desc\s*(?:de)?)\s*(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)/i) || 
+      text.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:reais)?\s*de\s*desconto/i);
+    if (descMatch && descMatch[1]) {
+      const parsedDesc = parseFloat(descMatch[1].replace(/\./g, '').replace(',', '.'));
+      if (!isNaN(parsedDesc) && parsedDesc > 0 && parsedDesc < amount) {
+        discount = parsedDesc;
+      }
+    }
+  }
+
+  // Juros / Multas / Acréscimos
+  const jurosMatch = 
+    text.match(/(?:com\s*)?(?:juros\s*(?:de)?|multa\s*(?:de)?|acréscimo\s*(?:de)?|acrescimo\s*(?:de)?|taxa\s*(?:de)?)\s*(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)/i) ||
+    text.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:reais)?\s*de\s*(?:juros|multa|acréscimo|acrescimo)/i);
+  if (jurosMatch && jurosMatch[1]) {
+    const parsedJuros = parseFloat(jurosMatch[1].replace(/\./g, '').replace(',', '.'));
+    if (!isNaN(parsedJuros) && parsedJuros > 0) {
+      interest = parsedJuros;
+    }
+  }
+
+  // Recorrência Inteligente
+  const isRecurrent = 
+    lower.includes('todo dia') || 
+    lower.includes('mensalmente') || 
+    lower.includes('todo mês') || 
+    lower.includes('todo mes') ||
+    lower.includes('toda semana') || 
+    lower.includes('assinatura mensal') || 
+    lower.includes('recorrente') || 
+    lower.includes('anualmente') || 
+    lower.includes('todo ano');
+
+  let recurrenceFrequency: 'mensal' | 'semanal' | 'anual' = 'mensal';
+  if (lower.includes('semana') || lower.includes('semanal')) recurrenceFrequency = 'semanal';
+  else if (lower.includes('ano') || lower.includes('anual')) recurrenceFrequency = 'anual';
+
+  // 5. Status (Confirmado / Planejado)
   let status: 'confirmado' | 'planejado' = 'confirmado';
   if (
+    isRecurrent ||
     lower.includes('vai pagar') ||
     lower.includes('a pagar') ||
     lower.includes('a receber') ||
@@ -887,6 +979,21 @@ export function parseFinancialTextLocally(
   const missingFields: string[] = [];
   if (amount <= 0) missingFields.push('valor');
 
+  // Constrói Chips Visuais de Extração para feedback instantâneo ao usuário
+  const extractedChips: Array<{ label: string; value: string; icon?: string }> = [
+    { label: 'Tipo', value: type === 'entrada' ? 'Receita (+)' : (type === 'transferencia' ? 'Transferência' : 'Despesa (-)'), icon: 'arrow' },
+    { label: 'Data', value: parsedDateObj.formatted ? parsedDateObj.formatted.split(' às ')[0] : extractedDate, icon: 'calendar' },
+    { label: 'Valor', value: `R$ ${amount.toFixed(2)}`, icon: 'dollar' }
+  ];
+
+  if (contact) extractedChips.push({ label: 'Favorecido', value: contact, icon: 'user' });
+  if (categoryLabel) extractedChips.push({ label: 'Categoria', value: categoryLabel, icon: 'tag' });
+  if (paymentMethod) extractedChips.push({ label: 'Forma', value: installments > 1 ? `${paymentMethod} (${installments}x)` : paymentMethod, icon: 'credit-card' });
+  if (accountLabel) extractedChips.push({ label: 'Conta', value: accountLabel, icon: 'building' });
+  if (discount > 0) extractedChips.push({ label: 'Desconto', value: `- R$ ${discount.toFixed(2)}`, icon: 'percent' });
+  if (interest > 0) extractedChips.push({ label: 'Juros/Taxa', value: `+ R$ ${interest.toFixed(2)}`, icon: 'trending-up' });
+  if (isRecurrent) extractedChips.push({ label: 'Recorrência', value: recurrenceFrequency.charAt(0).toUpperCase() + recurrenceFrequency.slice(1), icon: 'repeat' });
+
   return {
     tipo: type === 'entrada' ? 'financeiro_receita' : 'financeiro_despesa',
     financialType: type,
@@ -895,12 +1002,17 @@ export function parseFinancialTextLocally(
     contact: contact || undefined,
     person: 'Administrador (Gerente)',
     amount: amount > 0 ? amount : 0,
+    discount: discount > 0 ? discount : undefined,
+    interest: interest > 0 ? interest : undefined,
+    recurrent: isRecurrent,
+    recurrenceFrequency: isRecurrent ? recurrenceFrequency : undefined,
+    extractedChips,
     categoryId,
     categoryLabel,
     toAccountId,
     accountLabel,
     status,
-    date: today,
+    date: extractedDate,
     paymentMethod,
     installments,
     osMatch,
@@ -926,6 +1038,9 @@ export async function parseFinancialTextWithOS(
   // Se houver chave Gemini ou OpenRouter configurada, tenta chamada com IA de alta precisão
   if (googleKey || (openRouterKey && config.activeProvider === 'openrouter')) {
     try {
+      const localDraft = parseFinancialTextLocally(text, planoContas, contasBancarias, ordensServico, clientes, carros, favorecidos, usuarios);
+      const extractedDate = localDraft.date;
+
       const prompt = `
 Você é o motor de inteligência financeira do CarControl para oficinas mecânicas.
 Analise a frase em português do usuário e extraia ESTRITAMENTE o JSON de lançamento:
@@ -942,6 +1057,7 @@ REGRAS OBRIGATÓRIAS DE VINCULAÇÃO E INTERPRETAÇÃO:
 7. Identifique com precisão o favorecido in frases que usam verbos como "paguei", "comprei", "recebi", "gastei" e preposições como "de", "do", "da", "para o", "para a", "no", "na". Se o favorecido/cliente não estiver cadastrado no banco de dados abaixo, extraia o nome/razão social citado diretamente do texto para o campo "contact" (ex: "comprei do João" -> contact: "João").
 
 BANCO DE DADOS DA OFICINA:
+- Data de referência atual (hoje): ${new Date().toISOString().split('T')[0]} (dia da semana: ${new Date().toLocaleDateString('pt-BR', { weekday: 'long' })})
 - Usuários / Colaboradores Cadastrados (Equipe / Folha): ${JSON.stringify((usuarios || []).map(u => ({ nome: u?.nome, perfil: u?.perfil, especialidade: u?.especialidade })))}
 - Favorecidos & Fornecedores: ${JSON.stringify((favorecidos || []).map(f => ({ nome: f?.nome, produtosServicos: f?.produtosServicos, categoria: f?.categoria })))}
 - Contas Bancárias: ${JSON.stringify((contasBancarias || []).map(c => ({ id: c?.id, nome: c?.nome, banco: c?.banco })))}
@@ -954,6 +1070,10 @@ Retorne ESTRITAMENTE este JSON:
 {
   "type": "entrada" | "saida" | "transferencia",
   "amount": number (ex: 3500.00),
+  "discount": number (opcional, ex: 50.00 se houver desconto),
+  "interest": number (opcional, ex: 15.00 se houver juros ou acréscimo),
+  "recurrent": boolean (true se for recorrente/mensal),
+  "recurrenceFrequency": "mensal" | "semanal" | "anual",
   "description": string (descrição concisa),
   "contact": string (nome do cliente ou favorecido identificado),
   "paymentMethod": "Pix" | "Cartão de Crédito" | "Cartão de Débito" | "À vista (Dinheiro)" | "Boleto" | "Transferência Bancária",
@@ -962,7 +1082,8 @@ Retorne ESTRITAMENTE este JSON:
   "categoryLabel": string (nome da categoria),
   "toAccountId": string (id da conta bancária correspondente),
   "status": "confirmado" | "planejado",
-  "osNumero": number | null (se referenciar uma OS)
+  "osNumero": number | null (se referenciar uma OS),
+  "date": string (data no formato YYYY-MM-DD, ex: "2026-08-01", baseada no texto do usuário. Se o usuário falar em "ontem", "hoje", "amanhã" ou "dia X de Y", calcule a data correspondente baseado na data de referência acima)
 }
       `;
 
@@ -1000,6 +1121,26 @@ Retorne ESTRITAMENTE este JSON:
         const plano = categoryId ? planoContas.find(p => p.codigo === categoryId) : undefined;
         const toAccountId = String(parsed.toAccountId || (contasBancarias[0]?.id || 'acc_1'));
         const conta = contasBancarias.find(c => c.id === toAccountId);
+        const amountNum = Number(parsed.amount);
+        const discountNum = typeof parsed.discount === 'number' && parsed.discount > 0 ? parsed.discount : (localDraft.discount || undefined);
+        const interestNum = typeof parsed.interest === 'number' && parsed.interest > 0 ? parsed.interest : (localDraft.interest || undefined);
+        const isRecurrent = parsed.recurrent === true || localDraft.recurrent === true;
+        const recFreq = (parsed.recurrenceFrequency as 'mensal' | 'semanal' | 'anual') || localDraft.recurrenceFrequency || 'mensal';
+        const finalDate = parsed.date ? String(parsed.date) : extractedDate;
+
+        const extractedChips: Array<{ label: string; value: string; icon?: string }> = [
+          { label: 'Tipo', value: type === 'entrada' ? 'Receita (+)' : (type === 'transferencia' ? 'Transferência' : 'Despesa (-)'), icon: 'arrow' },
+          { label: 'Data', value: finalDate, icon: 'calendar' },
+          { label: 'Valor', value: `R$ ${amountNum.toFixed(2)}`, icon: 'dollar' }
+        ];
+
+        if (parsed.contact) extractedChips.push({ label: 'Favorecido', value: String(parsed.contact), icon: 'user' });
+        if (plano?.nome || parsed.categoryLabel) extractedChips.push({ label: 'Categoria', value: plano?.nome || String(parsed.categoryLabel), icon: 'tag' });
+        if (parsed.paymentMethod) extractedChips.push({ label: 'Forma', value: Number(parsed.installments) > 1 ? `${parsed.paymentMethod} (${parsed.installments}x)` : String(parsed.paymentMethod), icon: 'credit-card' });
+        if (conta?.nome) extractedChips.push({ label: 'Conta', value: conta.nome, icon: 'building' });
+        if (discountNum) extractedChips.push({ label: 'Desconto', value: `- R$ ${discountNum.toFixed(2)}`, icon: 'percent' });
+        if (interestNum) extractedChips.push({ label: 'Juros/Taxa', value: `+ R$ ${interestNum.toFixed(2)}`, icon: 'trending-up' });
+        if (isRecurrent) extractedChips.push({ label: 'Recorrência', value: recFreq.charAt(0).toUpperCase() + recFreq.slice(1), icon: 'repeat' });
 
         return {
           tipo: type === 'entrada' ? 'financeiro_receita' : 'financeiro_despesa',
@@ -1008,13 +1149,18 @@ Retorne ESTRITAMENTE este JSON:
           description: String(parsed.description || 'Lançamento Financeiro'),
           contact: parsed.contact ? String(parsed.contact) : undefined,
           person: 'Administrador (Gerente)',
-          amount: Number(parsed.amount),
+          amount: amountNum,
+          discount: discountNum,
+          interest: interestNum,
+          recurrent: isRecurrent,
+          recurrenceFrequency: isRecurrent ? recFreq : undefined,
+          extractedChips,
           categoryId,
           categoryLabel: categoryId ? (plano?.nome || String(parsed.categoryLabel || '')) : '',
           toAccountId,
           accountLabel: conta?.nome || 'Caixa Principal',
           status: (parsed.status as 'confirmado' | 'planejado') || 'confirmado',
-          date: today,
+          date: finalDate,
           paymentMethod: String(parsed.paymentMethod || 'À vista (Dinheiro)'),
           installments: Number(parsed.installments) || 1,
           osMatch,
@@ -1609,43 +1755,118 @@ Responda ESTRITAMENTE em formato JSON:
     console.warn("[Carlos AI] Falha na chamada da API externa. Respondendo com motor analítico nativo:", e);
   }
 
-  // CENÁRIO 7: CONSULTAS E RADAR GERENCIAL LOCAL
+  // CENÁRIO 7: CONSULTAS E RADAR GERENCIAL LOCAL EM TEMPO REAL
   let reply = "";
-  if (lower.includes('radar') || lower.includes('como está') || lower.includes('resumo') || lower.includes('geral')) {
+
+  // 7.1 Consultas de Saldo e Contas Bancárias
+  if (lower.includes('saldo') || lower.includes('quanto temos') || lower.includes('contas bancarias') || lower.includes('contas bancárias') || lower.includes('no banco')) {
+    const contasDetalhadas = (contasBancarias || []).map(c => {
+      const icon = c.type === 'credit_card' ? '💳' : (c.type === 'cash' ? '💵' : '🏦');
+      const saldo = Number(c.saldo || 0);
+      const saldoFormatado = saldo.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+      return `${icon} **${c.nome || 'Conta'}**: R$ ${saldoFormatado}`;
+    }).join('\n');
+
+    reply = `🏦 **Posição Consolidada de Caixa & Contas Bancárias:**\n\n` +
+      `${contasDetalhadas || 'Nenhuma conta bancária cadastrada.'}\n\n` +
+      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+      `💰 **Saldo Líquido Disponível:** **R$ ${currentBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}**\n` +
+      `📉 **Contas a Pagar Pendentes:** R$ ${contasAPagarPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
+      `📈 **Resultado Líquido do Período:** R$ ${resultadoFinanceiroLiquido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+  }
+  // 7.2 Faturamento Hoje / Esta Semana
+  else if (lower.includes('faturamos hoje') || lower.includes('faturamento hoje') || lower.includes('faturamento de hoje') || (lower.includes('hoje') && lower.includes('fatur'))) {
+    const todayYMD = new Date().toISOString().split('T')[0];
+    const vendasHoje = (vendas || []).filter(v => v.dataVenda === todayYMD);
+    const faturamentoHoje = vendasHoje.reduce((acc, v) => acc + (v.valorTotal || 0), 0);
+    const osConcluidasHoje = (ordensServico || []).filter(os => os.dataConclusao === todayYMD || (os.statusId === 'wf_finalizado' && os.dataAbertura?.startsWith(todayYMD)));
+
+    reply = `💰 **Faturamento Realizado Hoje (${new Date().toLocaleDateString('pt-BR')}):**\n\n` +
+      `- **Total Faturado Hoje:** **R$ ${faturamentoHoje.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}**\n` +
+      `- **Vendas / Entradas Hoje:** ${vendasHoje.length} lançamentos\n` +
+      `- **O.S Concluídas Hoje:** ${osConcluidasHoje.length} veículos entregues\n\n` +
+      `📊 **Acumulado Geral:** R$ ${totalFaturamentoOS.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Ticket Médio: R$ ${ticketMedioOS})`;
+  }
+  // 7.3 Radar Gerencial Geral
+  else if (lower.includes('radar') || lower.includes('como está') || lower.includes('resumo') || lower.includes('geral')) {
     reply = `📊 **Radar Gerencial Carlos IA — ${companyName}**\n\n` +
-      `🟢 **OPORTUNIDADES:**\n` +
+      `🟢 **OPORTUNIDADES & FATURAMENTO:**\n` +
       `- Taxa de aprovação de orçamentos em **${taxaAprovacao}%** (${osAprovadas} de ${totalOS} OSs aprovadas).\n` +
       `- Faturamento acumulado de **R$ ${totalFaturamentoOS.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}** com ticket médio de **R$ ${ticketMedioOS}**.\n\n` +
-      `🟡 **PONTOS DE ATENÇÃO:**\n` +
-      `- Há **${osEmAndamento} Ordens de Serviço** em execução no pátio que requerem acompanhamento de entrega.\n` +
-      `- **${produtosAbaixoMinimo} itens do estoque** estão próximos ou abaixo do estoque de segurança.\n\n` +
+      `🟡 **PONTOS DE ATENÇÃO NO PÁTIO:**\n` +
+      `- Há **${osEmAndamento} Ordens de Serviço** ativas no pátio que requerem acompanhamento.\n` +
+      `- **${produtosAbaixoMinimo} itens do estoque** estão no limite ou abaixo do estoque de segurança.\n\n` +
       `🔴 **FINANCEIRO & CAIXA:**\n` +
       `- Saldo consolidado disponível: **R$ ${currentBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}**.\n` +
       `- Contas a pagar pendentes: **R$ ${contasAPagarPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}**.\n` +
       `- Resultado operacional líquido: **R$ ${resultadoFinanceiroLiquido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}**.\n\n` +
       `💡 *Dica do Carlos*: Fale comigo para agendar clientes, abrir ordens de serviço ou lançar contas diretamente por voz ou texto!`;
-  } else if (lower.includes('faturamento') || lower.includes('vendas') || lower.includes('quanto faturou')) {
+  }
+  // 7.4 Faturamento Geral e Vendas
+  else if (lower.includes('faturamento') || lower.includes('vendas') || lower.includes('quanto faturou')) {
     reply = `💰 **Análise de Faturamento & Vendas:**\n\n` +
       `- **Faturamento Total OS:** R$ ${totalFaturamentoOS.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
       `- **Mão de Obra / Serviços:** R$ ${faturamentoServicos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
       `- **Peças Aplicadas:** R$ ${faturamentoPecas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
-      `- **Ticket Médio:** R$ ${ticketMedioOS}\n\n` +
+      `- **Ticket Médio por Veículo:** R$ ${ticketMedioOS}\n\n` +
       `A proporção de faturamento está em **${totalFaturamentoOS > 0 ? ((faturamentoServicos / totalFaturamentoOS) * 100).toFixed(0) : 0}% Serviços** e **${totalFaturamentoOS > 0 ? ((faturamentoPecas / totalFaturamentoOS) * 100).toFixed(0) : 0}% Peças**.`;
-  } else if (lower.includes('estoque') || lower.includes('pecas') || lower.includes('peças')) {
+  }
+  // 7.5 Status do Pátio e Ordens de Serviço
+  else if (lower.includes('patio') || lower.includes('pátio') || lower.includes('quantas os') || lower.includes('ordens') || lower.includes('em andamento') || lower.includes('carros')) {
+    const osDiagnostico = (ordensServico || []).filter(o => o.statusId === 'wf_diagnostico' || o.statusId === 'st1').length;
+    const osExecucao = (ordensServico || []).filter(o => o.statusId === 'wf_execucao' || o.statusId === 'st3').length;
+    const osAguardandoPecas = (ordensServico || []).filter(o => o.statusId === 'wf_aguardando_peca' || o.statusId === 'st2').length;
+    const osProntas = (ordensServico || []).filter(o => o.statusId === 'wf_pronto' || o.statusId === 'st5').length;
+
+    reply = `🚗 **Status Operacional do Pátio (${osEmAndamento} veículos ativos):**\n\n` +
+      `🔍 **Em Diagnóstico / Check-in:** ${osDiagnostico} veículos\n` +
+      `🔧 **Em Execução / Mecânica:** ${osExecucao} veículos\n` +
+      `📦 **Aguardando Peças / Aprovação:** ${osAguardandoPecas} veículos\n` +
+      `✅ **Prontos para Retirada / Lavagem:** ${osProntas} veículos\n` +
+      `🏁 **Total de OSs Concluídas:** ${osFinalizadas} veículos\n\n` +
+      `💡 *Dica*: Me diga *"Abre uma O.S pro Onix do João"* para cadastrar um novo veículo no pátio!`;
+  }
+  // 7.6 Estoque Crítico e Diagnóstico de Peças
+  else if (lower.includes('estoque') || lower.includes('pecas') || lower.includes('peças') || lower.includes('falta') || lower.includes('comprar')) {
+    const itensCriticos = (produtos || [])
+      .filter(p => (p.estoque || 0) <= (p.estoqueMinimo || 0))
+      .slice(0, 8);
+
+    const listaCriticos = itensCriticos.map(p => 
+      `• **${p.nome}**: ${p.estoque || 0} un (Mín: ${p.estoqueMinimo || 0}) — Custo: R$ ${(p.precoCusto || 0).toFixed(2)}`
+    ).join('\n');
+
     reply = `📦 **Diagnóstico de Estoque & Peças:**\n\n` +
-      `- **Ativo Circulante em Estoque:** R$ ${valorTotalEstoqueAtivo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
-      `- **Total de Produtos Cadastrados:** ${produtos.length}\n` +
-      `- **Itens com Risco de Ruptura (Abaixo do Mínimo):** ${produtosAbaixoMinimo} itens\n` +
-      `- **CMV Estimado das Peças:** R$ ${cmvEstoqueUtilizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-  } else {
+      `- **Ativo Circulante em Peças:** R$ ${valorTotalEstoqueAtivo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}\n` +
+      `- **Total de Itens Cadastrados:** ${produtos.length} produtos\n` +
+      `- **Itens com Risco de Ruptura (Abaixo do Mínimo):** ${produtosAbaixoMinimo} itens\n\n` +
+      (itensCriticos.length > 0 
+        ? `⚠️ **Itens Críticos que precisam de reposição:**\n${listaCriticos}\n\n` 
+        : `✅ Todos os itens do estoque estão com quantidade acima do nível de segurança!\n\n`) +
+      `💡 *Dica*: Me diga *"Chegaram 10 pastilhas de freio a R$ 65 cada"* para dar entrada imediata no estoque!`;
+  }
+  // 7.7 Top Clientes
+  else if (lower.includes('cliente') || lower.includes('ranking') || lower.includes('maiores clientes')) {
+    const topClientes = (clientes || []).slice(0, 5).map((c, i) => {
+      const carrosDoCli = (carros || []).filter(car => car.clienteId === c.id);
+      const placas = carrosDoCli.map(car => car.placa).filter(Boolean).join(', ');
+      return `${i + 1}. **${c.nome}** (${c.telefone || 'Sem tel'}) ${placas ? `— Carros: ${placas}` : ''}`;
+    }).join('\n');
+
+    reply = `👥 **Carteira de Clientes (${clientes.length} cadastrados):**\n\n` +
+      `${topClientes || 'Nenhum cliente cadastrado ainda.'}\n\n` +
+      `💡 Me diga *"Carlos, agenda o Corolla do ${clientes[0]?.nome || 'João'} para amanhã às 9h"* para agendar em 1 clique!`;
+  }
+  // 7.8 Menu Geral de Ajuda e Comandos Rápidos
+  else {
     reply = `Olá! Sou o **Carlos IA**, seu assistente operacional e executivo do **CarControl**.\n\n` +
-      `Estou conectado à sua oficina em tempo real (${totalOS} OSs, ${clientes.length} clientes, R$ ${currentBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em caixa).\n\n` +
+      `Estou conectado à sua oficina em tempo real (${totalOS} OSs, ${clientes.length} clientes, R$ ${currentBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em caixa consolidado).\n\n` +
       `Você pode conversar comigo para:\n` +
       `📅 **Agendar Veículos:** *"Agenda o Corsa do João para amanhã às 8h"*\n` +
       `🚗 **Abrir Check-in / O.S:** *"Abre uma O.S pro Onix do Pedro"*\n` +
       `💸 **Lançar Despesas / Receitas:** *"Paguei 150 de óleo no AutoPeças hoje"*\n` +
       `📦 **Cadastrar Peças:** *"Chegaram 10 pastilhas de freio a R$ 65 cada"*\n` +
-      `📊 **Consultar Métricas:** *"Como está o radar gerencial da oficina?"*`;
+      `📊 **Consultar Métricas:** *"Quanto faturamos hoje?"* ou *"Qual o saldo bancário?"*`;
   }
 
   return {

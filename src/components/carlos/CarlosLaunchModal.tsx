@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   X, Mic, MicOff, Sparkles, Save, Loader2, Bot, ArrowDownLeft, ArrowUpRight, ArrowRightLeft,
-  Car, CheckCircle2, DollarSign, Tag, Building2, CreditCard, MessageSquare
+  Car, CheckCircle2, DollarSign, Tag, Building2, CreditCard, MessageSquare,
+  Percent, TrendingUp, Repeat, Zap, Calendar as CalendarIcon, User
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { 
@@ -585,7 +586,13 @@ export function CarlosLaunchModal({
 
       setDraft({
         type: result.type || 'saida',
+        financialType: result.type || 'saida',
         amount: Number(result.amount) || 0,
+        discount: result.discount,
+        interest: result.interest,
+        recurrent: result.recurrent,
+        recurrenceFrequency: result.recurrenceFrequency,
+        extractedChips: result.extractedChips,
         description: result.description || 'Lançamento via FIN',
         contact: finalContact,
         person: result.person || 'Administrador (Gerente)',
@@ -595,7 +602,10 @@ export function CarlosLaunchModal({
         date: result.date || new Date().toISOString().split('T')[0],
         installments: result.installments || 1,
         status: result.status || 'confirmado',
-        osMatch: result.osMatch
+        osMatch: result.osMatch,
+        tipo: (result.type === 'entrada' ? 'financeiro_receita' : 'financeiro_despesa'),
+        missingFields: result.missingFields || [],
+        isComplete: result.isComplete ?? true
       });
 
       if (result.osMatch) {
@@ -640,6 +650,10 @@ export function CarlosLaunchModal({
     const formaPagto = mapPaymentMethod(draft.paymentMethod);
     const plano = (data.planoContas || []).find(p => p.codigo === draft.categoryId);
     const conta = (data.contasBancarias || []).find(c => c.id === draft.toAccountId);
+    const effectiveAmount = Math.max(
+      0.01,
+      Number((Number(draft.amount) - (Number(draft.discount) || 0) + (Number(draft.interest) || 0)).toFixed(2))
+    );
 
     setData(prev => {
       let updatedDespesas = prev.despesas || [];
@@ -660,7 +674,7 @@ export function CarlosLaunchModal({
           id: crypto.randomUUID(),
           data: draft.date,
           descricao: draft.description,
-          valor: Number(draft.amount),
+          valor: effectiveAmount,
           categoriaId: draft.categoryId,
           categoriaNome: plano?.nome,
           formaPagamento: draft.paymentMethod,
@@ -680,7 +694,7 @@ export function CarlosLaunchModal({
             categoriaPadraoNome: plano?.nome || existing.categoriaPadraoNome,
             formaPagamentoPadrao: draft.paymentMethod || existing.formaPagamentoPadrao,
             contaBancariaPadraoId: draft.toAccountId || existing.contaBancariaPadraoId,
-            ultimoValor: Number(draft.amount),
+            ultimoValor: effectiveAmount,
             historicoPagamentos: [novoHistoricoItem, ...(existing.historicoPagamentos || [])]
           };
         } else {
@@ -693,7 +707,7 @@ export function CarlosLaunchModal({
             categoriaPadraoNome: plano?.nome,
             formaPagamentoPadrao: draft.paymentMethod,
             contaBancariaPadraoId: draft.toAccountId,
-            ultimoValor: Number(draft.amount),
+            ultimoValor: effectiveAmount,
             historicoPagamentos: [novoHistoricoItem],
             criadoEm: new Date().toISOString()
           };
@@ -704,7 +718,7 @@ export function CarlosLaunchModal({
       if (draft.type === 'saida') {
         const totalInst = Number(draft.installments) || 1;
         if (totalInst > 1) {
-          const baseAmount = Number(draft.amount);
+          const baseAmount = effectiveAmount;
           const instAmount = Math.floor((baseAmount / totalInst) * 100) / 100;
           const remainder = Number((baseAmount - (instAmount * totalInst)).toFixed(2));
 
@@ -765,7 +779,7 @@ export function CarlosLaunchModal({
           const novaDespesa: Despesa = {
             id: launchId,
             descricao: draft.description,
-            valor: Number(draft.amount),
+            valor: effectiveAmount,
             categoria: draft.categoryId || plano?.codigo || '3.1.01',
             dataVencimento: draft.date,
             dataPagamento: isPago ? draft.date : undefined,
@@ -783,7 +797,7 @@ export function CarlosLaunchModal({
                 tipo: 'saida',
                 status: 'realizado',
                 descricao: `Pagamento: ${draft.description}`,
-                valor: Number(draft.amount),
+                valor: effectiveAmount,
                 data: draft.date,
                 formaPagamento: formaPagto,
                 banco: conta?.nome || 'Caixa',
@@ -797,7 +811,7 @@ export function CarlosLaunchModal({
 
             updatedContas = updatedContas.map(acc => {
               if (acc.id === draft.toAccountId) {
-                return { ...acc, saldo: (acc.saldo || 0) - Number(draft.amount) };
+                return { ...acc, saldo: (acc.saldo || 0) - effectiveAmount };
               }
               return acc;
             });
@@ -806,7 +820,7 @@ export function CarlosLaunchModal({
       } else if (draft.type === 'entrada') {
         const totalInst = Number(draft.installments) || 1;
         if (totalInst > 1) {
-          const baseAmount = Number(draft.amount);
+          const baseAmount = effectiveAmount;
           const instAmount = Math.floor((baseAmount / totalInst) * 100) / 100;
           const remainder = Number((baseAmount - (instAmount * totalInst)).toFixed(2));
 
@@ -880,15 +894,15 @@ export function CarlosLaunchModal({
                 id: crypto.randomUUID(),
                 descricao: draft.description,
                 quantidade: 1,
-                valorUnitario: Number(draft.amount),
+                valorUnitario: effectiveAmount,
                 tipo: 'servico'
               }
             ],
-            valorTotal: Number(draft.amount),
-            desconto: 0,
+            valorTotal: effectiveAmount,
+            desconto: Number(draft.discount) || 0,
             formaPagamento: formaPagto,
             dataVenda: draft.date,
-            valorRecebido: Number(draft.amount)
+            valorRecebido: isPago ? effectiveAmount : 0
           };
           updatedVendas = [novaVenda, ...updatedVendas];
 
@@ -899,7 +913,7 @@ export function CarlosLaunchModal({
                 tipo: 'entrada',
                 status: 'realizado',
                 descricao: `Recebimento: ${draft.description}`,
-                valor: Number(draft.amount),
+                valor: effectiveAmount,
                 data: draft.date,
                 formaPagamento: formaPagto,
                 banco: conta?.nome || 'Caixa',
@@ -913,7 +927,7 @@ export function CarlosLaunchModal({
 
             updatedContas = updatedContas.map(acc => {
               if (acc.id === draft.toAccountId) {
-                return { ...acc, saldo: (acc.saldo || 0) + Number(draft.amount) };
+                return { ...acc, saldo: (acc.saldo || 0) + effectiveAmount };
               }
               return acc;
             });
@@ -1068,22 +1082,79 @@ export function CarlosLaunchModal({
               <span className="font-semibold text-primary/80">Voz & Texto</span>
             </div>
 
-            {/* Exemplos Rápidos Clicáveis */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setInputText("Paguei 125 reais de água hoje no boleto")}
-                className="text-left p-2.5 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors"
-              >
-                💡 "Paguei 125 de água hoje no boleto" (Auto SAAE)
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputText("Paguei 180 reais de internet na Zamix hoje no Pix")}
-                className="text-left p-2.5 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors"
-              >
-                💡 "Paguei 180 de internet na Zamix"
-              </button>
+            {/* Exemplos Rápidos Clicáveis / Testes Ágeis */}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center gap-1 text-[10px] font-black uppercase text-muted-foreground tracking-wider">
+                <Zap className="w-3 h-3 text-amber-500" />
+                <span>Testes Rápidos / Modelos Prontos</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInputText("Paguei 125 reais de água hoje no boleto")}
+                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
+                    💧 Água SAAE
+                  </div>
+                  <div className="text-[10px] opacity-75">125 no boleto hoje</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("Paguei 180 reais de internet na Zamix hoje no Pix")}
+                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
+                    🌐 Internet Zamix
+                  </div>
+                  <div className="text-[10px] opacity-75">180 no Pix hoje</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("Paguei 350 reais no boleto com 15 de juros")}
+                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-rose-500">
+                    📈 Juros / Acréscimo
+                  </div>
+                  <div className="text-[10px] opacity-75">350 com 15 de juros</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("Recebi 500 do cliente Pedro com 50 de desconto")}
+                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-emerald-500">
+                    🏷️ Desconto Aplicado
+                  </div>
+                  <div className="text-[10px] opacity-75">500 com 50 desconto</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("Aluguel da oficina 2500 todo dia 10")}
+                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
+                    🔁 Conta Recorrente
+                  </div>
+                  <div className="text-[10px] opacity-75">2.500 todo dia 10</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("Paguei 450 de peças no AutoPeças dia 01/08 no cartão")}
+                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
+                    📅 Data Específica
+                  </div>
+                  <div className="text-[10px] opacity-75">01/08 no cartão</div>
+                </button>
+              </div>
             </div>
 
             {/* Pilar 4: Leitor de Comprovantes com Drag & Drop (OCR de Recibos/Notas) */}
@@ -1226,17 +1297,90 @@ export function CarlosLaunchModal({
               ))}
             </div>
 
-            {/* Display do Valor em R$ */}
-            <div className="bg-secondary/30 border border-border rounded-2xl p-4 flex items-center justify-between">
-              <span className="text-2xl font-black text-foreground">R$</span>
-              <input
-                type="number"
-                step="0.01"
-                value={draft.amount || ''}
-                onChange={e => setDraft({ ...draft, amount: Number(e.target.value) })}
-                className="text-3xl font-black font-mono text-right bg-transparent text-foreground focus:outline-none w-full ml-2"
-                placeholder="0.00"
-              />
+            {/* Chips Visuais de Extração da IA */}
+            {((draft.extractedChips && draft.extractedChips.length > 0) || draft.date || draft.amount > 0) && (
+              <div className="bg-primary/5 border border-primary/20 rounded-2xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase text-primary tracking-wider">
+                    <Sparkles className="w-3 h-3 text-primary animate-pulse" />
+                    <span>Dados Extraídos pela IA</span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-muted-foreground">Pronto para salvar</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {draft.date && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background/80 border border-border text-[11px] font-semibold text-foreground">
+                      <CalendarIcon className="w-3 h-3 text-primary" />
+                      {draft.date.split('-').reverse().join('/')}
+                    </span>
+                  )}
+                  {draft.amount > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background/80 border border-border text-[11px] font-bold text-foreground">
+                      <DollarSign className="w-3 h-3 text-emerald-500" />
+                      R$ {draft.amount.toFixed(2)}
+                    </span>
+                  )}
+                  {draft.contact && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background/80 border border-border text-[11px] font-semibold text-foreground">
+                      <User className="w-3 h-3 text-blue-500" />
+                      {draft.contact}
+                    </span>
+                  )}
+                  {draft.paymentMethod && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background/80 border border-border text-[11px] font-semibold text-foreground">
+                      <CreditCard className="w-3 h-3 text-violet-500" />
+                      {draft.paymentMethod} {draft.installments && draft.installments > 1 ? `(${draft.installments}x)` : ''}
+                    </span>
+                  )}
+                  {(draft.discount || 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      <Percent className="w-3 h-3" />
+                      Desc: R$ {draft.discount?.toFixed(2)}
+                    </span>
+                  )}
+                  {(draft.interest || 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                      <TrendingUp className="w-3 h-3" />
+                      Juros: R$ {draft.interest?.toFixed(2)}
+                    </span>
+                  )}
+                  {draft.recurrent && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                      <Repeat className="w-3 h-3" />
+                      Fixo ({draft.recurrenceFrequency || 'mensal'})
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Display do Valor em R$ e Cálculo Líquido */}
+            <div className="space-y-1.5">
+              <div className="bg-secondary/30 border border-border rounded-2xl p-4 flex items-center justify-between">
+                <span className="text-2xl font-black text-foreground">R$</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={draft.amount || ''}
+                  onChange={e => setDraft({ ...draft, amount: Number(e.target.value) })}
+                  className="text-3xl font-black font-mono text-right bg-transparent text-foreground focus:outline-none w-full ml-2"
+                  placeholder="0.00"
+                />
+              </div>
+
+              {/* Demonstrativo Líquido se houver desconto ou juros */}
+              {((draft.discount || 0) > 0 || (draft.interest || 0) > 0) && (
+                <div className="flex items-center justify-between px-3 py-1.5 bg-secondary/50 border border-border/60 rounded-xl text-xs">
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <span>Base: <strong>R$ {(draft.amount || 0).toFixed(2)}</strong></span>
+                    {(draft.discount || 0) > 0 && <span className="text-emerald-500">- R$ {(draft.discount || 0).toFixed(2)} (Desc)</span>}
+                    {(draft.interest || 0) > 0 && <span className="text-rose-500">+ R$ {(draft.interest || 0).toFixed(2)} (Juros)</span>}
+                  </div>
+                  <div className="font-bold text-foreground font-mono">
+                    Líquido: <span className="text-primary font-black">R$ {Math.max(0, (draft.amount || 0) - (draft.discount || 0) + (draft.interest || 0)).toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Banner de Vínculo com OS (Baixa Automática) */}
@@ -1480,6 +1624,69 @@ export function CarlosLaunchModal({
                     <option value="Cartão de Crédito">Cartão de Crédito</option>
                     <option value="Transferência Bancária">Transferência Bancária</option>
                   </select>
+                </div>
+              </div>
+
+              {/* Ajustes de Desconto, Juros/Acréscimo e Recorrência */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-secondary/20 border border-border/60 rounded-2xl">
+                <div>
+                  <label className="text-[10px] font-black uppercase text-muted-foreground flex items-center gap-1 mb-1">
+                    <Percent className="w-3 h-3 text-emerald-500" /> DESCONTO (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={draft.discount ?? ''}
+                    onChange={e => setDraft({ ...draft, discount: e.target.value ? Number(e.target.value) : undefined })}
+                    placeholder="0.00"
+                    className="w-full p-2.5 bg-secondary border border-border rounded-xl text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-primary/50 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-black uppercase text-muted-foreground flex items-center gap-1 mb-1">
+                    <TrendingUp className="w-3 h-3 text-rose-500" /> JUROS / MULTA (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={draft.interest ?? ''}
+                    onChange={e => setDraft({ ...draft, interest: e.target.value ? Number(e.target.value) : undefined })}
+                    placeholder="0.00"
+                    className="w-full p-2.5 bg-secondary border border-border rounded-xl text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-primary/50 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-black uppercase text-muted-foreground flex items-center gap-1 mb-1">
+                    <Repeat className="w-3 h-3 text-amber-500" /> RECORRÊNCIA / FIXO
+                  </label>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDraft({ ...draft, recurrent: !draft.recurrent })}
+                      className={`px-3 py-2 text-xs font-bold rounded-xl border transition-all flex items-center gap-1 ${
+                        draft.recurrent 
+                          ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/40 font-black' 
+                          : 'bg-secondary text-muted-foreground border-border hover:text-foreground'
+                      }`}
+                    >
+                      {draft.recurrent ? 'Sim' : 'Não'}
+                    </button>
+                    {draft.recurrent && (
+                      <select
+                        value={draft.recurrenceFrequency || 'mensal'}
+                        onChange={e => setDraft({ ...draft, recurrenceFrequency: e.target.value as 'mensal' | 'semanal' | 'anual' })}
+                        className="flex-1 p-2 bg-secondary border border-border rounded-xl text-foreground font-semibold text-xs focus:outline-none focus:ring-2 focus:ring-primary/50"
+                      >
+                        <option value="mensal">Mensal</option>
+                        <option value="semanal">Semanal</option>
+                        <option value="anual">Anual</option>
+                      </select>
+                    )}
+                  </div>
                 </div>
               </div>
 

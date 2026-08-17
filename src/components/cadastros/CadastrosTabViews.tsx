@@ -277,30 +277,89 @@ export function CadastrosTabViews({
       <div className="space-y-2">
         {fornecedores
           .filter(f => f.nome.toLowerCase().includes(termo) || (f.segmento && f.segmento.toLowerCase().includes(termo)))
-          .map(f => (
-            <div key={f.id} className="flex items-center gap-4 p-4 bg-card border border-border rounded-xl group hover:border-primary/30 transition-all">
-              <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                <Truck className="w-5 h-5 text-primary" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-bold text-foreground">{f.nome}</p>
-                  {f.segmento && <span className="text-[10px] text-muted-foreground uppercase font-bold bg-secondary px-2 py-0.5 rounded-md border border-border">{f.segmento}</span>}
-                  {Boolean(f.limiteCrediario && f.limiteCrediario > 0) && (
-                    <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                      <span>Crediário:</span>
-                      <span className="font-mono font-extrabold">R$ {f.limiteCrediario!.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                    </span>
-                  )}
+          .map(f => {
+            const atalhos = (f.contatos || [])
+              .filter(c => c.mostrarAtalho)
+              .slice(0, 3);
+
+            const formatPhoneForWhatsApp = (phone: string) => {
+              const clean = phone.replace(/\D/g, '');
+              if (!clean) return '';
+              return clean.startsWith('55') && clean.length >= 12 ? clean : `55${clean}`;
+            };
+
+            return (
+              <div key={f.id} className="flex items-center gap-4 p-4 bg-card border border-border rounded-xl group hover:border-primary/30 transition-all">
+                <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                  <Truck className="w-5 h-5 text-primary" />
                 </div>
-                {f.telefone && <p className="text-xs text-muted-foreground font-mono mt-0.5">Tel: {f.telefone}</p>}
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-foreground">{f.nome}</p>
+                      {f.telefone && (
+                        <a
+                          href={`https://wa.me/${formatPhoneForWhatsApp(f.telefone)}?text=Olá%20${encodeURIComponent(f.nome)}!%20Tudo%20bem?`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={e => e.stopPropagation()}
+                          className="p-1 rounded-full hover:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:scale-110 transition-all flex items-center justify-center"
+                          title={`Conversar com ${f.nome} no WhatsApp`}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 fill-emerald-500 text-emerald-500" />
+                        </a>
+                      )}
+                    </div>
+                    {f.segmento && <span className="text-[10px] text-muted-foreground uppercase font-bold bg-secondary px-2 py-0.5 rounded-md border border-border">{f.segmento}</span>}
+                    {Boolean(f.limiteCrediario && f.limiteCrediario > 0) && (
+                      <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                        <span>Crediário:</span>
+                        <span className="font-mono font-extrabold">R$ {f.limiteCrediario!.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                      </span>
+                    )}
+
+                    {/* Atalhos de contatos (Pilar 3) */}
+                    {atalhos.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 ml-1">
+                        {atalhos.map(c => {
+                          const cleanPhone = c.telefone ? formatPhoneForWhatsApp(c.telefone) : '';
+                          return cleanPhone ? (
+                            <a
+                              key={c.id}
+                              href={`https://wa.me/${cleanPhone}?text=Olá%20${encodeURIComponent(c.nome)}!%20Tudo%20bem?`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={e => e.stopPropagation()}
+                              className="touch-button flex items-center gap-1 text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 px-2 py-0.5 rounded-full transition-all"
+                              title={`WhatsApp de ${c.nome} (${c.cargo})`}
+                            >
+                              <MessageCircle className="w-2.5 h-2.5 fill-emerald-500 text-emerald-500" />
+                              <span>{c.nome}</span>
+                              <span className="text-[8px] font-medium text-muted-foreground/80">({c.cargo})</span>
+                            </a>
+                          ) : (
+                            <span
+                              key={c.id}
+                              className="flex items-center gap-1 text-[10px] font-black uppercase text-muted-foreground bg-secondary border border-border px-2 py-0.5 rounded-full"
+                              title={`${c.nome} (${c.cargo})`}
+                            >
+                              <span>{c.nome}</span>
+                              <span className="text-[8px] font-medium text-muted-foreground/80">({c.cargo})</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {f.telefone && <p className="text-xs text-muted-foreground font-mono mt-0.5">Tel: {f.telefone}</p>}
+                </div>
+                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button onClick={() => openEdit(f as unknown as Record<string, unknown>)} className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground"><Edit2 className="w-4 h-4" /></button>
+                  <button onClick={() => handleDelete(f.id)} className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></button>
+                </div>
               </div>
-              <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button onClick={() => openEdit(f as unknown as Record<string, unknown>)} className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground"><Edit2 className="w-4 h-4" /></button>
-                <button onClick={() => handleDelete(f.id)} className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
       </div>
     );
   }
