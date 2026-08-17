@@ -25,6 +25,7 @@ import { FinancialInsightTab } from '@/components/dashboard/FinancialInsightTab'
 import { RetentionInsightTab } from '@/components/dashboard/RetentionInsightTab';
 import { WarrantyInsightTab } from '@/components/dashboard/WarrantyInsightTab';
 import { AIInsightCard, SelectedIndicatorInfo } from '@/components/dashboard/AIInsightCard';
+import { DailySalesGoalsView } from '@/components/metas/DailySalesGoalsView';
 
 // Filtro de Período
 import { PeriodFilter, getDateRange, type PeriodoPreset } from '@/components/financeiro/PeriodFilter';
@@ -33,7 +34,7 @@ import { PeriodFilter, getDateRange, type PeriodoPreset } from '@/components/fin
 import ComercialPage from './ComercialPage';
 import FinanceiroPage from './FinanceiroPage';
 
-type DashboardTab = 'executive' | 'commercial' | 'financial' | 'operational' | 'posvenda' | 'garantias';
+type DashboardTab = 'executive' | 'commercial' | 'financial' | 'operational' | 'metas' | 'posvenda' | 'garantias';
 type ViewMode = 'bi' | 'management';
 
 const TABS = [
@@ -41,6 +42,7 @@ const TABS = [
   { id: 'commercial', label: 'Comercial', icon: Target, color: 'text-blue-500', hasSub: true },
   { id: 'financial', label: 'Financeiro', icon: BarChart3, color: 'text-emerald-500', hasSub: true },
   { id: 'operational', label: 'Operacional', icon: Wrench, color: 'text-orange-500' },
+  { id: 'metas', label: 'Metas', icon: Target, color: 'text-amber-500' },
   { id: 'posvenda', label: 'Pós-Vendas', icon: HeartHandshake, color: 'text-purple-500' },
   { id: 'garantias', label: 'Garantias', icon: ShieldAlert, color: 'text-status-danger' },
 ];
@@ -196,6 +198,7 @@ const DashboardPage = () => {
             />
           )}
           {activeTab === 'operational' && <OperationalTab />}
+          {activeTab === 'metas' && <DailySalesGoalsView />}
           
           {activeTab === 'commercial' && (
             viewMode === 'bi' 

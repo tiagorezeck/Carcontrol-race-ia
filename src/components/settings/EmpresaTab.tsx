@@ -3,13 +3,11 @@
 import { useRef, useState } from 'react';
 import { 
   Building2, Save, Image as ImageIcon, MapPin, Phone, 
-  Mail, Target, CalendarDays, X, Plus, ShieldCheck,
-  Percent, DollarSign, ClipboardList, Edit2, Trash2, Lock,
-  Calculator
+  Mail, ShieldCheck, ClipboardList, Edit2, Trash2,
+  Calculator, Plus
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
-import { CadastroModal } from '@/components/cadastros/CadastroModal';
 import { MotorPrecificacaoTab } from '@/components/settings/MotorPrecificacaoTab';
 import { UsuarioModal } from '@/components/settings/UsuarioModal';
 import type { OficinaConfig, Usuario } from '@/types/mecanicaflow';
@@ -20,25 +18,10 @@ interface EmpresaTabProps {
   onSave: () => void;
 }
 
-const DIAS_SEMANA = [
-  { id: 0, label: 'Dom' },
-  { id: 1, label: 'Seg' },
-  { id: 2, label: 'Ter' },
-  { id: 3, label: 'Qua' },
-  { id: 4, label: 'Qui' },
-  { id: 5, label: 'Sex' },
-  { id: 6, label: 'Sáb' },
-];
-
 export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
   const { data, setData } = useApp();
   const logoInputRef = useRef<HTMLInputElement>(null);
-  const [activeSubTab, setActiveSubTab] = useState<'dados' | 'metas' | 'precificacao' | 'usuarios'>('dados');
-  const [dataExcluir, setDataExcluir] = useState('');
-  
-  const [vendedorId, setVendedorId] = useState('');
-  const [tipoMeta, setTipoMeta] = useState<'valor' | 'percentual'>('valor');
-  const [valorMeta, setValorMeta] = useState('');
+  const [activeSubTab, setActiveSubTab] = useState<'dados' | 'precificacao' | 'usuarios'>('dados');
 
   const [modalUserOpen, setModalUserOpen] = useState(false);
   const [editUser, setEditUser] = useState<Usuario | null>(null);
@@ -51,54 +34,6 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
       reader.readAsDataURL(file);
     }
   };
-
-  const toggleDia = (id: number) => {
-    const atual = form.diasTrabalhadosSemana || [];
-    const novo = atual.includes(id) 
-      ? atual.filter(d => d !== id) 
-      : [...atual, id].sort();
-    setForm({ ...form, diasTrabalhadosSemana: novo });
-  };
-
-  const addDataExcluida = () => {
-    if (!dataExcluir) return;
-    const atual = form.datasExcluidas || [];
-    if (atual.includes(dataExcluir)) {
-      toast.error("Data já está na lista.");
-      return;
-    }
-    setForm({ ...form, datasExcluidas: [...atual, dataExcluir].sort() });
-    setDataExcluir('');
-  };
-
-  const removeDataExcluida = (date: string) => {
-    setForm({ ...form, datasExcluidas: (form.datasExcluidas || []).filter(d => d !== date) });
-  };
-
-  const addMetaVendedor = () => {
-    if (!vendedorId || !valorMeta) {
-      toast.error("Selecione um vendedor e o valor da meta.");
-      return;
-    }
-    const valorGeral = form.metaMensal || 0;
-    let valorFinal = Number(valorMeta);
-    if (tipoMeta === 'percentual') valorFinal = (valorGeral * valorFinal) / 100;
-    const novasMetas = [...(form.metasVendedores || [])];
-    const index = novasMetas.findIndex(m => m.usuarioId === vendedorId);
-    if (index >= 0) novasMetas[index].valor = valorFinal;
-    else novasMetas.push({ usuarioId: vendedorId, valor: valorFinal });
-    setForm({ ...form, metasVendedores: novasMetas });
-    setVendedorId('');
-    setValorMeta('');
-    toast.success("Meta do vendedor adicionada!");
-  };
-
-  const removeMetaVendedor = (uid: string) => {
-    setForm({ ...form, metasVendedores: (form.metasVendedores || []).filter(m => m.usuarioId !== uid) });
-  };
-
-  const totalMetasVendedores = (form.metasVendedores || []).reduce((s, m) => s + m.valor, 0);
-  const diffMetas = (form.metaMensal || 0) - totalMetasVendedores;
 
   const handleSaveUser = (userData: Partial<Usuario>) => {
     const isEditing = !!editUser;
@@ -151,28 +86,25 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
           </div>
         </div>
 
-        <div className="flex bg-secondary/50 p-1 rounded-xl border border-border">
+        <div className="flex flex-wrap items-center gap-1.5 bg-secondary/50 p-1 rounded-2xl border border-border">
           <button 
+            type="button"
             onClick={() => setActiveSubTab('dados')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeSubTab === 'dados' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeSubTab === 'dados' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             <ClipboardList className="w-3.5 h-3.5" /> Dados da Empresa
           </button>
           <button 
-            onClick={() => setActiveSubTab('metas')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeSubTab === 'metas' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground'}`}
-          >
-            <Target className="w-3.5 h-3.5" /> Meta
-          </button>
-          <button 
+            type="button"
             onClick={() => setActiveSubTab('precificacao')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeSubTab === 'precificacao' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeSubTab === 'precificacao' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             <Calculator className="w-3.5 h-3.5" /> Precificação
           </button>
           <button 
+            type="button"
             onClick={() => setActiveSubTab('usuarios')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeSubTab === 'usuarios' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground'}`}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeSubTab === 'usuarios' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             <ShieldCheck className="w-3.5 h-3.5" /> Usuários
           </button>
@@ -500,135 +432,6 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                     className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-bold text-foreground focus:ring-2 ring-primary/20 outline-none" 
                   />
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeSubTab === 'metas' && (
-          <div className="space-y-8 animate-in slide-in-from-right-2 duration-300">
-            <div className="p-6 bg-primary/5 border border-primary/10 rounded-3xl space-y-6">
-              <div className="flex items-center gap-2">
-                <Target className="w-5 h-5 text-primary" />
-                <h3 className="text-sm font-black text-foreground uppercase tracking-widest">Metas e Parâmetros da Oficina</h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Meta Mensal da Oficina (Geral)</label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-primary">R$</span>
-                    <input type="number" value={form.metaMensal || ''} onChange={e => setForm({...form, metaMensal: Number(e.target.value)})} className="w-full pl-11 pr-4 py-3 bg-card border border-border rounded-2xl text-sm font-mono font-black focus:ring-2 ring-primary/20 outline-none" placeholder="100000" />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground ml-1">Meta global de faturamento mensal da oficina.</p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1 flex items-center gap-1">
-                    Percentual de Ganho na Peça (%)
-                    <span className="text-primary text-xs" title="Margem/mark-up alvo aplicada sobre o custo das peças">ⓘ</span>
-                  </label>
-                  <div className="relative">
-                    <input 
-                      type="number" 
-                      value={form.percentualGanhoPeca !== undefined ? form.percentualGanhoPeca : 20} 
-                      onChange={e => setForm({...form, percentualGanhoPeca: Number(e.target.value)})} 
-                      className="w-full bg-card border border-border rounded-2xl pl-4 pr-9 py-3 text-sm font-mono font-black focus:ring-2 ring-primary/20 outline-none" 
-                      placeholder="20"
-                    />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">%</span>
-                  </div>
-                  <p className="text-[10px] text-muted-foreground ml-1">Meta de ganho/mark-up aplicada sobre o custo das peças.</p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1 flex items-center gap-1">
-                    Valor do Homem/Hora (R$/h)
-                    <span className="text-primary text-xs" title="Base para cobrança de serviços e remuneração variável">ⓘ</span>
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-primary">R$</span>
-                    <input 
-                      type="number" 
-                      step="0.01"
-                      value={form.valorHomemHora !== undefined ? form.valorHomemHora : 120} 
-                      onChange={e => setForm({...form, valorHomemHora: Number(e.target.value)})} 
-                      className="w-full pl-11 pr-4 py-3 bg-card border border-border rounded-2xl text-sm font-mono font-black focus:ring-2 ring-primary/20 outline-none" 
-                      placeholder="120,00" 
-                    />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground ml-1">Base para cobrança de serviços e remuneração variável.</p>
-                </div>
-              </div>
-
-              <div className="space-y-3 pt-4 border-t border-primary/10">
-                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Dias da Semana Trabalhados</label>
-                <div className="flex flex-wrap gap-2">
-                  {DIAS_SEMANA.map(dia => {
-                    const isSelected = (form.diasTrabalhadosSemana || []).includes(dia.id);
-                    return (
-                      <button key={dia.id} type="button" onClick={() => toggleDia(dia.id)} className={`px-3 py-2 rounded-xl text-xs font-bold border-2 transition-all ${isSelected ? 'bg-primary border-primary text-white shadow-lg shadow-primary/20' : 'bg-card border-border text-muted-foreground hover:border-primary/30'}`}>
-                        {dia.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="space-y-4 pt-6 border-t border-primary/10">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Distribuição por Equipe</label>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${diffMetas === 0 ? 'bg-status-success/10 text-status-success' : 'bg-status-warning/10 text-status-warning'}`}>
-                    {diffMetas === 0 ? 'Meta 100% Distribuída' : `Faltam R$ ${diffMetas.toLocaleString()} para o total`}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-3 p-4 bg-card rounded-2xl border border-border">
-                  <select value={vendedorId} onChange={e => setVendedorId(e.target.value)} className="flex-1 min-w-[150px] bg-secondary border border-border rounded-xl px-3 py-2 text-xs font-bold outline-none">
-                    <option value="">Selecionar Vendedor...</option>
-                    {data.usuarios.filter(u => u.ativo && (u.perfil === 'admin' || u.perfil === 'gerente' || u.perfil === 'caixa')).map(u => (
-                      <option key={u.id} value={u.id}>{u.nome}</option>
-                    ))}
-                  </select>
-                  <div className="flex bg-secondary p-1 rounded-xl border border-border">
-                    <button onClick={() => setTipoMeta('valor')} className={`px-2 py-1 rounded-lg text-[10px] font-black ${tipoMeta === 'valor' ? 'bg-primary text-white' : 'text-muted-foreground'}`}><DollarSign className="w-3 h-3" /></button>
-                    <button onClick={() => setTipoMeta('percentual')} className={`px-2 py-1 rounded-lg text-[10px] font-black ${tipoMeta === 'percentual' ? 'bg-primary text-white' : 'text-muted-foreground'}`}><Percent className="w-3 h-3" /></button>
-                  </div>
-                  <input type="number" placeholder={tipoMeta === 'valor' ? "R$ 0,00" : "%"} value={valorMeta} onChange={e => setValorMeta(e.target.value)} className="w-24 bg-secondary border border-border rounded-xl px-3 py-2 text-xs font-bold outline-none" />
-                  <button onClick={addMetaVendedor} className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-black hover:opacity-90 transition-all">VINCULAR</button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {(form.metasVendedores || []).map(meta => {
-                    const user = data.usuarios.find(u => u.id === meta.usuarioId);
-                    const perc = form.metaMensal ? (meta.valor / form.metaMensal) * 100 : 0;
-                    return (
-                      <div key={meta.usuarioId} className="flex items-center justify-between p-3 bg-card border border-border rounded-xl group">
-                        <div>
-                          <p className="text-[11px] font-black text-foreground">{user?.nome}</p>
-                          <p className="text-[10px] text-muted-foreground font-mono">R$ {meta.valor.toLocaleString()} ({perc.toFixed(1)}%)</p>
-                        </div>
-                        <button onClick={() => removeMetaVendedor(meta.usuarioId)} className="p-1.5 text-muted-foreground hover:text-status-danger opacity-0 group-hover:opacity-100 transition-all"><X className="w-4 h-4" /></button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-            <div className="space-y-4">
-              <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Feriados e Exceções (Dias não trabalhados)</label>
-              <div className="flex gap-2">
-                <input type="date" value={dataExcluir} onChange={e => setDataExcluir(e.target.value)} className="flex-1 bg-secondary/50 border border-border rounded-2xl px-4 py-3 text-sm focus:ring-2 ring-primary/20 outline-none" />
-                <button type="button" onClick={addDataExcluida} className="px-6 py-3 bg-secondary text-primary rounded-2xl font-bold text-xs hover:bg-primary hover:text-white transition-all flex items-center gap-2">
-                  <Plus className="w-4 h-4" /> ADICIONAR
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-2 mt-4">
-                {(form.datasExcluidas || []).map(date => (
-                  <div key={date} className="flex items-center gap-2 px-3 py-1.5 bg-secondary border border-border rounded-full text-[10px] font-bold text-foreground">
-                    <CalendarDays className="w-3 h-3 text-primary" />
-                    {new Date(date + 'T12:00:00').toLocaleDateString('pt-BR')}
-                    <button onClick={() => removeDataExcluida(date)} className="p-0.5 hover:bg-card rounded-full text-muted-foreground hover:text-destructive">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
               </div>
             </div>
           </div>

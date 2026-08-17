@@ -106,6 +106,13 @@ export function AIInsightCard({
             : "O pátio está fluindo bem. Capacidade técnica operando em nível ideal. Selecione um card para ver decisões recomendadas.",
           action: "Ver Gestão à Vista"
         };
+      case 'metas':
+        return {
+          title: "Acompanhamento de Metas Diárias",
+          badge: "METAS",
+          text: "Acompanhe o ritmo diário de faturamento e produção necessário para bater a meta mensal da oficina e do time.",
+          action: "Ver Detalhes do Time"
+        };
       case 'posvenda':
         return {
           title: "Qualidade e Satisfação",

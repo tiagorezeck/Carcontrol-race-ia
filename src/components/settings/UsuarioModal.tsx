@@ -4,10 +4,13 @@ import { useState } from 'react';
 import { 
   X, User, Mail, Lock, Phone, Wrench, Shield, Percent, 
   Upload, Link as LinkIcon, ZoomIn, MoveHorizontal, MoveVertical, 
-  RotateCcw, ChevronDown, ChevronUp, Check, ShieldCheck, Sparkles 
+  RotateCcw, ChevronDown, ChevronUp, Check, ShieldCheck, Sparkles,
+  Target, TrendingUp, Edit3, DollarSign, Clock, CheckCircle2
 } from 'lucide-react';
 import { MODULOS_SISTEMA } from './AcessoTab';
 import type { Usuario, PerfilUsuario } from '@/types/mecanicaflow';
+import type { UserGoal, OperationalGoal } from '@/types/goals';
+import { UserGoalsModal } from '@/components/metas/UserGoalsModal';
 
 interface UsuarioModalProps {
   initialUser?: Partial<Usuario> | null;
@@ -25,6 +28,11 @@ export function UsuarioModal({ initialUser, onSave, onClose }: UsuarioModalProps
   const [comissaoServico, setComissaoServico] = useState<number>(initialUser?.comissaoServico ?? 30);
   const [comissaoPeca, setComissaoPeca] = useState<number>(initialUser?.comissaoPeca ?? 5);
   const [ativo, setAtivo] = useState(initialUser?.ativo ?? true);
+
+  // Metas Individuais do Colaborador
+  const [goals, setGoals] = useState<UserGoal[]>(initialUser?.goals || []);
+  const [opGoals, setOpGoals] = useState<OperationalGoal[]>(initialUser?.operationalGoals || []);
+  const [isGoalsModalOpen, setIsGoalsModalOpen] = useState(false);
 
   // Foto e Gamificação
   const [photoMode, setPhotoMode] = useState<'upload' | 'url'>('upload');
@@ -91,7 +99,9 @@ export function UsuarioModal({ initialUser, onSave, onClose }: UsuarioModalProps
       fotoZoom,
       fotoPosX,
       fotoPosY,
-      modulosAcesso
+      modulosAcesso,
+      goals,
+      operationalGoals: opGoals
     });
   };
 
@@ -528,6 +538,103 @@ export function UsuarioModal({ initialUser, onSave, onClose }: UsuarioModalProps
             )}
           </div>
 
+          {/* SEÇÃO 4: METAS INDIVIDUAIS & PRODUTIVIDADE */}
+          <div className="p-5 bg-primary/5 border border-primary/20 rounded-2xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-primary/10 rounded-xl text-primary">
+                  <Target className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">
+                    Metas Individuais & Produtividade
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    {perfil === 'mecanico' 
+                      ? 'Defina quanto este produtivo precisa gerar/produzir por dia e metas operacionais.' 
+                      : 'Defina a meta de faturamento/vendas, ticket médio e conversão deste colaborador.'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsGoalsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Configurar Metas
+              </button>
+            </div>
+
+            {/* Quick overview pills */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-2 border-t border-primary/10">
+              {perfil === 'mecanico' ? (
+                <>
+                  <div className="p-2.5 bg-card border border-border rounded-xl">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <Wrench className="w-3 h-3 text-primary" /> Meta Produção Diária
+                    </span>
+                    <p className="text-sm font-black font-mono text-foreground mt-0.5">
+                      {goals.find(g => g.type === 'producao_dia')?.target 
+                        ? `R$ ${goals.find(g => g.type === 'producao_dia')?.target.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/dia` 
+                        : 'Não definida'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 bg-card border border-border rounded-xl">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-primary" /> Horas Produzidas
+                    </span>
+                    <p className="text-sm font-black font-mono text-foreground mt-0.5">
+                      {goals.find(g => g.type === 'horas_produzidas')?.target 
+                        ? `${goals.find(g => g.type === 'horas_produzidas')?.target}h/mês` 
+                        : 'Padrão (160h)'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 bg-card border border-border rounded-xl">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-primary" /> Metas Operacionais
+                    </span>
+                    <p className="text-sm font-black font-mono text-foreground mt-0.5">
+                      {opGoals.length} configuradas
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="p-2.5 bg-card border border-border rounded-xl">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <DollarSign className="w-3 h-3 text-primary" /> Meta de Vendas (R$)
+                    </span>
+                    <p className="text-sm font-black font-mono text-foreground mt-0.5">
+                      {goals.find(g => g.type === 'money')?.target 
+                        ? `R$ ${goals.find(g => g.type === 'money')?.target.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` 
+                        : 'Não definida'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 bg-card border border-border rounded-xl">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <TrendingUp className="w-3 h-3 text-primary" /> Conversão Alvo
+                    </span>
+                    <p className="text-sm font-black font-mono text-foreground mt-0.5">
+                      {goals.find(g => g.type === 'conversion')?.target 
+                        ? `${goals.find(g => g.type === 'conversion')?.target}%` 
+                        : '60%'}
+                    </p>
+                  </div>
+                  <div className="p-2.5 bg-card border border-border rounded-xl">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-primary" /> Metas Operacionais
+                    </span>
+                    <p className="text-sm font-black font-mono text-foreground mt-0.5">
+                      {opGoals.length} configuradas
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
           {/* BOTÕES DE AÇÃO DO RODAPÉ */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
             <button
@@ -547,6 +654,27 @@ export function UsuarioModal({ initialUser, onSave, onClose }: UsuarioModalProps
 
         </form>
       </div>
+
+      {/* MODAL DE CONFIGURAÇÃO DE METAS INDIVIDUAIS */}
+      {isGoalsModalOpen && (
+        <UserGoalsModal
+          user={{
+            id: initialUser?.id || 'temp',
+            nome: nome || 'Colaborador',
+            perfil: perfil,
+            email: email,
+            ativo: ativo,
+            goals: goals,
+            operationalGoals: opGoals
+          } as Usuario}
+          onClose={() => setIsGoalsModalOpen(false)}
+          onSave={(updatedGoals, updatedOpGoals) => {
+            setGoals(updatedGoals);
+            setOpGoals(updatedOpGoals);
+            setIsGoalsModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

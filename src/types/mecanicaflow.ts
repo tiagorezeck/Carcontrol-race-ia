@@ -1,5 +1,7 @@
 "use client";
 
+import type { UserGoal, OperationalGoal } from './goals';
+
 // --- PERFIS E ACESSO ---
 export type PerfilUsuario = 'admin' | 'gerente' | 'mecanico' | 'caixa';
 
@@ -23,6 +25,8 @@ export interface Usuario {
   aguardandoAprovacao?: boolean; // Se foi autocadastrado e aguarda liberação do administrador
   dataAprovacao?: string;  // Data/hora em que o administrador liberou a entrada
   aprovadoPor?: string;    // Nome do administrador que autorizou
+  goals?: UserGoal[];      // Metas individuais (vendas, produção, etc.)
+  operationalGoals?: OperationalGoal[]; // Metas operacionais / qualitativas
 }
 
 // --- CLIENTES E FROTA ---
