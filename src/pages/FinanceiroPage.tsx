@@ -13,6 +13,7 @@ import { CashFlowTab } from '@/components/financeiro/CashFlowTab';
 import { BalancoPatrimonialTab } from '@/components/financeiro/BalancoPatrimonialTab';
 import { DRETab } from '@/components/financeiro/DRETab';
 import { ManagementDRE } from '@/components/financeiro/ManagementDRE';
+import { MetasFinanceirasTab } from '@/components/financeiro/MetasFinanceirasTab';
 import { PeriodFilter, getDateRange, type PeriodoPreset } from '@/components/financeiro/PeriodFilter';
 import { PieChart as RechartsPie, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
@@ -20,7 +21,7 @@ interface Props {
   externalDates?: { inicio: string; fim: string };
 }
 
-type Tab = 'resumo' | 'fluxo_caixa' | 'dre' | 'dre_gerencial' | 'balanco';
+type Tab = 'resumo' | 'fluxo_caixa' | 'metas' | 'dre' | 'dre_gerencial' | 'balanco';
 
 const FinanceiroPage = ({ externalDates }: Props) => {
   const { data } = useApp();
@@ -94,6 +95,7 @@ const FinanceiroPage = ({ externalDates }: Props) => {
   const tabs: { key: Tab; label: string; icon: ComponentType<{ className?: string }> }[] = [
     { key: 'resumo', label: 'Resumo de Produtividade', icon: PieChart },
     { key: 'fluxo_caixa', label: 'FDC - Fluxo de Caixa', icon: ArrowLeftRight },
+    { key: 'metas', label: '🎯 Metas & Fechamento', icon: Target },
     { key: 'dre', label: 'DRE Contábil', icon: FileText },
     { key: 'dre_gerencial', label: 'DRE Gerencial', icon: Layers },
     { key: 'balanco', label: 'Balanço Patrimonial', icon: Scale },
@@ -344,6 +346,7 @@ const FinanceiroPage = ({ externalDates }: Props) => {
 
       {/* OUTRAS ABAS MANTIDAS */}
       {tab === 'fluxo_caixa' && <CashFlowTab periodoInicio={inicio} periodoFim={fim} />}
+      {tab === 'metas' && <MetasFinanceirasTab />}
       {tab === 'dre' && <DRETab />}
       {tab === 'dre_gerencial' && <ManagementDRE />}
       {tab === 'balanco' && <BalancoPatrimonialTab />}

@@ -32,14 +32,15 @@ export function AccountsPayableTab() {
     setFinModalOpen(true);
   };
 
-  // Contas a Pagar (Despesas)
+  // Contas a Pagar (Despesas) - Ordenado em ordem DECRESCENTE (mais recente primeiro)
   const despesasProcessadas = useMemo(() => {
     return (data.despesas || []).map(d => {
-      const isAtrasado = !d.pago && d.dataVencimento && d.dataVencimento < hoje;
+      const isCancelled = (d as unknown as { status?: string }).status === 'cancelado';
+      const isAtrasado = !d.pago && !isCancelled && d.dataVencimento && d.dataVencimento < hoje;
       const plano = (data.planoContas || []).find(p => p.codigo === d.categoria);
       return { 
         ...d, 
-        status: d.pago ? 'pago' : isAtrasado ? 'atrasado' : 'pendente',
+        status: isCancelled ? 'cancelado' : d.pago ? 'pago' : isAtrasado ? 'atrasado' : 'pendente',
         categoriaNome: plano ? plano.nome : d.categoria || 'Geral'
       };
     }).filter(d => {
@@ -48,19 +49,27 @@ export function AccountsPayableTab() {
                             (d.fornecedorId || '').toLowerCase().includes(busca.toLowerCase());
       const matchesStatus = filtroStatus === 'todos' || d.status === filtroStatus;
       return matchesSearch && matchesStatus;
-    }).sort((a, b) => (a.dataVencimento || '').localeCompare(b.dataVencimento || ''));
+    }).sort((a, b) => (b.dataVencimento || '').localeCompare(a.dataVencimento || ''));
   }, [data.despesas, data.planoContas, busca, filtroStatus, hoje]);
 
-  // Contas a Receber Avulsas (não originadas de vendas diretas)
+  // Contas a Receber Avulsas (não originadas de vendas ou OSs - evita duplicidade)
   const contasReceberAvulsas = useMemo(() => {
+    const vendaIds = new Set((data.vendas || []).map(v => v.id));
+    const osIds = new Set((data.ordensServico || []).map(o => o.id));
+
     return (data.movimentacoesCaixa || [])
-      .filter(m => m.tipo === 'entrada')
+      .filter(m => {
+        if (m.tipo !== 'entrada') return false;
+        if (m.referencia && (vendaIds.has(m.referencia) || osIds.has(m.referencia) || m.referencia.startsWith('venda_'))) return false;
+        if (m.id && (vendaIds.has(m.id) || m.id.startsWith('venda_'))) return false;
+        return true;
+      })
       .filter(m => {
         const matchesSearch = (m.descricao || '').toLowerCase().includes(busca.toLowerCase()) || (m.categoria || '').toLowerCase().includes(busca.toLowerCase());
         return matchesSearch;
       })
       .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
-  }, [data.movimentacoesCaixa, busca]);
+  }, [data.movimentacoesCaixa, data.vendas, data.ordensServico, busca]);
 
   // Transferências entre Contas
   const transferenciasProcessadas = useMemo(() => {
@@ -369,14 +378,22 @@ export function AccountsPayableTab() {
                       </div>
                     </div>
                   </td>
-                  <td className="p-3.5 text-right font-black font-mono text-foreground text-sm">
-                    R$ {d.valor.toFixed(2)}
+                  <td className="p-3.5 text-right font-black font-mono text-sm">
+                    <span className={
+                      d.status === 'cancelado' ? 'text-muted-foreground/50 opacity-50 line-through' :
+                      d.status === 'pago' ? 'text-emerald-600 dark:text-emerald-400' :
+                      d.status === 'atrasado' ? 'text-rose-600 dark:text-rose-400' :
+                      'text-amber-500 dark:text-amber-400'
+                    }>
+                      R$ {d.valor.toFixed(2)}
+                    </span>
                   </td>
                   <td className="p-3.5 text-center">
                     <span className={`status-badge text-[9px] ${
-                      d.status === 'pago' ? 'bg-status-success/20 text-status-success' :
-                      d.status === 'atrasado' ? 'bg-status-danger/20 text-status-danger' :
-                      'bg-status-warning/20 text-status-warning'
+                      d.status === 'cancelado' ? 'bg-muted/40 text-muted-foreground line-through border border-border' :
+                      d.status === 'pago' ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' :
+                      d.status === 'atrasado' ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30' :
+                      'bg-amber-500/20 text-amber-500 border border-amber-500/30'
                     }`}>
                       {d.status.toUpperCase()}
                     </span>
@@ -499,7 +516,7 @@ export function AccountsPayableTab() {
                   <td className="p-3.5 font-bold text-primary">
                     {m.banco || data.contasBancarias?.find(c => c.id === m.contaId)?.nome || 'Conta'}
                   </td>
-                  <td className="p-3.5 text-right font-black font-mono text-primary text-sm">
+                  <td className="p-3.5 text-right font-black font-mono text-slate-400 dark:text-slate-500 text-sm">
                     R$ {m.valor.toFixed(2)}
                   </td>
                   <td className="p-3.5 text-right">

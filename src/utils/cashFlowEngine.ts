@@ -16,7 +16,16 @@ export function isRealizedStatus(status?: string): boolean {
 export function isExcludedRecord(record: CashFlowRecord): boolean {
   const sit = (record.Situação || '').toLowerCase().trim();
   const desc = (record.Descrição || '').toLowerCase().trim();
-  return sit.includes('cancelad') || sit.includes('transfer') || desc.includes('transfer');
+  const status = (record.Status || '').toLowerCase().trim();
+  return (
+    sit.includes('cancelad') || 
+    status.includes('cancelad') || 
+    sit.includes('estornad') ||
+    sit.includes('transfer') || 
+    status.includes('transfer') ||
+    desc.includes('transfer') ||
+    record.sourceType === 'transferencia'
+  );
 }
 
 // Formatação Monetária

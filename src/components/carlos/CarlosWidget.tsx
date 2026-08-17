@@ -15,7 +15,8 @@ import {
   type OrdemServicoDraft,
   type FinanceiroDraft,
   type CadastroProdutoDraft,
-  type CadastroClienteDraft
+  type CadastroClienteDraft,
+  type RaceControlAvancoDraft
 } from '@/services/carlosAssistant';
 import type { 
   Despesa, 
@@ -638,6 +639,49 @@ export function CarlosWidget() {
     setEditingDraft(null);
   };
 
+  // 5. Confirmação de Avanço no Race Control / Pista
+  const handleConfirmRaceControlAvanco = (msgId: string, draftToSave: RaceControlAvancoDraft) => {
+    setData(prev => {
+      const updatedOS = prev.ordensServico.map(os => {
+        if (os.id === draftToSave.osId) {
+          const isFinal = draftToSave.stageDestino === 'wf_finalizado' || draftToSave.stageDestino === 'st6';
+          return {
+            ...os,
+            statusId: draftToSave.stageDestino,
+            dataFinalizacao: isFinal ? new Date().toISOString() : os.dataFinalizacao,
+            historico: [
+              ...(os.historico || []),
+              {
+                statusId: draftToSave.stageDestino,
+                data: new Date().toISOString(),
+                tipoTempo: 'transicao' as const,
+                relato: `Avançado via Carlos AI: ${draftToSave.stageOrigemNome} ➔ ${draftToSave.stageDestinoNome}. ${draftToSave.proximaAcaoSugerida}`
+              }
+            ]
+          };
+        }
+        return os;
+      });
+
+      return {
+        ...prev,
+        ordensServico: updatedOS
+      };
+    });
+
+    toast.success(`Veículo ${draftToSave.veiculoModelo} (${draftToSave.placa}) avançado para ${draftToSave.stageDestinoNome}!`, {
+      description: draftToSave.proximaAcaoSugerida
+    });
+
+    setMessages(prev => prev.map(m => m.id === msgId ? { 
+      ...m, 
+      draft: undefined, 
+      text: `✅ Veículo **${draftToSave.veiculoModelo}** (${draftToSave.placa}) avançado com sucesso para **${draftToSave.stageDestinoNome}** no Race Control!` 
+    } : m));
+
+    setActiveDraft(null);
+  };
+
   // Envio de Mensagens para o Carlos
   const handleSendMessage = async (textToSend?: string) => {
     const promptText = (textToSend || inputMessage).trim();
@@ -700,6 +744,8 @@ export function CarlosWidget() {
           handleConfirmProduto(msgId, activeDraft as CadastroProdutoDraft);
         } else if (activeDraft.tipo === 'financeiro_despesa' || activeDraft.tipo === 'financeiro_receita') {
           handleConfirmFinanceiro(msgId, activeDraft as FinanceiroDraft);
+        } else if (activeDraft.tipo === 'race_control_avanco') {
+          handleConfirmRaceControlAvanco(msgId, activeDraft as RaceControlAvancoDraft);
         }
         return;
       }
@@ -1164,6 +1210,71 @@ export function CarlosWidget() {
                             className="col-span-2 py-2.5 bg-primary text-primary-foreground rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md hover:bg-primary/90 transition-all"
                           >
                             <Check className="w-4 h-4" /> Confirmar Lançamento
+                          </button>
+                          <button
+                            onClick={() => {
+                              setActiveDraft(null);
+                              setMessages(prev => prev.map(m => m.id === msg.id ? { ...m, draft: undefined } : m));
+                            }}
+                            className="py-2.5 bg-secondary text-foreground rounded-xl font-bold text-xs flex items-center justify-center gap-1 hover:bg-secondary/80"
+                          >
+                            <X className="w-3.5 h-3.5" /> Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 5. CARD DE AVANÇO NO RACE CONTROL / PISTA */}
+                    {msg.draft.tipo === 'race_control_avanco' && (
+                      <div>
+                        <div className="flex items-center justify-between border-b border-border pb-2.5 mb-3">
+                          <div className="flex items-center gap-2">
+                            <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-500">
+                              <CarIcon className="w-4 h-4" />
+                            </span>
+                            <div>
+                              <p className="text-[10px] font-black uppercase text-muted-foreground">Race Control Pista</p>
+                              <p className="text-xs font-black text-foreground">AVANÇO DE VEÍCULO NA PISTA</p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-mono font-black bg-amber-500/10 text-amber-500 px-2 py-1 rounded-lg">
+                            OS #{(msg.draft as RaceControlAvancoDraft).osNumero}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2 mb-3 text-xs">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Veículo / Placa:</span>
+                            <span className="font-bold text-foreground">
+                              {(msg.draft as RaceControlAvancoDraft).veiculoModelo} — <strong className="font-mono bg-secondary px-1.5 py-0.5 rounded">{(msg.draft as RaceControlAvancoDraft).placa}</strong>
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Cliente:</span>
+                            <span className="font-semibold text-foreground">{(msg.draft as RaceControlAvancoDraft).clienteNome}</span>
+                          </div>
+                          <div className="p-2.5 bg-secondary/50 rounded-xl border border-border/60 flex items-center justify-between">
+                            <div className="text-center">
+                              <p className="text-[9px] uppercase font-bold text-muted-foreground">Origem</p>
+                              <p className="text-xs font-black text-foreground line-through opacity-70">{(msg.draft as RaceControlAvancoDraft).stageOrigemNome}</p>
+                            </div>
+                            <div className="text-amber-500 font-black text-sm">➔</div>
+                            <div className="text-center">
+                              <p className="text-[9px] uppercase font-bold text-amber-500">Novo Status</p>
+                              <p className="text-xs font-black text-amber-500 font-bold">{(msg.draft as RaceControlAvancoDraft).stageDestinoNome}</p>
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground bg-primary/5 p-2 rounded-lg border border-primary/10">
+                            <strong>Próxima ação:</strong> {(msg.draft as RaceControlAvancoDraft).proximaAcaoSugerida}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            onClick={() => handleConfirmRaceControlAvanco(msg.id, msg.draft as RaceControlAvancoDraft)}
+                            className="col-span-2 py-2.5 bg-gradient-to-r from-amber-500 to-primary text-white rounded-xl font-black text-xs flex items-center justify-center gap-1.5 shadow-md hover:brightness-110 active:scale-95 transition-all"
+                          >
+                            <Check className="w-4 h-4" /> Confirmar Avanço (OK)
                           </button>
                           <button
                             onClick={() => {

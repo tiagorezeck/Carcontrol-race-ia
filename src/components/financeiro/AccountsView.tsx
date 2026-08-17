@@ -9,7 +9,7 @@ import {
   Plus, Trash2, Edit3, AlertTriangle, CreditCard, Calendar, ChevronDown, ChevronUp,
   Landmark, PiggyBank, Layers, TrendingUp, X, Check,
   Vault, Banknote, QrCode, Copy, CheckCircle2, ShieldCheck, Zap,
-  ArrowUpRight, ArrowDownRight, Wallet, Sliders, BookOpen, Truck, Building2
+  ArrowUpRight, ArrowDownRight, Wallet, Sliders, BookOpen, Truck, Building2, Target
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -20,6 +20,7 @@ interface AccountsViewProps {
   transactions?: Transaction[];
   accountBalances?: Record<string, number>;
   onOpenPlanoContas?: () => void;
+  onOpenMetasFinanceiras?: () => void;
   onOpenInvoice?: (account: FinancialAccount) => void;
   onOpenReconciliation?: () => void;
 }
@@ -31,6 +32,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   transactions = [], 
   accountBalances: externalBalances,
   onOpenPlanoContas,
+  onOpenMetasFinanceiras,
   onOpenInvoice,
   onOpenReconciliation
 }) => {
@@ -460,6 +462,15 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             >
               <BookOpen size={16} />
               <span>Plano de Contas</span>
+            </button>
+          )}
+          {onOpenMetasFinanceiras && (
+            <button 
+              onClick={onOpenMetasFinanceiras}
+              className="flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-all shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Target size={16} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Metas Financeiras</span>
             </button>
           )}
         </div>

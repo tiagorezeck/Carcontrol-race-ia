@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { 
   Settings, Building2, Zap, ShieldCheck, Package, 
   Wallet, Database, Users, ArrowRightLeft, Key, Layers,
-  Kanban, FileSpreadsheet
+  Kanban, FileSpreadsheet, Target, BookOpen
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { EmpresaTab } from '@/components/settings/EmpresaTab';
@@ -15,6 +15,8 @@ import { CRMWorkflowTab } from '@/components/settings/CRMWorkflowTab';
 import { WorkflowAutomationTab } from '@/components/settings/WorkflowAutomationTab';
 import { WorkflowOficinaTab } from '@/components/settings/WorkflowOficinaTab';
 import { ContasBancarias } from '@/components/financeiro/ContasBancarias';
+import { MetasFinanceirasTab } from '@/components/financeiro/MetasFinanceirasTab';
+import { PlanoContasTab } from '@/components/financeiro/PlanoContasTab';
 import { BackupSettings } from '@/components/settings/BackupSettings';
 import { IntegracoesTab } from '@/components/settings/IntegracoesTab';
 import { ModuleImportExportTab } from '@/components/settings/ModuleImportExportTab';
@@ -105,6 +107,7 @@ const ConfiguracoesPage = () => {
   const [activeTab, setActiveTab] = useState<ConfigTab>(initialTab);
   const [kanbanSubTab, setKanbanSubTab] = useState<'oficina' | 'crm'>('oficina');
   const [dadosSubTab, setDadosSubTab] = useState<'modulos' | 'backup'>('modulos');
+  const [financasSubTab, setFinancasSubTab] = useState<'contas' | 'metas' | 'plano'>('contas');
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -112,6 +115,12 @@ const ConfiguracoesPage = () => {
       setActiveTab('integracoes');
     } else if (tabParam === 'integracoes_dados') {
       setActiveTab('dados');
+    } else if (tabParam === 'metas' || tabParam === 'metas_financeiras') {
+      setActiveTab('contas');
+      setFinancasSubTab('metas');
+    } else if (tabParam === 'plano_contas') {
+      setActiveTab('contas');
+      setFinancasSubTab('plano');
     } else if (tabParam && ['empresa', 'kanban', 'automation', 'checklists', 'acesso', 'estoque', 'contas', 'integracoes', 'dados'].includes(tabParam)) {
       setActiveTab(tabParam as ConfigTab);
     }
@@ -199,7 +208,56 @@ const ConfiguracoesPage = () => {
         {activeTab === 'acesso' && <AcessoTab />}
         {activeTab === 'checklists' && <ChecklistTab />}
         {activeTab === 'estoque' && <RegrasEstoqueTab />}
-        {activeTab === 'contas' && <ContasBancarias />}
+        
+        {/* TAB FINANÇAS: CONTAS, METAS FINANCEIRAS E PLANO DE CONTAS */}
+        {activeTab === 'contas' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center gap-2 p-1.5 bg-card border border-border rounded-2xl w-fit shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setFinancasSubTab('contas')}
+                className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+                  financasSubTab === 'contas'
+                    ? 'bg-primary text-white shadow-md'
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+              >
+                <Wallet className="w-4 h-4" />
+                <span>Bancos & Cartões</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFinancasSubTab('metas')}
+                className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+                  financasSubTab === 'metas'
+                    ? 'bg-primary text-white shadow-md'
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+              >
+                <Target className="w-4 h-4" />
+                <span>🎯 Metas Financeiras & Fechamento</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFinancasSubTab('plano')}
+                className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+                  financasSubTab === 'plano'
+                    ? 'bg-primary text-white shadow-md'
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Plano de Contas</span>
+              </button>
+            </div>
+
+            {financasSubTab === 'contas' && <ContasBancarias />}
+            {financasSubTab === 'metas' && <MetasFinanceirasTab />}
+            {financasSubTab === 'plano' && <PlanoContasTab />}
+          </div>
+        )}
 
         {/* TAB INTEGRAÇÃO */}
         {activeTab === 'integracoes' && <IntegracoesTab />}

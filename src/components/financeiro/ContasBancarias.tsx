@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { BookOpen, Landmark } from 'lucide-react';
+import { BookOpen, Landmark, Target } from 'lucide-react';
 import type { FinancialAccount, MovimentacaoCaixa, Despesa } from '@/types/mecanicaflow';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PlanoContasTab } from '@/components/financeiro/PlanoContasTab';
+import { MetasFinanceirasTab } from '@/components/financeiro/MetasFinanceirasTab';
 import { AccountsView } from './AccountsView';
 import { CreditCardInvoiceModal } from './CreditCardInvoiceModal';
 import { BankReconciliationView } from './BankReconciliationView';
@@ -12,6 +13,7 @@ import { BankReconciliationView } from './BankReconciliationView';
 export function ContasBancarias() {
   const { data, setData } = useApp();
   const [isPlanoContasOpen, setIsPlanoContasOpen] = useState(false);
+  const [isMetasOpen, setIsMetasOpen] = useState(false);
   const [isReconciliationOpen, setIsReconciliationOpen] = useState(false);
   const [invoiceAccount, setInvoiceAccount] = useState<FinancialAccount | null>(null);
 
@@ -162,6 +164,7 @@ export function ContasBancarias() {
         onRemoveAccount={handleRemoveAccount}
         transactions={transacoesFormatadas}
         onOpenPlanoContas={() => setIsPlanoContasOpen(true)}
+        onOpenMetasFinanceiras={() => setIsMetasOpen(true)}
         onOpenInvoice={acc => setInvoiceAccount(acc)}
         onOpenReconciliation={() => setIsReconciliationOpen(true)}
       />
@@ -207,6 +210,20 @@ export function ContasBancarias() {
           </DialogHeader>
           <div className="pt-2">
             <PlanoContasTab />
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de Gestão de Metas Financeiras & Fechamento de Mês */}
+      <Dialog open={isMetasOpen} onOpenChange={setIsMetasOpen}>
+        <DialogContent className="max-w-6xl max-h-[92vh] overflow-y-auto p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-black">
+              <Target className="w-5 h-5 text-primary" /> Gestão de Metas Financeiras & Fechamento
+            </DialogTitle>
+          </DialogHeader>
+          <div className="pt-2">
+            <MetasFinanceirasTab />
           </div>
         </DialogContent>
       </Dialog>

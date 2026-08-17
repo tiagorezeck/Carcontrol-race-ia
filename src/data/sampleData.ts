@@ -1,6 +1,7 @@
 import type { MecanicaflowData, AutomationRule, ChecklistTemplate } from '@/types/mecanicaflow';
 import { DEFAULT_CHECKLIST_TEMPLATES } from '@/data/defaultChecklists';
 import { DEFAULT_AI_MODELS } from '@/types/mecanicaflow';
+import { DEFAULT_METAS_FINANCEIRAS } from '@/lib/metasFinanceirasUtils';
 
 const initialRules: AutomationRule[] = [
   { 
@@ -541,5 +542,7 @@ export const initialData: MecanicaflowData = {
     diasTrabalhadosSemana: [1, 2, 3, 4, 5],
     datasExcluidas: [],
     aiModels: DEFAULT_AI_MODELS
-  }
+  },
+  metasFinanceiras: DEFAULT_METAS_FINANCEIRAS,
+  fechamentosMes: []
 };

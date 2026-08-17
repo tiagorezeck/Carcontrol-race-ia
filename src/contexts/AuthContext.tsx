@@ -12,6 +12,7 @@ interface AuthContextType {
   register: (nome: string, cargo: PerfilUsuario, senha: string, telefone?: string) => { success: boolean; message?: string; pendingApproval?: boolean };
   logout: () => void;
   hasPermission: (moduloKey: string) => boolean;
+  hasMobilePermission: (moduloKey: string) => boolean;
   isAdmin: boolean;
   isGerente: boolean;
   usuariosPendentes: Usuario[];
@@ -235,6 +236,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return permissaoCargo.modulosPermitidos.includes(moduloKey);
   };
 
+  const hasMobilePermission = (moduloKey: string) => {
+    if (!user) return false;
+    if (user.ativo === false) return false;
+
+    // 1. Se o usuário possui um conjunto individual de módulos customizado
+    if (user.modulosAcesso && Array.isArray(user.modulosAcesso)) {
+      return user.modulosAcesso.includes(moduloKey);
+    }
+
+    // 2. Administrador tem acesso total
+    if (user.perfil === 'admin') return true;
+
+    // 3. Matriz de Permissões Mobile por Cargo
+    const permissaoMobileCargo = data.permissoesMobilePorCargo?.find(p => p.role === user.perfil);
+    if (!permissaoMobileCargo) {
+      // Padrões por cargo solicitados:
+      // Vendedor / Caixa: Comercial e Operacional (CRM, Check-in/OS, Caixa, Agenda, Comercial, Pós-Venda)
+      // Mecânico: Apenas Operacional (Race Control / Pista, Check-in/Diagnóstico, Agenda)
+      // Gerente / Gestor: Todos
+      const mobileDefaults: Record<PerfilUsuario, string[]> = {
+        admin: ['dashboard', 'satelite', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'financeiro', 'cadastros'],
+        gerente: ['dashboard', 'satelite', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'financeiro', 'cadastros'],
+        caixa: ['crm', 'checkin', 'caixa', 'agenda', 'comercial', 'pos-venda'],
+        mecanico: ['satelite', 'checkin', 'agenda']
+      };
+      return (mobileDefaults[user.perfil] || []).includes(moduloKey);
+    }
+
+    return permissaoMobileCargo.modulosPermitidos.includes(moduloKey);
+  };
+
   return (
     <AuthContext.Provider value={{ 
       user, 
@@ -242,6 +274,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       register,
       logout, 
       hasPermission,
+      hasMobilePermission,
       isAdmin: user?.perfil === 'admin',
       isGerente: user?.perfil === 'gerente' || user?.perfil === 'admin',
       usuariosPendentes,

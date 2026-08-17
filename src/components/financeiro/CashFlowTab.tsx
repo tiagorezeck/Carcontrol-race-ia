@@ -18,21 +18,34 @@ export function CashFlowTab({ periodoInicio, periodoFim }: Props) {
   // 1. Unifica todos os registros de vendas, despesas e movimentações em CashFlowRecord[]
   const allRecords = useMemo(() => {
     const list: CashFlowRecord[] = [];
+    const seenIds = new Set<string>();
+    const vendaIds = new Set<string>();
+    const despesaIds = new Set<string>();
+    const osIdsWithVenda = new Set<string>();
 
     // A) Vendas (Entradas)
     (data.vendas || []).forEach(v => {
+      if (!v.id || seenIds.has(v.id)) return;
+      seenIds.add(v.id);
+      vendaIds.add(v.id);
+      if (v.ordemServicoId) osIdsWithVenda.add(v.ordemServicoId);
+
       const dStr = v.dataVenda || (v as unknown as { data?: string }).data || new Date().toISOString().split('T')[0];
       const dt = new Date(dStr + 'T12:00:00');
-      const isPaid = v.pago || v.status === 'concluido' || v.status === 'faturado' || v.status === 'paga';
+      const isCancelled = v.status === 'cancelada' || v.status === 'devolvida';
+      const isPaid = !isCancelled && (v.pago || v.status === 'concluido' || v.status === 'faturado' || v.status === 'paga');
+
       list.push({
         id: v.id,
         sourceType: 'venda',
         DataParsed: dt,
         Valor: Math.abs(v.valorTotal || 0),
-        Status: isPaid ? 'Realizado' : 'Previsto',
-        Situação: isPaid ? 'Quitado' : 'Pendente',
-        Descrição: v.numeroVenda ? `Venda #${v.numeroVenda}` : (v.observacoes || 'Venda / Ordem de Serviço'),
-        Cliente: v.clienteNome || 'Cliente Balcão',
+        Status: isCancelled ? 'Cancelado' : isPaid ? 'Realizado' : 'Previsto',
+        Situação: isCancelled ? 'Cancelado' : isPaid ? 'Quitado' : 'Pendente',
+        Descrição: v.tipo === 'ordem_servico' 
+          ? `OS #${data.ordensServico?.find(o => o.id === v.ordemServicoId)?.numero || ''} (Faturada)` 
+          : (v.numeroVenda ? `Venda #${v.numeroVenda}` : (v.observacoes || 'Venda Balcão')),
+        Cliente: data.clientes?.find(c => c.id === v.clienteId)?.nome || v.clienteNome || 'Consumidor Final',
         Categoria: 'Receitas de Serviços / Peças',
         FormaPagamento: v.formaPagamento || 'pix',
         Conta: 'Caixa Geral'
@@ -41,50 +54,73 @@ export function CashFlowTab({ periodoInicio, periodoFim }: Props) {
 
     // B) Despesas (Saídas)
     (data.despesas || []).forEach(d => {
+      if (!d.id || seenIds.has(d.id)) return;
+      seenIds.add(d.id);
+      despesaIds.add(d.id);
+
       const dStr = d.dataPagamento || d.dataVencimento || new Date().toISOString().split('T')[0];
       const dt = new Date(dStr + 'T12:00:00');
+      const plano = (data.planoContas || []).find(p => p.codigo === d.categoria);
+      const isCancelled = (d as unknown as { status?: string }).status === 'cancelado';
+
       list.push({
         id: d.id,
         sourceType: 'despesa',
         DataParsed: dt,
         Valor: -Math.abs(d.valor || 0),
-        Status: d.pago ? 'Realizado' : 'Previsto',
-        Situação: d.pago ? 'Quitado' : 'Pendente',
+        Status: isCancelled ? 'Cancelado' : d.pago ? 'Realizado' : 'Previsto',
+        Situação: isCancelled ? 'Cancelado' : d.pago ? 'Quitado' : 'Pendente',
         Descrição: d.descricao || 'Despesa Operacional',
-        Cliente: d.fornecedor || d.favorecido || 'Fornecedor',
-        Categoria: d.categoria || 'Despesas Gerais',
+        Cliente: d.fornecedorId || d.fornecedor || d.favorecido || plano?.nome || 'Fornecedor',
+        Categoria: plano?.nome || d.categoria || 'Despesas Gerais',
         FormaPagamento: d.formaPagamento || 'boleto',
-        Conta: d.contaId || 'Caixa Geral'
+        Conta: data.contasBancarias?.find(c => c.id === d.contaId)?.nome || d.contaId || 'Caixa Geral'
       });
     });
 
-    // C) Movimentações de Caixa diretas (se não oriundas de id duplo)
+    // C) Movimentações de Caixa diretas (apenas movimentações avulsas / transferências, sem duplicar vendas ou despesas)
     (data.movimentacoesCaixa || []).forEach(m => {
-      if (m.id?.startsWith('desp_') || m.id?.startsWith('venda_')) return;
+      if (!m.id || seenIds.has(m.id)) return;
+
+      // Se a movimentação referencia uma venda ou despesa que já foi incluída, não duplica!
+      if (m.referencia && (vendaIds.has(m.referencia) || despesaIds.has(m.referencia) || osIdsWithVenda.has(m.referencia))) {
+        return;
+      }
+      if (vendaIds.has(m.id) || despesaIds.has(m.id)) {
+        return;
+      }
+      if (m.id.startsWith('desp_') || m.id.startsWith('venda_')) {
+        return;
+      }
+
+      seenIds.add(m.id);
+
       const dStr = m.data || new Date().toISOString().split('T')[0];
       const dt = new Date(dStr + 'T12:00:00');
+      const isTransfer = m.tipo === 'transferencia';
       const isIncome = m.tipo === 'entrada';
-      const isConfirmed = m.status === 'confirmado' || m.status === 'realizado';
+      const isCancelled = m.status === 'cancelado';
+      const isConfirmed = !isCancelled && (m.status === 'confirmado' || m.status === 'realizado');
+
       list.push({
         id: m.id,
-        sourceType: 'movimentacao',
+        sourceType: isTransfer ? 'transferencia' : 'movimentacao',
         DataParsed: dt,
-        Valor: isIncome ? Math.abs(m.valor || 0) : -Math.abs(m.valor || 0),
-        Status: isConfirmed ? 'Realizado' : 'Previsto',
-        Situação: isConfirmed ? 'Quitado' : 'Pendente',
-        Descrição: m.descricao || 'Movimentação Bancária/Caixa',
+        Valor: isTransfer ? m.valor : (isIncome ? Math.abs(m.valor || 0) : -Math.abs(m.valor || 0)),
+        Status: isCancelled ? 'Cancelado' : isTransfer ? 'Transferência' : isConfirmed ? 'Realizado' : 'Previsto',
+        Situação: isCancelled ? 'Cancelado' : isTransfer ? 'Transferência' : isConfirmed ? 'Quitado' : 'Pendente',
+        Descrição: m.descricao || (isTransfer ? 'Transferência entre Contas' : 'Movimentação Bancária/Caixa'),
         Cliente: m.responsavel || m.banco || '',
-        Categoria: m.categoria || (isIncome ? 'Outras Receitas' : 'Outras Despesas'),
+        Categoria: m.categoria || (isTransfer ? 'Transferência Interna' : (isIncome ? 'Outras Receitas' : 'Outras Despesas')),
         FormaPagamento: m.formaPagamento || 'pix',
         SaldoEmConta: m.saldoMomento,
         Conta: m.banco || m.contaId || 'Caixa Geral'
       });
     });
 
-    // D) Ordens de Serviço a Faturar (OS p/ Faturar)
+    // D) Ordens de Serviço a Faturar (OSs não faturadas em vendas)
     (data.ordensServico || []).forEach(o => {
-      const jaEmVendas = (data.vendas || []).some(v => v.ordemServicoId === o.id);
-      if (jaEmVendas) return;
+      if (osIdsWithVenda.has(o.id) || (data.vendas || []).some(v => v.ordemServicoId === o.id)) return;
 
       const dStr = (o.dataAbertura || '').split('T')[0] || new Date().toISOString().split('T')[0];
       const dt = new Date(dStr + 'T12:00:00');
@@ -110,7 +146,7 @@ export function CashFlowTab({ periodoInicio, periodoFim }: Props) {
     });
 
     return list.sort((a, b) => a.DataParsed.getTime() - b.DataParsed.getTime());
-  }, [data.vendas, data.despesas, data.movimentacoesCaixa, data.ordensServico, data.clientes]);
+  }, [data.vendas, data.despesas, data.movimentacoesCaixa, data.ordensServico, data.clientes, data.planoContas, data.contasBancarias]);
 
   // 2. Converte datas de filtro
   const startDate = useMemo(() => {

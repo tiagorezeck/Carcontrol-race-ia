@@ -27,6 +27,7 @@ export type CarlosIntentType =
   | 'cadastro_cliente' 
   | 'cadastro_produto' 
   | 'lead_crm'
+  | 'race_control_avanco'
   | 'consulta'
   | 'confirmacao_acao'
   | 'cancelamento_acao';
@@ -131,13 +132,30 @@ export interface LeadCrmDraft {
   isComplete: boolean;
 }
 
+export interface RaceControlAvancoDraft {
+  tipo: 'race_control_avanco';
+  osId: string;
+  osNumero: number;
+  clienteNome: string;
+  veiculoModelo: string;
+  placa: string;
+  stageOrigem: string;
+  stageOrigemNome: string;
+  stageDestino: string;
+  stageDestinoNome: string;
+  proximaAcaoSugerida: string;
+  missingFields: string[];
+  isComplete: boolean;
+}
+
 export type CarlosUniversalDraft = 
   | AgendamentoDraft 
   | OrdemServicoDraft 
   | FinanceiroDraft 
   | CadastroClienteDraft 
   | CadastroProdutoDraft 
-  | LeadCrmDraft;
+  | LeadCrmDraft
+  | RaceControlAvancoDraft;
 
 // Compatibilidade retroativa com FIN Modal
 export type FinancialDraftExt = FinanceiroDraft;
@@ -1501,6 +1519,122 @@ export async function chatWithCarlos(
           missingFields: missing
         };
       }
+    }
+  }
+
+  // CENÁRIO: AVANÇO DE VEÍCULO NO RACE CONTROL / PISTA
+  const isRaceControlIntent =
+    (lower.includes('avance') || lower.includes('avançar') || lower.includes('avancar') || 
+     lower.includes('mude o carro') || lower.includes('mudar o carro') || lower.includes('passar o carro') || 
+     lower.includes('levar para') || lower.includes('mover o carro') || lower.includes('mover para') ||
+     lower.includes('para diagnóstico') || lower.includes('para diagnostico') || lower.includes('para orçamento') || 
+     lower.includes('para orcamento') || lower.includes('para execução') || lower.includes('para execucao') ||
+     lower.includes('para testes') || lower.includes('para finalizado') || lower.includes('para o pódio') || lower.includes('para o podio')) &&
+    (lower.includes('carro') || lower.includes('placa') || lower.includes('veiculo') || lower.includes('veículo') || !!extractVehiclePlate(userQuery));
+
+  if (isRaceControlIntent) {
+    const plate = extractVehiclePlate(userQuery);
+    let targetOS = null;
+    let targetCar = null;
+    let targetClient = null;
+
+    if (plate) {
+      const cleanPlate = plate.replace('-', '').toUpperCase();
+      targetCar = carros.find(c => c.placa.replace('-', '').toUpperCase() === cleanPlate);
+      if (targetCar) {
+        targetOS = ordensServico.find(o => o.carroId === targetCar!.id && o.statusId !== 'wf_finalizado' && o.statusId !== 'st6') ||
+                   ordensServico.find(o => o.carroId === targetCar!.id);
+      }
+    }
+
+    if (!targetOS) {
+      // Procura por modelo do veículo na query
+      for (const car of carros) {
+        if (car.modelo && lower.includes(car.modelo.toLowerCase())) {
+          targetCar = car;
+          targetOS = ordensServico.find(o => o.carroId === car.id && o.statusId !== 'wf_finalizado' && o.statusId !== 'st6') ||
+                     ordensServico.find(o => o.carroId === car.id);
+          if (targetOS) break;
+        }
+      }
+    }
+
+    if (targetOS) {
+      if (!targetCar) targetCar = carros.find(c => c.id === targetOS!.carroId);
+      targetClient = clientes.find(c => c.id === targetOS!.clienteId);
+
+      // Determina Etapa Destino
+      let stageDestino = 'wf_diagnostico';
+      let stageDestinoNome = 'Diagnóstico Técnico';
+      let proximaAcaoSugerida = 'Iniciar checklist técnico e laudo de avarias com fotos.';
+
+      if (lower.includes('diagnost')) {
+        stageDestino = 'wf_diagnostico';
+        stageDestinoNome = 'Diagnóstico Técnico';
+        proximaAcaoSugerida = 'Iniciar o checklist técnico e laudo de avarias com fotos.';
+      } else if (lower.includes('orcamento') || lower.includes('orçamento') || lower.includes('cota')) {
+        stageDestino = 'wf_orcamento';
+        stageDestinoNome = 'Cotação & Orçamento';
+        proximaAcaoSugerida = 'Montar cotação de peças, calcular margem e emitir proposta.';
+      } else if (lower.includes('liberad') || lower.includes('aprovad')) {
+        stageDestino = 'wf_liberado';
+        stageDestinoNome = 'Aprovado pelo Cliente';
+        proximaAcaoSugerida = 'Liberar veículo para fila de execução e alocação de box.';
+      } else if (lower.includes('execu') || lower.includes('box') || lower.includes('mecanic') || lower.includes('servico')) {
+        stageDestino = 'wf_execucao';
+        stageDestinoNome = 'Execução / Box de Oficina';
+        proximaAcaoSugerida = 'Iniciar cronômetro de mão de obra e tarefas dos mecânicos.';
+      } else if (lower.includes('teste') || lower.includes('qualidade') || lower.includes('revisao final')) {
+        stageDestino = 'wf_testes';
+        stageDestinoNome = 'Testes & Controle de Qualidade';
+        proximaAcaoSugerida = 'Realizar checklist de saída, rodagem e inspeção de entrega.';
+      } else if (lower.includes('finaliz') || lower.includes('podio') || lower.includes('pódio') || lower.includes('pronto') || lower.includes('conclu')) {
+        stageDestino = 'wf_finalizado';
+        stageDestinoNome = 'Concluído / Pódio';
+        proximaAcaoSugerida = 'Enviar laudo de entrega via WhatsApp e encaminhar para cobrança no caixa.';
+      }
+
+      const stageLabels: Record<string, string> = {
+        wf_agendamento: 'Agendamento',
+        wf_checkin: 'Recepção / Entrada',
+        wf_diagnostico: 'Diagnóstico Técnico',
+        wf_orcamento: 'Cotação & Orçamento',
+        wf_liberado: 'Aprovado',
+        wf_execucao: 'Execução no Box',
+        wf_testes: 'Testes de Qualidade',
+        wf_finalizado: 'Concluído'
+      };
+
+      const stageOrigem = targetOS.statusId || 'wf_checkin';
+      const stageOrigemNome = stageLabels[stageOrigem] || 'Etapa Atual';
+
+      const draft: RaceControlAvancoDraft = {
+        tipo: 'race_control_avanco',
+        osId: targetOS.id,
+        osNumero: targetOS.numero,
+        clienteNome: targetClient?.nome || 'Cliente',
+        veiculoModelo: targetCar?.modelo || 'Veículo',
+        placa: targetCar?.placa || 'Sem placa',
+        stageOrigem,
+        stageOrigemNome,
+        stageDestino,
+        stageDestinoNome,
+        proximaAcaoSugerida,
+        missingFields: [],
+        isComplete: true
+      };
+
+      return {
+        action: 'draft',
+        intent: 'race_control_avanco',
+        reply: `Localizei o veículo no Race Control:\n\n` +
+          `🚗 **Veículo:** ${draft.veiculoModelo} — Placa: **${draft.placa}** (OS #${draft.osNumero})\n` +
+          `👤 **Cliente:** ${draft.clienteNome}\n` +
+          `🏁 **Transição:** De **${draft.stageOrigemNome}** ➔ Para **${draft.stageDestinoNome}**\n\n` +
+          `💡 **O que faremos a seguir:** ${draft.proximaAcaoSugerida}\n\n` +
+          `Deseja confirmar o avanço deste carro na pista? Clique em **CONFIRMAR AVANÇO (OK)** ou diga *"Pode confirmar"*!`,
+        draft
+      };
     }
   }
 

@@ -896,6 +896,8 @@ export interface MecanicaFlowData {
   historicoPrecosPecas: HistoricoPrecoPeca[];
   missoesDiarias?: import('./cometRace').CometMission[];
   historicoMetas?: import('./cometRace').HistoricoMetasDia[];
+  metasFinanceiras?: import('./metasFinanceiras').MetaFinanceira[];
+  fechamentosMes?: import('./metasFinanceiras').FechamentoMesFinanceiro[];
 }
 
 export type MecanicaflowData = MecanicaFlowData;

@@ -134,21 +134,50 @@ export function DailyTransactionsList({ records }: Props) {
                   {group.items.map((item, idx) => {
                     const isIncome = item.Valor >= 0;
                     const realized = isRealizedStatus(item.Status);
+                    const situacaoLower = (item.Situação || '').toLowerCase().trim();
+                    const statusLower = (item.Status || '').toLowerCase().trim();
+                    const descLower = (item.Descrição || '').toLowerCase().trim();
+
+                    const isCancelled = situacaoLower.includes('cancelad') || statusLower.includes('cancelad') || situacaoLower.includes('estornad');
+                    const isTransfer = situacaoLower.includes('transfer') || statusLower.includes('transfer') || descLower.includes('transfer') || item.sourceType === 'transferencia';
+                    const isPrevisto = !realized && !isCancelled && !isTransfer;
+
+                    // Definição de cores do valor e badges conforme padrão DFC
+                    let valorColorClass = 'text-foreground';
+                    if (isCancelled) {
+                      valorColorClass = 'text-muted-foreground/50 line-through opacity-60';
+                    } else if (isTransfer) {
+                      valorColorClass = 'text-slate-400 dark:text-slate-500 font-semibold';
+                    } else if (isPrevisto) {
+                      valorColorClass = 'text-amber-500 dark:text-amber-400 font-bold';
+                    } else if (realized) {
+                      valorColorClass = isIncome ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold';
+                    }
 
                     return (
                       <div
                         key={idx}
                         onClick={() => setEditingRecord(item)}
-                        className="p-3 px-5 sm:px-8 flex flex-col gap-1 cursor-pointer hover:bg-muted/50 transition group"
+                        className={`p-3 px-5 sm:px-8 flex flex-col gap-1 cursor-pointer hover:bg-muted/50 transition group ${
+                          isCancelled ? 'opacity-50 bg-muted/10' : ''
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-2 min-w-0">
-                            {isIncome ? (
+                            {isCancelled ? (
+                              <ArrowDown className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0" />
+                            ) : isTransfer ? (
+                              <ArrowUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            ) : isIncome ? (
                               <ArrowUp className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                             ) : (
                               <ArrowDown className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                             )}
-                            <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
+                            <span className={`text-sm font-semibold transition-colors truncate ${
+                              isCancelled 
+                                ? 'text-muted-foreground/60 line-through' 
+                                : 'text-foreground group-hover:text-primary'
+                            }`}>
                               {item.Descrição || item.Cliente || 'Sem descrição'}
                             </span>
                             <button
@@ -166,21 +195,25 @@ export function DailyTransactionsList({ records }: Props) {
 
                           <div className="flex items-center gap-3 shrink-0">
                             <div className="flex items-center gap-1 text-xs">
-                              {realized ? (
+                              {isCancelled ? (
+                                <span className="flex items-center gap-1 text-muted-foreground/60 line-through font-medium">
+                                  Cancelado
+                                </span>
+                              ) : isTransfer ? (
+                                <span className="flex items-center gap-1 text-slate-400 dark:text-slate-500 font-medium">
+                                  Transferência
+                                </span>
+                              ) : realized ? (
                                 <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
                                   <CheckCircle className="w-3 h-3" /> Realizado
                                 </span>
                               ) : (
-                                <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                                <span className="flex items-center gap-1 text-amber-500 dark:text-amber-400 font-medium">
                                   <Clock className="w-3 h-3" /> Previsto
                                 </span>
                               )}
                             </div>
-                            <span
-                              className={`font-mono font-bold text-sm text-right min-w-[90px] ${
-                                isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
+                            <span className={`font-mono text-sm text-right min-w-[90px] ${valorColorClass}`}>
                               {formatCurrency(item.Valor)}
                             </span>
                           </div>

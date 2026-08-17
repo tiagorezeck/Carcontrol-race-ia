@@ -2,7 +2,8 @@
   "name": "CarControl Pro",
   "description": "Sistema de Gestão Automotiva para Oficinas Mecânicas de Elite",
   "requestFramePermissions": [
-    "camera"
+    "camera",
+    "microphone"
   ],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
