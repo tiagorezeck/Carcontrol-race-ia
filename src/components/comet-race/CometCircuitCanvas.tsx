@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Sun, CloudRain, Moon, ZoomIn, ZoomOut, RefreshCw, Sparkles, CheckCircle, Clock, Volume2, Flame, AlertTriangle, Trophy, Calendar, Wrench, ShieldCheck, ArrowRight, Play } from 'lucide-react';
+import { Sun, CloudRain, Moon, ZoomIn, ZoomOut, RefreshCw, Sparkles, CheckCircle, Clock, Volume2, Flame, AlertTriangle, Trophy, Calendar, Wrench, ShieldCheck, ArrowRight, Play, Maximize2, Minimize2 } from 'lucide-react';
 import { CometVehicle, WeatherMode, VehicleStage } from '@/types/cometRace';
 import { cometAudio } from '@/utils/cometAudio';
 import { toast } from 'sonner';
@@ -15,6 +15,8 @@ interface CometCircuitCanvasProps {
   weather: WeatherMode;
   setWeather: (w: WeatherMode) => void;
   isLightMode?: boolean;
+  isExpandedView?: boolean;
+  onToggleExpandView?: () => void;
 }
 
 export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
@@ -28,6 +30,8 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
   weather,
   setWeather,
   isLightMode = false,
+  isExpandedView = false,
+  onToggleExpandView,
 }) => {
   const [zoom, setZoom] = useState<number>(1);
   const [boxCount, setBoxCount] = useState<number>(6);
@@ -98,68 +102,16 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
   // Podium classification logic
   const getPodiumData = () => {
     const finished = vehicles.filter(
-      v => v.stage === 'wf_finalizado' || v.stage === 'finalizacao' || v.stage === 'podio'
+      v => v.stage === 'wf_finalizado' || v.stage === 'podio' || v.stage === 'st6' || v.progress === 100
     );
 
-    const fallbackOuro: CometVehicle = {
-      id: 'pod-gold-default',
-      osNumber: '8848',
-      placa: 'CAM-0001',
-      modelo: 'Chevrolet Camaro SS Track',
-      categoria: 'GT3',
-      cliente: 'Roberto Medeiros',
-      mecanicoNome: 'Carlos M. (Especialista Engine)',
-      stage: 'wf_finalizado',
-      progress: 100,
-      tempoMinutos: 45,
-      statusTexto: 'Concluído em tempo recorde sem problemas',
-      corCarro: '#eab308',
-      entrandoTimestamp: '08:30'
-    };
-
-    const fallbackPrata: CometVehicle = {
-      id: 'pod-silver-default',
-      osNumber: '8849',
-      placa: 'RCE-911',
-      modelo: 'Porsche 911 GT3 R',
-      categoria: 'SUPERCAR',
-      cliente: 'Marcelo Silva',
-      mecanicoNome: 'Julio A. (Suspensão & Freios)',
-      stage: 'wf_finalizado',
-      progress: 100,
-      tempoMinutos: 95,
-      statusTexto: 'Pequeno imprevisto de junta mas ótimo tempo',
-      corCarro: '#94a3b8',
-      entrandoTimestamp: '09:15'
-    };
-
-    const fallbackBronze: CometVehicle = {
-      id: 'pod-bronze-default',
-      osNumber: '8850',
-      placa: 'BMW-330I',
-      modelo: 'BMW 330i M Sport',
-      categoria: 'SEDAN',
-      cliente: 'Fernanda Costa',
-      mecanicoNome: 'Lucas V. (Elétrica & ECU)',
-      stage: 'wf_finalizado',
-      progress: 100,
-      tempoMinutos: 220,
-      hasRetrabalho: true,
-      statusTexto: 'Problemático: retido no Stand By por chicote',
-      corCarro: '#b45309',
-      entrandoTimestamp: '10:00'
-    };
-
-    let ouro = finished.find(v => (v.tempoMinutos || 0) <= 75 && !v.hasRetrabalho);
-    let prata = finished.find(v => v.id !== ouro?.id && ((v.tempoMinutos || 0) <= 120 || !v.hasRetrabalho));
+    let ouro = finished.find(v => (v.tempoMinutos || 0) <= 75 && !v.hasRetrabalho) || finished[0];
+    let prata = finished.find(v => v.id !== ouro?.id && ((v.tempoMinutos || 0) <= 120 || !v.hasRetrabalho)) || finished.find(v => v.id !== ouro?.id);
     let bronze = finished.find(v => v.id !== ouro?.id && v.id !== prata?.id);
 
-    if (!ouro) ouro = finished[0] || fallbackOuro;
-    if (!prata) prata = finished.find(v => v.id !== ouro?.id) || fallbackPrata;
-    if (!bronze) bronze = finished.find(v => v.id !== ouro?.id && v.id !== prata?.id) || fallbackBronze;
-
-    return [
-      {
+    const result = [];
+    if (ouro) {
+      result.push({
         tipo: 'ouro',
         medalhaTitle: 'OURO 🥇',
         icon: '🥇',
@@ -167,26 +119,31 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
         cardBorderBg: 'border-amber-500/60 bg-gradient-to-b from-amber-950/40 via-[#0b1329] to-[#070c18]',
         criterio: 'Sem problemas e finalizado antes ou próximo do tempo previsto',
         vehicle: ouro
-      },
-      {
+      });
+    }
+    if (prata) {
+      result.push({
         tipo: 'prata',
         medalhaTitle: 'PRATA 🥈',
         icon: '🥈',
         badgeColor: 'border-slate-300/80 bg-slate-400/20 text-slate-200',
         cardBorderBg: 'border-slate-400/60 bg-gradient-to-b from-slate-900/50 via-[#0b1329] to-[#070c18]',
-        criterio: 'Bom tempo, mas teve alguns problemas que atrasaram e superou o tempo previsto',
+        criterio: 'Bom tempo de execução',
         vehicle: prata
-      },
-      {
+      });
+    }
+    if (bronze) {
+      result.push({
         tipo: 'bronze',
         medalhaTitle: 'BRONZE 🥉',
         icon: '🥉',
         badgeColor: 'border-amber-800/80 bg-amber-900/30 text-amber-500',
         cardBorderBg: 'border-amber-800/60 bg-gradient-to-b from-amber-950/50 via-[#0b1329] to-[#070c18]',
-        criterio: 'Carro problemático: muito tempo na oficina, superando a previsão e retido no Stand By',
+        criterio: 'Finalizado e entregue ao cliente',
         vehicle: bronze
-      }
-    ];
+      });
+    }
+    return result;
   };
 
   const podiumData = getPodiumData();
@@ -469,6 +426,27 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {/* Single Expanded View Toggle */}
+          {onToggleExpandView && (
+            <>
+              <div className={`h-4 w-px ${isLightMode ? 'bg-slate-300' : 'bg-slate-800'}`} />
+              <button
+                onClick={onToggleExpandView}
+                className={`px-2.5 py-1.5 border rounded-lg transition-all flex items-center gap-1.5 text-xs font-black cursor-pointer shadow-sm active:scale-95 ${
+                  isExpandedView
+                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 border-amber-400 hover:from-orange-400 hover:to-amber-400'
+                    : isLightMode
+                    ? 'bg-amber-100/90 border-amber-300 text-amber-900 hover:bg-amber-200'
+                    : 'bg-amber-500/20 border-amber-500/40 text-amber-400 hover:bg-amber-500/30'
+                }`}
+                title={isExpandedView ? "Restaurar Visão Geral com Cards" : "Ver Circuito em Tela Única Expandida"}
+              >
+                {isExpandedView ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                <span>{isExpandedView ? "Sair da Tela Única" : "Tela Única (Circuito)"}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 

@@ -1,10 +1,27 @@
 "use client";
 
-import { ShieldCheck, Check, Wrench, Calendar, ClipboardCheck, DollarSign, Package, Users, TrendingUp, CalendarClock, BarChart3, LayoutDashboard, Database, Settings, Radio, Layers, Smartphone, RotateCcw, Sparkles } from 'lucide-react';
+import { ShieldCheck, Check, Wrench, Calendar, ClipboardCheck, DollarSign, Package, Users, TrendingUp, CalendarClock, BarChart3, LayoutDashboard, Database, Settings, Radio, Layers, Smartphone, RotateCcw, Sparkles, Monitor, ShoppingCart } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
 import type { PerfilUsuario } from '@/types/mecanicaflow';
 import { toast } from 'sonner';
+
+export const ATALHOS_CABECALHO_CONFIG = [
+  { key: 'caixa', label: 'Venda / Caixa (PDV)', desc: 'Caixa e Vendas Rápidas', icon: ShoppingCart, path: '/caixa' },
+  { key: 'agenda', label: 'Agenda de Serviços', desc: 'Calendário de Agendamentos', icon: Calendar, path: '/agenda' },
+  { key: 'checkin', label: 'Ordem de Serviço (OS)', desc: 'Check-in e Orçamentos de Veículos', icon: ClipboardCheck, path: '/checkin' },
+  { key: 'estoque', label: 'Estoque de Peças', desc: 'Consulta e controle de Peças', icon: Package, path: '/estoque' },
+  { key: 'gestao-a-vista', label: 'TV / Gestão à Vista', desc: 'Painel para TV do Pátio', icon: Monitor, path: '/gestao-a-vista' },
+  { key: 'painel', label: 'Kanban do Pátio', desc: 'Quadro Kanban Operacional do Pátio', icon: Wrench, path: '/' },
+  { key: 'crm', label: 'CRM / Funil Comercial', desc: 'Leads, WhatsApp e Funil de Vendas', icon: Users, path: '/crm' },
+  { key: 'dashboard', label: 'Intelligence Hub / BI', desc: 'Dashboard e Indicadores de Gestão', icon: LayoutDashboard, path: '/dashboard' },
+  { key: 'satelite', label: 'Race Control', desc: 'Circuito tático da pista e boxes', icon: Radio, path: '/satelite' },
+  { key: 'comercial', label: 'Comercial & Metas', desc: 'Metas e Comissões da Equipe', icon: TrendingUp, path: '/comercial' },
+  { key: 'pos-venda', label: 'Pós-Venda & Retenção', desc: 'Pesquisa e avisos de revisão', icon: CalendarClock, path: '/pos-venda' },
+  { key: 'financeiro', label: 'Financeiro & DRE', desc: 'Contas, Fluxo e DRE da Oficina', icon: BarChart3, path: '/financeiro' },
+  { key: 'cadastros', label: 'Cadastros Gerais', desc: 'Clientes, Veículos e Produtos', icon: Database, path: '/cadastros' },
+  { key: 'configuracoes', label: 'Configurações', desc: 'Parâmetros Gerais do Sistema', icon: Settings, path: '/configuracoes' },
+];
 
 export const MODULOS_SISTEMA = [
   { key: 'dashboard', label: 'Intelligence Hub / Dashboard', desc: 'Análises e indicadores de gestão da oficina', icon: LayoutDashboard, categoria: 'gestao' },
@@ -47,9 +64,57 @@ export function AcessoTab() {
   const { data, setData } = useApp();
   const { isAdmin, isGerente } = useAuth();
 
+  const atalhosAtivosCabecalho = data.configuracoesInterface?.atalhosCabecalho || [
+    'caixa', 'agenda', 'checkin', 'estoque', 'gestao-a-vista'
+  ];
+
   const modulosAtivos = data.configuracoesInterface?.modulosAtivos || [
     'dashboard', 'satelite', 'painel', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'financeiro', 'cadastros', 'configuracoes'
   ];
+
+  const toggleAtalhoCabecalho = (key: string) => {
+    if (!isAdmin && !isGerente) return;
+    setData(prev => {
+      const atuais = prev.configuracoesInterface?.atalhosCabecalho || [
+        'caixa', 'agenda', 'checkin', 'estoque', 'gestao-a-vista'
+      ];
+      const novos = atuais.includes(key)
+        ? atuais.filter(a => a !== key)
+        : [...atuais, key];
+
+      return {
+        ...prev,
+        configuracoesInterface: {
+          ...prev.configuracoesInterface,
+          atalhosCabecalho: novos
+        }
+      };
+    });
+  };
+
+  const handleSelectAllAtalhos = () => {
+    if (!isAdmin && !isGerente) return;
+    setData(prev => ({
+      ...prev,
+      configuracoesInterface: {
+        ...prev.configuracoesInterface,
+        atalhosCabecalho: ATALHOS_CABECALHO_CONFIG.map(a => a.key)
+      }
+    }));
+    toast.success("Todos os atalhos foram ativados no menu superior!");
+  };
+
+  const handleResetDefaultAtalhos = () => {
+    if (!isAdmin && !isGerente) return;
+    setData(prev => ({
+      ...prev,
+      configuracoesInterface: {
+        ...prev.configuracoesInterface,
+        atalhosCabecalho: ['caixa', 'agenda', 'checkin', 'estoque', 'gestao-a-vista']
+      }
+    }));
+    toast.success("Atalhos padrão do cabeçalho restaurados!");
+  };
 
   const toggleGlobalModulo = (moduloKey: string) => {
     if (!isAdmin && !isGerente) return;
@@ -151,6 +216,102 @@ export function AcessoTab() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
+      {/* SEÇÃO 0: ATALHOS DO MENU SUPERIOR (CABEÇALHO) */}
+      <div className="bg-card border border-border rounded-[2rem] p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-border">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-emerald-500/10 rounded-2xl text-emerald-500 shadow-xs">
+              <Sparkles className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-black text-foreground tracking-tight">Atalhos do Menu Superior (Cabeçalho)</h2>
+                <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 rounded-full text-[10px] font-black uppercase tracking-wider">
+                  Header Shortcuts
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Escolha quais ícones de atalho rápido aparecerão no menu do topo. Clique sobre o botão para selecionar (fica <span className="text-emerald-500 font-bold">VERDE</span> e vai para o menu superior). Ícones desativados ficam <span className="text-slate-400 font-bold">CINZAS</span>.
+              </p>
+            </div>
+          </div>
+
+          {(isAdmin || isGerente) && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetDefaultAtalhos}
+                className="px-3 py-1.5 bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                title="Restaurar padrão inicial do topo"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Padrão
+              </button>
+              <button
+                type="button"
+                onClick={handleSelectAllAtalhos}
+                className="px-3.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-500 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Check className="w-4 h-4" /> Ativar Todos
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 pt-2">
+          {ATALHOS_CABECALHO_CONFIG.map(item => {
+            const isAtivo = atalhosAtivosCabecalho.includes(item.key);
+            const IconComp = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => toggleAtalhoCabecalho(item.key)}
+                className={`p-3.5 rounded-2xl border text-left transition-all flex items-start gap-3 cursor-pointer group relative ${
+                  isAtivo
+                    ? 'bg-emerald-500/10 border-emerald-500/60 shadow-md shadow-emerald-500/10 ring-1 ring-emerald-500/30'
+                    : 'bg-secondary/20 border-border opacity-60 hover:opacity-100 hover:border-slate-400/50'
+                }`}
+              >
+                {/* ÍCONE: Cinza se inativo, Verde se ativo */}
+                <div className={`p-2.5 rounded-xl transition-all ${
+                  isAtivo 
+                    ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30 scale-105' 
+                    : 'bg-slate-700/30 text-slate-400 group-hover:bg-slate-700/50'
+                }`}>
+                  <IconComp className="w-5 h-5" />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={`font-bold text-xs truncate ${isAtivo ? 'text-emerald-500 font-extrabold' : 'text-foreground'}`}>
+                      {item.label}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground truncate mt-1">
+                    {item.desc}
+                  </p>
+                  <div className="mt-2">
+                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full inline-flex items-center gap-1 transition-all ${
+                      isAtivo 
+                        ? 'bg-emerald-500 text-white shadow-xs' 
+                        : 'bg-slate-800/60 text-slate-400 border border-slate-700'
+                    }`}>
+                      {isAtivo ? (
+                        <>
+                          <Check className="w-3 h-3" /> NO MENU (VERDE)
+                        </>
+                      ) : (
+                        'DESATIVADO (CINZA)'
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* SEÇÃO 1: MÓDULOS ATIVOS NO SISTEMA */}
       <div className="bg-card border border-border rounded-[2rem] p-6 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-border">

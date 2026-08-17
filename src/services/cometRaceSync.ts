@@ -147,6 +147,12 @@ export function convertAppOSToCometVehicles(data: MecanicaflowData): CometVehicl
       dataHora = `${dia}/${mes} ${entrandoTimestamp}`;
     }
 
+    const createdTime = os.dataCriacao ? new Date(os.dataCriacao).getTime() : 0;
+    const elapsedMinutes = (createdTime > 0 && !isNaN(createdTime))
+      ? Math.max(10, Math.floor((Date.now() - createdTime) / (1000 * 60)))
+      : ((idx * 19 + 25) % 110 + 20);
+    const tempoMinutos = (os.tempoDecorrido && os.tempoDecorrido > 0) ? os.tempoDecorrido : elapsedMinutes;
+
     return {
       id: os.id,
       osNumber,
@@ -159,7 +165,7 @@ export function convertAppOSToCometVehicles(data: MecanicaflowData): CometVehicl
       stage,
       boxSlot: stage === 'execucao' || stage === 'wf_execucao' ? boxSlot : undefined,
       progress,
-      tempoMinutos: os.tempoDecorrido || Math.floor(Math.random() * 120 + 20),
+      tempoMinutos,
       statusTexto,
       corCarro: getCarColor(idx),
       entrandoTimestamp,

@@ -23,23 +23,31 @@ export const CometPodiumRanking: React.FC<CometPodiumRankingProps> = ({
     return `${h}h ${m}m`;
   };
 
-  // Avaliação individual de cada veículo com base em tempo, retração e movimentação
-  const evaluatedVehicles = vehicles.map((v) => {
+  // Apenas veículos finalizados / entregues que terminaram a corrida vão para o Pódio
+  const finishedVehicles = vehicles.filter(v => 
+    v.stage === 'wf_finalizado' || 
+    v.stage === 'podio' || 
+    v.stage === 'st6' || 
+    v.progress === 100
+  );
+
+  // Avaliação individual de cada veículo finalizado com base em tempo e qualidade
+  const evaluatedVehicles = finishedVehicles.map((v) => {
     let tier: 'ouro' | 'prata' | 'bronze' = 'ouro';
     let label = 'OURO 🥇';
     let icon = '🥇';
-    let criterio = 'Sem problemas e finalizado dentro do tempo previsto';
+    let criterio = 'Serviço concluído e entregue dentro do tempo previsto';
     
-    if (v.hasRetrabalho || v.stage === 'standby' || v.tempoMinutos > 120) {
+    if (v.hasRetrabalho || v.tempoMinutos > 120) {
       tier = 'bronze';
       label = 'BRONZE 🥉';
       icon = '🥉';
-      criterio = 'Carro problemático: retido no Stand By ou superando tempo previsto';
-    } else if (v.tempoMinutos > 75 || v.stage === 'orcamento' || v.stage === 'wf_orcamento' || v.stage === 'diagnostico') {
+      criterio = 'Finalizado com atraso ou teve observações no tempo de box';
+    } else if (v.tempoMinutos > 75) {
       tier = 'prata';
       label = 'PRATA 🥈';
       icon = '🥈';
-      criterio = 'Bom tempo, porém teve pequenos atrasos ou aguarda autorização';
+      criterio = 'Entregue com ótimo padrão e tempo de execução';
     }
 
     return {
@@ -125,8 +133,21 @@ export const CometPodiumRanking: React.FC<CometPodiumRankingProps> = ({
       </div>
 
       {/* Grid of Individual Car Podium Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3">
-        {filtered.map(({ vehicle: v, tier, label, icon, criterio }) => {
+      {filtered.length === 0 ? (
+        <div className={`p-8 text-center rounded-xl border border-dashed my-2 ${
+          isLightMode ? 'bg-slate-50 border-slate-300 text-slate-600' : 'bg-slate-900/50 border-slate-800 text-slate-400'
+        }`}>
+          <Trophy className="w-8 h-8 mx-auto mb-2 text-amber-500 opacity-60 animate-pulse" />
+          <p className="text-xs font-bold text-foreground">
+            Pódio da Vitória: Aguardando Veículos Finalizados
+          </p>
+          <p className="text-[11px] text-muted-foreground mt-1 max-w-md mx-auto">
+            Apenas os veículos com Ordem de Serviço concluída e entregue ao cliente entram no Pódio do Race Control.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3">
+          {filtered.map(({ vehicle: v, tier, label, icon, criterio }) => {
           let badgeBg = '';
           let cardBorder = '';
 
@@ -235,6 +256,7 @@ export const CometPodiumRanking: React.FC<CometPodiumRankingProps> = ({
           );
         })}
       </div>
+      )}
     </div>
   );
 };

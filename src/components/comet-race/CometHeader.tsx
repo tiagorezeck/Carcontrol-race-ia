@@ -79,10 +79,10 @@ export const CometHeader: React.FC<CometHeaderProps> = ({
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <span className={`font-black text-xs sm:text-sm tracking-wider italic ${isLightMode ? 'text-slate-900' : 'text-white'}`}>
-            COMET
+            RACE
           </span>
-          <span className="bg-amber-500/20 text-amber-500 border border-amber-500/50 text-[9px] font-black px-1.5 py-0.5 rounded tracking-wider uppercase">
-            RACE CONTROL™
+          <span className="bg-amber-500/20 text-amber-500 border border-amber-500/50 text-[10px] font-black px-1.5 py-0.5 rounded tracking-wider uppercase">
+            CONTROL™
           </span>
         </div>
 

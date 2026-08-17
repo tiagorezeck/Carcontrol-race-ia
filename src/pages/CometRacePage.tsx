@@ -80,6 +80,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('race-control');
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
+  const [isCircuitExpanded, setIsCircuitExpanded] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [theme, setTheme] = useState<RaceTheme>('race-theme');
   const [weather, setWeather] = useState<WeatherMode>('night');
@@ -529,6 +530,25 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                   </div>
                 )}
               </>
+            ) : isCircuitExpanded ? (
+              <div className={`w-full rounded-2xl border p-1 shadow-2xl transition-colors ${
+                isLightMode ? 'bg-white border-slate-200' : 'bg-slate-950 border-slate-900'
+              }`}>
+                <CometCircuitCanvas
+                  vehicles={filteredVehicles}
+                  onSelectVehicle={setSelectedInspectVehicle}
+                  onMoveStage={handleMoveStageKanban}
+                  onCancelScheduled={handleCancelScheduled}
+                  onOpenAgenda={(veh) => setSelectedAgendaVehicle(veh)}
+                  onNewAgendamento={() => setIsNewAgendamentoModalOpen(true)}
+                  isSimulating={isSimulating}
+                  weather={weather}
+                  setWeather={setWeather}
+                  isLightMode={isLightMode}
+                  isExpandedView={isCircuitExpanded}
+                  onToggleExpandView={() => setIsCircuitExpanded(!isCircuitExpanded)}
+                />
+              </div>
             ) : (
               <>
                 {/* 1. Full-Width Photorealistic Isometric Circuit */}
@@ -546,6 +566,8 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                     weather={weather}
                     setWeather={setWeather}
                     isLightMode={isLightMode}
+                    isExpandedView={isCircuitExpanded}
+                    onToggleExpandView={() => setIsCircuitExpanded(!isCircuitExpanded)}
                   />
                 </div>
 

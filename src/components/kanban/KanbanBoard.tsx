@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { KanbanColumn } from './KanbanColumn';
 import { OSTableListView } from './OSTableListView';
@@ -26,16 +26,26 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
   const [taskOS, setTaskOS] = useState<OrdemServico | null>(null);
   const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({});
 
-  const stages = [...data.workflowStages].sort((a, b) => a.order - b.order);
+  const stages = useMemo(() => {
+    return [...data.workflowStages].sort((a, b) => a.order - b.order);
+  }, [data.workflowStages]);
 
   useEffect(() => {
-    const initialState: Record<string, boolean> = {};
-    stages.forEach(stage => {
-      const count = data.ordensServico.filter(os => os.statusId === stage.id).length;
-      if (count === 0) initialState[stage.id] = true;
+    setCollapsedStages(prev => {
+      let changed = false;
+      const next = { ...prev };
+      data.workflowStages.forEach(stage => {
+        if (next[stage.id] === undefined) {
+          const count = data.ordensServico.filter(os => os.statusId === stage.id).length;
+          if (count === 0) {
+            next[stage.id] = true;
+            changed = true;
+          }
+        }
+      });
+      return changed ? next : prev;
     });
-    setCollapsedStages(prev => ({ ...initialState, ...prev }));
-  }, [stages.length, data.ordensServico]);
+  }, [data.workflowStages, data.ordensServico]);
 
   const toggleCollapse = (stageId: string) => {
     setCollapsedStages(prev => ({ ...prev, [stageId]: !prev[stageId] }));
