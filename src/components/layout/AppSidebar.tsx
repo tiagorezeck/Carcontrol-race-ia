@@ -2,7 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   Wrench, ClipboardCheck, DollarSign, Database,
   Settings, CalendarClock, Calendar, Package, Users,
-  Zap, PieChart, ListChecks, Radio, Smartphone
+  PieChart, ListChecks, Radio
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
@@ -15,7 +15,6 @@ const navGroups = [
     items: [
       { key: 'dashboard', path: '/dashboard', label: 'Intelligence Hub', icon: PieChart },
       { key: 'satelite', path: '/satelite', label: 'Race Control', icon: Radio },
-      { key: 'mobile', path: '/mobile', label: 'App Mobile Pocket', icon: Smartphone },
     ]
   },
   {
@@ -52,21 +51,22 @@ const navGroups = [
 
 interface AppSidebarProps {
   onNavigate?: () => void;
+  isMobileDrawer?: boolean;
 }
 
-export function AppSidebar({ onNavigate }: AppSidebarProps) {
+export function AppSidebar({ onNavigate, isMobileDrawer = false }: AppSidebarProps) {
   const location = useLocation();
   const { data } = useApp();
   const { hasPermission } = useAuth();
   const [isHovered, setIsHovered] = useState(false);
 
+  const isExpanded = isMobileDrawer || isHovered;
   const modulosAtivos = data.configuracoesInterface?.modulosAtivos || [];
 
   const filteredGroups = useMemo(() => {
     return navGroups.map(group => ({
       ...group,
       items: group.items.filter(item => {
-        if (item.key === 'mobile') return true;
         // Mapeamento de chaves de permissão
         const permKey = item.key === 'performance' ? 'painel' : item.key;
         return modulosAtivos.includes(permKey) && hasPermission(permKey);
@@ -80,14 +80,14 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
 
   return (
     <aside 
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onMouseEnter={() => !isMobileDrawer && setIsHovered(true)}
+      onMouseLeave={() => !isMobileDrawer && setIsHovered(false)}
       className={`bg-sidebar flex flex-col border-r border-sidebar-border h-screen sticky top-0 z-50 transition-all duration-300 ease-in-out ${
-        isHovered ? 'w-64' : 'w-[72px]'
+        isExpanded ? 'w-64' : 'w-[72px]'
       }`}
     >
-      <div className="p-4 border-b border-sidebar-border overflow-hidden h-[64px] flex items-center shrink-0">
-        {isHovered ? (
+      <div className="p-4 border-b border-sidebar-border overflow-hidden h-[64px] flex items-center shrink-0 justify-between">
+        {isExpanded ? (
           <Brand className="scale-90 origin-left animate-in fade-in duration-300" />
         ) : (
           <div className="w-9 h-9 bg-primary rounded-lg flex items-center justify-center flex-shrink-0 glow-orange mx-auto">
@@ -99,12 +99,12 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
       <nav className="flex-1 p-2 space-y-3 overflow-y-auto overflow-x-hidden scrollbar-thin">
         {filteredGroups.map(group => (
           <div key={group.label} className="space-y-0.5">
-            {isHovered && (
+            {isExpanded && (
               <p className="px-3 text-[10px] font-black text-muted-foreground/60 uppercase tracking-widest mb-1 animate-in fade-in slide-in-from-left-1">
                 {group.label}
               </p>
             )}
-            {!isHovered && <div className="h-px bg-sidebar-border/50 mx-2 mb-1" />}
+            {!isExpanded && <div className="h-px bg-sidebar-border/50 mx-2 mb-1" />}
             
             {group.items.map(item => {
               const isActive = (location.pathname + location.search) === item.path;
@@ -113,14 +113,14 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
                   key={item.path}
                   to={item.path}
                   onClick={handleNav}
-                  className={`flex items-center gap-3 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all group/item ${
+                  className={`flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-all group/item ${
                     isActive
-                      ? 'bg-primary text-white shadow-md shadow-primary/20'
+                      ? 'bg-primary text-white shadow-md shadow-primary/20 font-bold'
                       : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                   }`}
                 >
-                  <item.icon size={16} className={`flex-shrink-0 transition-transform ${isActive ? 'scale-110' : 'group-hover/item:scale-110'}`} />
-                  <span className={`transition-opacity duration-300 whitespace-nowrap font-bold ${isHovered ? 'opacity-100' : 'opacity-0'}`}>
+                  <item.icon size={18} className={`flex-shrink-0 transition-transform ${isActive ? 'scale-110' : 'group-hover/item:scale-110'}`} />
+                  <span className={`transition-opacity duration-300 whitespace-nowrap font-bold ${isExpanded ? 'opacity-100' : 'opacity-0 hidden'}`}>
                     {item.label}
                   </span>
                 </NavLink>
@@ -131,10 +131,10 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
       </nav>
 
       <div className="p-3 border-t border-sidebar-border overflow-hidden shrink-0">
-        <div className={`text-[9px] text-sidebar-foreground/60 text-center transition-opacity duration-300 ${isHovered ? 'opacity-100' : 'opacity-0'} font-black tracking-widest whitespace-nowrap`}>
+        <div className={`text-[9px] text-sidebar-foreground/60 text-center transition-opacity duration-300 ${isExpanded ? 'opacity-100' : 'opacity-0'} font-black tracking-widest whitespace-nowrap`}>
           CARCONTROL v2.0
         </div>
-        {!isHovered && <div className="text-[7px] font-black text-primary text-center">v2.0</div>}
+        {!isExpanded && <div className="text-[7px] font-black text-primary text-center">v2.0</div>}
       </div>
     </aside>
   );

@@ -47,8 +47,8 @@ const App = () => (
             >
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
-                <Route path="/mobile" element={<ProtectedRoute><MobilePage /></ProtectedRoute>} />
-                <Route path="/app" element={<Navigate to="/mobile" replace />} />
+                <Route path="/mobile" element={<Navigate to="/" replace />} />
+                <Route path="/app" element={<Navigate to="/" replace />} />
                 <Route path="/gestao-a-vista" element={<ProtectedRoute><GestaoAVistaPage /></ProtectedRoute>} />
                 <Route path="/satelite" element={<ProtectedRoute moduloKey="satelite"><CometRacePage /></ProtectedRoute>} />
                 <Route path="/comet-race" element={<ProtectedRoute moduloKey="satelite"><CometRacePage /></ProtectedRoute>} />

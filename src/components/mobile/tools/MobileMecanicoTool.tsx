@@ -2,11 +2,15 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Flag, Timer, Camera, PackageOpen, Play, Pause, Square, 
   CheckCircle2, Clock, Car, User, Wrench, AlertTriangle, Send, 
-  ChevronRight, Box as BoxIcon, ArrowRight
+  ChevronRight, Box as BoxIcon, ArrowRight, PenTool, LayoutList
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { OrdemServico, ItemOS } from '@/types/mecanicaflow';
+import { CometCircuitCanvas } from '@/components/comet-race/CometCircuitCanvas';
+import { DigitalSignatureModal } from '@/components/ui/DigitalSignatureModal';
+import { convertAppOSToCometVehicles } from '@/services/cometRaceSync';
+import { CometVehicle, VehicleStage } from '@/types/cometRace';
 import { toast } from 'sonner';
 
 interface MobileMecanicoToolProps {
@@ -14,9 +18,19 @@ interface MobileMecanicoToolProps {
 }
 
 export function MobileMecanicoTool({ initialSubTab = 'pista' }: MobileMecanicoToolProps) {
-  const { data, setData, updateOrdemServico } = useApp();
+  const { data, setData, updateOrdemServico, updateOSStatus } = useApp();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'pista' | 'timer' | 'laudo' | 'requisicao'>(initialSubTab);
+
+  // Modo de visualização da Pista: Pista Interativa (Carrinhos SVG) vs Lista
+  const [pistaViewMode, setPistaViewMode] = useState<'circuito' | 'lista'>('circuito');
+
+  // Modal de Assinatura Digital
+  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+  const [selectedOsForSignature, setSelectedOsForSignature] = useState<string>('');
+
+  // Selected vehicle for details modal
+  const [selectedVehForDetails, setSelectedVehForDetails] = useState<CometVehicle | null>(null);
 
   // Timer State
   const [selectedOsIdForTimer, setSelectedOsIdForTimer] = useState<string>('');
@@ -41,8 +55,9 @@ export function MobileMecanicoTool({ initialSubTab = 'pista' }: MobileMecanicoTo
     { id: '3', peca: 'Pastilha de Freio Diant. Cobreq', qtd: 1, osNumero: 'OS-1088', hora: '15:10', status: 'pendente' }
   ]);
 
-  // Lista de OSs
+  // Lista de OSs e Veículos Comet Sync
   const ordens = data.ordensServico || [];
+  const cometVehicles = useMemo(() => convertAppOSToCometVehicles(data), [data]);
   
   // Timer tick effect
   useEffect(() => {
@@ -235,107 +250,191 @@ export function MobileMecanicoTool({ initialSubTab = 'pista' }: MobileMecanicoTo
         </button>
       </div>
 
-      {/* ABA 1: PISTA RACE CONTROL CHÃO DE OFICINA (SEM POLUIÇÃO DE TV) */}
+      {/* ABA 1: PISTA RACE CONTROL CHÃO DE OFICINA (COM VISTA CIRCUITO TOUCH E ASSINATURA DIGITAL) */}
       {activeTab === 'pista' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between p-3 bg-card border border-border rounded-2xl">
+          <div className="flex items-center justify-between p-3 bg-card border border-border rounded-2xl flex-wrap gap-2">
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-amber-500 flex items-center gap-1.5">
-                <Flag className="w-4 h-4" /> Pista da Oficina
+                <Flag className="w-4 h-4" /> Pista & Race Control Mobile
               </h3>
-              <p className="text-[11px] text-muted-foreground">Fila de veículos e avanço direto de estágio</p>
+              <p className="text-[11px] text-muted-foreground">Arraste os carros na pista ou acione assinaturas digitais</p>
             </div>
-            <span className="text-xs font-black px-2.5 py-1 bg-amber-500/10 text-amber-500 rounded-full border border-amber-500/30">
-              {ordens.length} Carros
-            </span>
-          </div>
 
-          {/* Cards Rápidos dos Carros no Pátio */}
-          <div className="space-y-2">
-            {ordens.length === 0 ? (
-              <div className="p-8 text-center bg-card border border-border rounded-2xl text-muted-foreground text-xs">
-                Nenhum veículo em atendimento no momento.
+            <div className="flex items-center gap-1.5">
+              {/* Alternar entre Circuito Interativo e Lista */}
+              <div className="flex items-center bg-secondary p-1 rounded-xl border border-border">
+                <button
+                  type="button"
+                  onClick={() => setPistaViewMode('circuito')}
+                  className={`px-2.5 py-1 text-[11px] font-extrabold rounded-lg transition-all flex items-center gap-1 ${
+                    pistaViewMode === 'circuito'
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>Pista</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPistaViewMode('lista')}
+                  className={`px-2.5 py-1 text-[11px] font-extrabold rounded-lg transition-all flex items-center gap-1 ${
+                    pistaViewMode === 'lista'
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <LayoutList className="w-3.5 h-3.5" />
+                  <span>Lista</span>
+                </button>
               </div>
-            ) : (
-              ordens.map(os => {
-                const cliente = (data.clientes || []).find(c => c.id === os.clienteId);
-                const carro = (data.carros || []).find(c => c.id === os.carroId);
-                const stage = stagesOrder.find(s => s.id === os.statusId) || stagesOrder[0];
-                const isLiberadoOuExecucao = os.statusId === 'wf_liberado' || os.statusId === 'wf_execucao';
 
-                return (
-                  <div 
-                    key={os.id}
-                    className="p-3 bg-card border border-border rounded-2xl space-y-2.5 shadow-sm hover:border-amber-500/50 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-black text-foreground">{os.numeroOS}</span>
-                          <span className="text-xs font-black font-mono px-2 py-0.5 bg-secondary border border-border rounded-md text-primary">
-                            {carro?.placa || 'PLACA'}
-                          </span>
-                          {/* Farol / Semáforo de Status */}
-                          <span className={`w-2.5 h-2.5 rounded-full ${isLiberadoOuExecucao ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                        </div>
-                        <p className="text-xs text-foreground font-semibold mt-0.5">
-                          {carro ? `${carro.marca} ${carro.modelo}` : 'Veículo em Atendimento'}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <User className="w-3 h-3" /> {cliente?.nome || 'Cliente Balcão'}
-                        </p>
-                      </div>
-
-                      <div className="text-right">
-                        <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border ${stage.color}`}>
-                          {stage.label.split('. ')[1] || stage.label}
-                        </span>
-                      </div>
-                    </div>
-
-                    {os.descricaoProblema && (
-                      <p className="text-[11px] text-muted-foreground bg-secondary/50 p-2 rounded-xl border border-border/40">
-                        <strong>Serviço:</strong> {os.descricaoProblema}
-                      </p>
-                    )}
-
-                    {/* Barra de Ações Rápidas do Mecânico */}
-                    <div className="flex items-center gap-2 pt-1 border-t border-border/60">
-                      <button
-                        onClick={() => {
-                          setSelectedOsIdForTimer(os.id);
-                          setActiveTab('timer');
-                        }}
-                        className="py-1.5 px-3 bg-secondary hover:bg-cyan-500 hover:text-slate-950 text-foreground border border-border rounded-xl text-xs font-bold flex items-center gap-1 transition-all active:scale-95"
-                      >
-                        <Timer className="w-3.5 h-3.5" />
-                        <span>Timer</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setLaudoOsId(os.id);
-                          setActiveTab('laudo');
-                        }}
-                        className="py-1.5 px-3 bg-secondary hover:bg-rose-500 hover:text-white text-foreground border border-border rounded-xl text-xs font-bold flex items-center gap-1 transition-all active:scale-95"
-                      >
-                        <Camera className="w-3.5 h-3.5" />
-                        <span>Foto</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleAdvanceOsStage(os.id, os.statusId)}
-                        className="flex-1 py-1.5 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all"
-                      >
-                        <span>Próximo Passo</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
+              {/* Botão de Assinatura Digital de Documentos */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (ordens.length > 0) {
+                    setSelectedOsForSignature(ordens[0].id);
+                  }
+                  setIsSignatureModalOpen(true);
+                }}
+                className="px-3 py-1.5 bg-primary text-white text-xs font-black rounded-xl shadow-md flex items-center gap-1.5 active:scale-95 transition-all"
+                title="Assinar Proposta ou Termo Digitalmente"
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Assinatura Digital</span>
+              </button>
+            </div>
           </div>
+
+          {/* MODO CIRCUITO EXCLUSIVO PISTA LIMPA (RACE CONTROL DIRETO NO MOBILE) */}
+          {pistaViewMode === 'circuito' && (
+            <div className="w-full bg-slate-950 border border-border rounded-2xl p-1 shadow-lg overflow-hidden">
+              <CometCircuitCanvas
+                vehicles={cometVehicles}
+                onSelectVehicle={(v) => {
+                  toast.info(`Veículo ${v.placa} selecionado! OS #${v.osNumber}`, {
+                    description: `Cliente: ${v.cliente} | Estágio: ${v.stage}`
+                  });
+                }}
+                onMoveStage={(vId, newStage) => {
+                  updateOSStatus(vId, newStage as VehicleStage, `Avançado via Pista Mobile`);
+                  toast.success(`Veículo movido para ${newStage}!`);
+                }}
+                isSimulating={false}
+                weather="night"
+                setWeather={() => {}}
+                isLightMode={false}
+              />
+            </div>
+          )}
+
+          {/* Cards Rápidos dos Carros no Pátio (Modo Lista) */}
+          {pistaViewMode === 'lista' && (
+            <div className="space-y-2">
+              {ordens.length === 0 ? (
+                <div className="p-8 text-center bg-card border border-border rounded-2xl text-muted-foreground text-xs">
+                  Nenhum veículo em atendimento no momento.
+                </div>
+              ) : (
+                ordens.map(os => {
+                  const cliente = (data.clientes || []).find(c => c.id === os.clienteId);
+                  const carro = (data.carros || []).find(c => c.id === os.carroId);
+                  const stage = stagesOrder.find(s => s.id === os.statusId) || stagesOrder[0];
+                  const isLiberadoOuExecucao = os.statusId === 'wf_liberado' || os.statusId === 'wf_execucao';
+
+                  return (
+                    <div 
+                      key={os.id}
+                      className="p-3 bg-card border border-border rounded-2xl space-y-2.5 shadow-sm hover:border-amber-500/50 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black text-foreground">{os.numeroOS}</span>
+                            <span className="text-xs font-black font-mono px-2 py-0.5 bg-secondary border border-border rounded-md text-primary">
+                              {carro?.placa || 'PLACA'}
+                            </span>
+                            {/* Farol / Semáforo de Status */}
+                            <span className={`w-2.5 h-2.5 rounded-full ${isLiberadoOuExecucao ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                          </div>
+                          <p className="text-xs text-foreground font-semibold mt-0.5">
+                            {carro ? `${carro.marca} ${carro.modelo}` : 'Veículo em Atendimento'}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                            <User className="w-3 h-3" /> {cliente?.nome || 'Cliente Balcão'}
+                          </p>
+                        </div>
+
+                        <div className="text-right flex flex-col items-end gap-1">
+                          <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border ${stage.color}`}>
+                            {stage.label.split('. ')[1] || stage.label}
+                          </span>
+
+                          {os.termoAssinado && (
+                            <span className="text-[9px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
+                              <PenTool className="w-2.5 h-2.5" /> Assinado
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {os.descricaoProblema && (
+                        <p className="text-[11px] text-muted-foreground bg-secondary/50 p-2 rounded-xl border border-border/40">
+                          <strong>Serviço:</strong> {os.descricaoProblema}
+                        </p>
+                      )}
+
+                      {/* Barra de Ações Rápidas do Mecânico */}
+                      <div className="flex items-center gap-2 pt-1 border-t border-border/60 flex-wrap">
+                        <button
+                          onClick={() => {
+                            setSelectedOsIdForTimer(os.id);
+                            setActiveTab('timer');
+                          }}
+                          className="py-1.5 px-2.5 bg-secondary hover:bg-cyan-500 hover:text-slate-950 text-foreground border border-border rounded-xl text-xs font-bold flex items-center gap-1 transition-all active:scale-95"
+                        >
+                          <Timer className="w-3.5 h-3.5" />
+                          <span>Timer</span>
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setLaudoOsId(os.id);
+                            setActiveTab('laudo');
+                          }}
+                          className="py-1.5 px-2.5 bg-secondary hover:bg-rose-500 hover:text-white text-foreground border border-border rounded-xl text-xs font-bold flex items-center gap-1 transition-all active:scale-95"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Foto</span>
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setSelectedOsForSignature(os.id);
+                            setIsSignatureModalOpen(true);
+                          }}
+                          className="py-1.5 px-2.5 bg-primary/10 hover:bg-primary hover:text-white text-primary border border-primary/30 rounded-xl text-xs font-bold flex items-center gap-1 transition-all active:scale-95"
+                        >
+                          <PenTool className="w-3.5 h-3.5" />
+                          <span>Assinar</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleAdvanceOsStage(os.id, os.statusId)}
+                          className="flex-1 py-1.5 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all"
+                        >
+                          <span>Próximo Passo</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -643,6 +742,14 @@ export function MobileMecanicoTool({ initialSubTab = 'pista' }: MobileMecanicoTo
           </div>
         </div>
       )}
+
+      {/* MODAL DE ASSINATURA DIGITAL */}
+      <DigitalSignatureModal
+        isOpen={isSignatureModalOpen}
+        osId={selectedOsForSignature}
+        initialType="termo"
+        onClose={() => setIsSignatureModalOpen(false)}
+      />
     </div>
   );
 }

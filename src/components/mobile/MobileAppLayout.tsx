@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { 
   Wrench, Users, DollarSign, Activity, Flag, FileSpreadsheet, 
   MessageSquareShare, Timer, Camera, Mic, Monitor, LogOut, 
-  Sparkles, Shield, ChevronDown, Check, KeyRound, Radio
+  Sparkles, Shield, ChevronDown, Check, KeyRound, Radio, PenTool
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,6 +11,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { CloudSyncIndicator } from '@/components/layout/CloudSyncIndicator';
 import { CarlosLaunchModal } from '@/components/carlos/CarlosLaunchModal';
 import { GoogleDriveModal } from '@/components/settings/GoogleDriveModal';
+import { DigitalSignatureModal } from '@/components/ui/DigitalSignatureModal';
 import { MOBILE_TOOLS_CONFIG, MobileRoleCategory, MobileToolId } from '@/types/mobileTools';
 import { MobileVendedorTool } from './tools/MobileVendedorTool';
 import { MobileMecanicoTool } from './tools/MobileMecanicoTool';
@@ -34,6 +35,7 @@ export function MobileAppLayout() {
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<MobileRoleCategory>('todos');
   const [isLaunchModalOpen, setIsLaunchModalOpen] = useState(false);
   const [isDriveModalOpen, setIsDriveModalOpen] = useState(false);
+  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
   // Mapeamento preciso de ID de ferramenta para módulo de permissão
@@ -105,6 +107,16 @@ export function MobileAppLayout() {
 
         {/* Ações Rápidas do Topo */}
         <div className="flex items-center gap-1.5">
+          {/* Botão de Assinatura Digital */}
+          <button
+            onClick={() => setIsSignatureModalOpen(true)}
+            className="p-2 sm:px-3 sm:py-1.5 bg-primary text-white rounded-xl shadow-md hover:brightness-110 active:scale-90 transition-all flex items-center gap-1.5 cursor-pointer"
+            title="Abrir Assinatura Digital de Propostas e Termos"
+          >
+            <PenTool className="w-4 h-4" />
+            <span className="text-xs font-black hidden sm:inline">Assinar</span>
+          </button>
+
           {/* Botão de Gravação Carlos FIN */}
           {canAccessFinanceiro && (
             <button
@@ -313,6 +325,13 @@ export function MobileAppLayout() {
         isOpen={isDriveModalOpen}
         onClose={() => setIsDriveModalOpen(false)}
         onOpenCheckpoints={() => setIsDriveModalOpen(false)}
+      />
+
+      {/* MODAL DE ASSINATURA DIGITAL */}
+      <DigitalSignatureModal
+        isOpen={isSignatureModalOpen}
+        initialType="termo"
+        onClose={() => setIsSignatureModalOpen(false)}
       />
     </div>
   );

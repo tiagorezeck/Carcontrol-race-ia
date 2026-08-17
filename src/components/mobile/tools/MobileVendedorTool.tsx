@@ -2,11 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { 
   Users, MessageSquareShare, FileSpreadsheet, ClipboardCheck, 
   Phone, Send, Plus, Search, Car, Calendar, ArrowRight, CheckCircle2,
-  Trash2, DollarSign, Camera, FileText
+  Trash2, DollarSign, Camera, FileText, PenTool
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { OportunidadeCRM, OrdemServico, Cliente, Carro, ItemOS } from '@/types/mecanicaflow';
+import { DigitalSignatureModal } from '@/components/ui/DigitalSignatureModal';
 import { toast } from 'sonner';
 
 interface MobileVendedorToolProps {
@@ -17,6 +18,10 @@ export function MobileVendedorTool({ initialSubTab = 'crm' }: MobileVendedorTool
   const { data, setData, createOrdemServico } = useApp();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'crm' | 'posvenda' | 'cotacao' | 'checkin'>(initialSubTab);
+
+  // Digital Signature Modal
+  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+  const [selectedOsForSignature, setSelectedOsForSignature] = useState<string>('');
 
   // CRM State
   const [crmSearch, setCrmSearch] = useState('');
@@ -608,9 +613,19 @@ export function MobileVendedorTool({ initialSubTab = 'crm' }: MobileVendedorTool
       {activeTab === 'cotacao' && (
         <div className="space-y-3">
           <div className="p-3 bg-card border border-border rounded-2xl space-y-2">
-            <h4 className="text-xs font-black uppercase text-primary tracking-wider flex items-center gap-1">
-              <FileSpreadsheet className="w-4 h-4" /> Dados do Veículo & Cliente
-            </h4>
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-black uppercase text-primary tracking-wider flex items-center gap-1">
+                <FileSpreadsheet className="w-4 h-4" /> Dados do Veículo & Cliente
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsSignatureModalOpen(true)}
+                className="px-2.5 py-1 bg-primary text-white text-[11px] font-black rounded-lg shadow-sm flex items-center gap-1 active:scale-95"
+              >
+                <PenTool className="w-3 h-3" />
+                <span>Assinar Digitalmente</span>
+              </button>
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -888,6 +903,14 @@ export function MobileVendedorTool({ initialSubTab = 'crm' }: MobileVendedorTool
           </button>
         </form>
       )}
+
+      {/* MODAL DE ASSINATURA DIGITAL */}
+      <DigitalSignatureModal
+        isOpen={isSignatureModalOpen}
+        osId={selectedOsForSignature}
+        initialType="proposta"
+        onClose={() => setIsSignatureModalOpen(false)}
+      />
     </div>
   );
 }

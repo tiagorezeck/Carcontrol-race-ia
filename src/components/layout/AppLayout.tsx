@@ -64,55 +64,44 @@ export function AppLayout() {
         <div className="fixed inset-0 z-[60] lg:hidden print:hidden">
           <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <div className="relative z-[70] w-72 h-full animate-in slide-in-from-left duration-200">
-            <AppSidebar onNavigate={() => setMobileOpen(false)} />
+            <AppSidebar onNavigate={() => setMobileOpen(false)} isMobileDrawer={true} />
           </div>
         </div>
       )}
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header (Fixo no topo) */}
-        <header className="flex items-center gap-3 px-4 py-3 border-b border-border bg-card z-30 print:hidden flex-shrink-0">
+        <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-border bg-card z-30 print:hidden flex-shrink-0 flex-wrap sm:flex-nowrap">
           <button
             onClick={() => setMobileOpen(true)}
-            className="lg:hidden p-2 rounded-lg hover:bg-secondary text-foreground"
+            className="lg:hidden p-2 rounded-xl hover:bg-secondary text-foreground active:scale-95 transition-all"
+            title="Abrir Menu de Navegação"
           >
             <Menu className="w-5 h-5" />
           </button>
           
-          <div className="hidden sm:flex items-center gap-3 flex-1 lg:flex-none lg:mr-8">
+          <div className="flex items-center gap-2 flex-1 lg:flex-none">
             <h1 className="text-sm font-black text-foreground tracking-tighter italic">
               CAR<span className="text-primary">CONTROL</span>
             </h1>
           </div>
 
-          <div className="flex-1" />
-
           {/* Atalhos Rápidos e Botão Gestor IA / Fin */}
-          <div className="flex items-center gap-2 mr-2 border-r border-border pr-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 mr-1 sm:mr-2 border-r border-border pr-1.5 sm:pr-2 overflow-x-auto scrollbar-none py-1">
             {/* Botão Race Control */}
             <button
               onClick={() => navigate('/satelite')}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-950 border border-amber-500/50 text-amber-400 font-extrabold text-xs rounded-full shadow-md hover:bg-slate-900 active:scale-95 transition-all"
+              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 bg-slate-950 border border-amber-500/50 text-amber-400 font-extrabold text-[11px] sm:text-xs rounded-full shadow-md hover:bg-slate-900 active:scale-95 transition-all whitespace-nowrap"
               title="Abrir Race Control"
             >
               <Radio className="w-3.5 h-3.5 animate-pulse text-amber-400" />
               <span>Race Control</span>
             </button>
 
-            {/* Botão App Mobile / Pocket */}
-            <button
-              onClick={() => navigate('/mobile')}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 border border-primary/40 text-primary font-extrabold text-xs rounded-full shadow-sm hover:bg-primary/20 active:scale-95 transition-all"
-              title="Abrir Modo App Mobile / Caixa de Ferramentas"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>Modo App</span>
-            </button>
-
             {/* Botão FIN (Lançamento Rápido por Voz/Texto) */}
             <button
               onClick={() => setIsLaunchModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-xs rounded-full shadow-md hover:brightness-110 active:scale-95 transition-all"
+              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-[11px] sm:text-xs rounded-full shadow-md hover:brightness-110 active:scale-95 transition-all whitespace-nowrap"
               title="Abrir FIN para ditar lançamento"
             >
               <Mic className="w-3.5 h-3.5" />
@@ -121,10 +110,10 @@ export function AppLayout() {
 
             <button
               onClick={() => navigate('/gestao-a-vista')}
-              className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-primary transition-colors"
+              className="p-1.5 sm:p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-primary transition-colors hidden sm:inline-flex"
               title="Modo TV / Gestão à Vista"
             >
-              <Monitor className="w-5 h-5" />
+              <Monitor className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
             {atalhosAtivos.map(key => {
