@@ -1,8 +1,11 @@
-import { Calendar, Search, ArrowUpRight, ArrowDownRight, Printer, MoreVertical, X, RotateCcw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Calendar, Search, ArrowUpRight, ArrowDownRight, Printer, MoreVertical, X, RotateCcw, Trash2, Pencil } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toast } from 'sonner';
 import type { Venda, StatusVenda, MecanicaflowData } from '@/types/mecanicaflow';
 import type { Dispatch, SetStateAction } from 'react';
+import { EditTransactionModal } from '@/components/financeiro/EditTransactionModal';
+import { CashFlowRecord } from '@/types/cashflow';
 
 export interface MovimentacaoDiaItem {
   id: string;
@@ -13,6 +16,7 @@ export interface MovimentacaoDiaItem {
   valor: number;
   forma: string;
   status: string;
+  sourceType?: 'venda' | 'despesa' | 'movimentacao' | 'ordem_servico';
 }
 
 interface FluxoCaixaTabProps {
@@ -46,8 +50,43 @@ export function FluxoCaixaTab({
   alterarStatusVenda,
   setData
 }: FluxoCaixaTabProps) {
+  const [editingRecord, setEditingRecord] = useState<CashFlowRecord | null>(null);
+
+  const handleEditClick = (m: MovimentacaoDiaItem) => {
+    if (m.tipo === 'receita') {
+      const v = vendas.find(vend => vend.id === m.id);
+      if (v) {
+        setLastVenda(v);
+        setShowReceipt(true);
+        return;
+      }
+    }
+
+    // Modal de lançamento/edição
+    const record: CashFlowRecord = {
+      id: m.id,
+      sourceType: m.sourceType || (m.tipo === 'receita' ? 'venda' : 'despesa'),
+      DataParsed: new Date(dataFiltro + 'T12:00:00'),
+      Valor: m.tipo === 'receita' ? m.valor : -m.valor,
+      Status: m.status === 'paga' || m.status === 'realizado' ? 'Realizado' : 'Previsto',
+      Situação: m.status === 'paga' || m.status === 'realizado' ? 'Quitado' : 'Pendente',
+      Descrição: m.descricao,
+      Cliente: m.cliente,
+      FormaPagamento: m.forma,
+      Conta: 'Caixa Geral'
+    };
+
+    setEditingRecord(record);
+  };
+
   return (
     <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 h-full overflow-hidden flex flex-col pb-4">
+      {editingRecord && (
+        <EditTransactionModal
+          record={editingRecord}
+          onClose={() => setEditingRecord(null)}
+        />
+      )}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-card border border-border p-4 rounded-2xl shadow-sm shrink-0">
         <div className="flex items-center gap-3 flex-1">
           <div className="flex items-center gap-2">
@@ -150,6 +189,13 @@ export function FluxoCaixaTab({
                 </td>
                 <td className="p-4 text-right">
                   <div className="flex justify-end gap-1">
+                    <button
+                      onClick={() => handleEditClick(m)}
+                      className="p-2 hover:bg-primary/10 text-primary rounded-lg transition-colors"
+                      title={m.tipo === 'receita' ? "Abrir Card da Venda / Cupom" : "Editar Lançamento"}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
                     {m.tipo === 'receita' && (
                       <button 
                         onClick={() => {

@@ -291,33 +291,90 @@ const CaixaVendasPage = () => {
   );
 
   const movimentacoesDia = useMemo(() => {
-    const receitas = data.vendas
-      .filter(v => v.dataVenda.startsWith(dataFiltro))
+    // 1. Receitas de Vendas
+    const receitas = (data.vendas || [])
+      .filter(v => {
+        const dStr = (v.dataVenda || (v as unknown as { data?: string }).data || '').slice(0, 10);
+        return dStr === dataFiltro;
+      })
       .map(v => ({
         id: v.id,
         tipo: 'receita' as const,
-        hora: new Date(v.dataVenda).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-        descricao: v.tipo === 'ordem_servico' ? `OS #${data.ordensServico.find(o => o.id === v.ordemServicoId)?.numero}` : 'Venda Balcão',
-        cliente: data.clientes.find(c => c.id === v.clienteId)?.nome || 'Consumidor Final',
-        valor: v.valorTotal,
-        forma: v.formaPagamento,
-        status: v.status
+        hora: v.dataVenda ? new Date(v.dataVenda).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '12:00',
+        descricao: v.tipo === 'ordem_servico' ? `OS #${data.ordensServico?.find(o => o.id === v.ordemServicoId)?.numero}` : 'Venda Balcão',
+        cliente: data.clientes?.find(c => c.id === v.clienteId)?.nome || v.clienteNome || 'Consumidor Final',
+        valor: Math.abs(v.valorTotal || 0),
+        forma: v.formaPagamento || 'pix',
+        status: v.pago || v.status === 'concluido' || v.status === 'faturado' || v.status === 'paga' ? 'paga' : 'pendente',
+        sourceType: 'venda'
       }));
 
-    const despesas = data.despesas
-      .filter(d => d.pago && d.dataPagamento?.startsWith(dataFiltro))
+    // 2. Despesas / Lançar Contas
+    const despesas = (data.despesas || [])
+      .filter(d => {
+        const dStr = (d.dataPagamento || d.dataVencimento || (d as unknown as { createdAt?: string }).createdAt || '').slice(0, 10);
+        return dStr === dataFiltro;
+      })
       .map(d => ({
         id: d.id,
         tipo: 'despesa' as const,
         hora: d.dataPagamento ? new Date(d.dataPagamento).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--',
-        descricao: d.descricao,
-        cliente: d.categoria,
-        valor: d.valor,
-        forma: 'dinheiro',
-        status: 'paga'
+        descricao: d.descricao || 'Despesa Operacional',
+        cliente: d.fornecedor || d.favorecido || d.categoria || 'Fornecedor',
+        valor: Math.abs(d.valor || 0),
+        forma: d.formaPagamento || 'dinheiro',
+        status: d.pago ? 'paga' : 'pendente',
+        sourceType: 'despesa'
       }));
 
-    let unificado = [...receitas, ...despesas].sort((a, b) => b.hora.localeCompare(a.hora));
+    // 3. Movimentações de Caixa diretas
+    const movs = (data.movimentacoesCaixa || [])
+      .filter(m => {
+        if (m.id?.startsWith('desp_') || m.id?.startsWith('venda_')) return false;
+        const dStr = (m.data || '').slice(0, 10);
+        return dStr === dataFiltro;
+      })
+      .map(m => {
+        const isEntrada = m.tipo === 'entrada';
+        return {
+          id: m.id,
+          tipo: (isEntrada ? 'receita' : 'despesa') as 'receita' | 'despesa',
+          hora: '12:00',
+          descricao: m.descricao || 'Movimentação Bancária/Caixa',
+          cliente: m.responsavel || m.banco || 'Lançamento',
+          valor: Math.abs(m.valor || 0),
+          forma: m.formaPagamento || 'pix',
+          status: m.status === 'confirmado' || m.status === 'realizado' ? 'paga' : 'pendente',
+          sourceType: 'movimentacao'
+        };
+      });
+
+    // 4. Ordens de Serviço a Faturar
+    const osParaFaturar = (data.ordensServico || [])
+      .filter(o => {
+        const isFaturar = o.statusId === 'faturar' || o.statusId === 'faturado' || o.statusId === 'concluido' || o.statusId === 'st5';
+        if (!isFaturar) return false;
+        const oDate = (o.dataAbertura || '').slice(0, 10);
+        const jaEmVendas = (data.vendas || []).some(v => v.ordemServicoId === o.id);
+        return !jaEmVendas && oDate === dataFiltro;
+      })
+      .map(o => {
+        const cli = data.clientes?.find(c => c.id === o.clienteId);
+        const total = o.itens?.reduce((s, i) => s + (i.quantidade * i.valorUnitario), 0) || 0;
+        return {
+          id: o.id,
+          tipo: 'receita' as const,
+          hora: '10:00',
+          descricao: `OS #${o.numero} p/ Faturar`,
+          cliente: cli?.nome || 'Cliente OS',
+          valor: Math.abs(total),
+          forma: 'A faturar',
+          status: 'pendente',
+          sourceType: 'ordem_servico'
+        };
+      });
+
+    let unificado = [...receitas, ...despesas, ...movs, ...osParaFaturar].sort((a, b) => b.hora.localeCompare(a.hora));
 
     if (filtroTipoFluxo === 'receitas') unificado = unificado.filter(m => m.tipo === 'receita');
     if (filtroTipoFluxo === 'despesas') unificado = unificado.filter(m => m.tipo === 'despesa');
@@ -331,13 +388,22 @@ const CaixaVendasPage = () => {
     }
 
     return unificado;
-  }, [data.vendas, data.despesas, dataFiltro, filtroTipoFluxo, buscaFluxo, data.ordensServico, data.clientes]);
+  }, [data.vendas, data.despesas, data.movimentacoesCaixa, data.ordensServico, data.clientes, dataFiltro, filtroTipoFluxo, buscaFluxo]);
 
   const totaisDia = useMemo(() => {
-    const ent = data.vendas.filter(v => v.dataVenda.startsWith(dataFiltro) && v.status === 'paga').reduce((s, v) => s + v.valorTotal, 0);
-    const sai = data.despesas.filter(d => d.pago && d.dataPagamento?.startsWith(dataFiltro)).reduce((s, d) => s + d.valor, 0);
+    let ent = 0;
+    let sai = 0;
+
+    movimentacoesDia.forEach(m => {
+      if (m.tipo === 'receita') {
+        ent += m.valor;
+      } else {
+        sai += m.valor;
+      }
+    });
+
     return { entradas: ent, saidas: sai, saldo: ent - sai };
-  }, [data.vendas, data.despesas, dataFiltro]);
+  }, [movimentacoesDia]);
 
   if (showReceipt && lastVenda) {
     return (

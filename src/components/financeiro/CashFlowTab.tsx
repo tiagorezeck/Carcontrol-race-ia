@@ -81,8 +81,36 @@ export function CashFlowTab({ periodoInicio, periodoFim }: Props) {
       });
     });
 
+    // D) Ordens de Serviço a Faturar (OS p/ Faturar)
+    (data.ordensServico || []).forEach(o => {
+      const jaEmVendas = (data.vendas || []).some(v => v.ordemServicoId === o.id);
+      if (jaEmVendas) return;
+
+      const dStr = (o.dataAbertura || '').split('T')[0] || new Date().toISOString().split('T')[0];
+      const dt = new Date(dStr + 'T12:00:00');
+      const totalOS = o.itens?.reduce((s, i) => s + (i.quantidade * i.valorUnitario), 0) || 0;
+      if (totalOS <= 0) return;
+
+      const cli = (data.clientes || []).find(c => c.id === o.clienteId);
+      const isConcluido = o.statusId === 'concluido' || o.statusId === 'faturado' || o.statusId === 'st5';
+
+      list.push({
+        id: o.id,
+        sourceType: 'ordem_servico',
+        DataParsed: dt,
+        Valor: Math.abs(totalOS),
+        Status: isConcluido ? 'Realizado' : 'Previsto',
+        Situação: isConcluido ? 'Quitado' : 'Pendente',
+        Descrição: `OS #${o.numero} (A Faturar)`,
+        Cliente: cli?.nome || 'Cliente OS',
+        Categoria: 'Receitas de Serviços OS',
+        FormaPagamento: 'a_faturar',
+        Conta: 'Caixa Geral'
+      });
+    });
+
     return list.sort((a, b) => a.DataParsed.getTime() - b.DataParsed.getTime());
-  }, [data.vendas, data.despesas, data.movimentacoesCaixa]);
+  }, [data.vendas, data.despesas, data.movimentacoesCaixa, data.ordensServico, data.clientes]);
 
   // 2. Converte datas de filtro
   const startDate = useMemo(() => {

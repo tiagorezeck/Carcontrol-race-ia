@@ -151,7 +151,17 @@ export function DailyTransactionsList({ records }: Props) {
                             <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
                               {item.Descrição || item.Cliente || 'Sem descrição'}
                             </span>
-                            <Pencil className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-1" />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingRecord(item);
+                              }}
+                              className="p-1 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0 ml-1"
+                              title="Editar Lançamento"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
                           </div>
 
                           <div className="flex items-center gap-3 shrink-0">

@@ -1155,10 +1155,10 @@ export function CarlosLaunchModal({
       
       {/* MODAL 1: FIN - ENTRADA DE TEXTO / ÁUDIO IA */}
       {step === 'input' && (
-        <div className="w-full max-w-lg bg-card border border-border rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="w-full max-w-lg max-h-[90vh] bg-card border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
           
           {/* Header Superior */}
-          <div className="px-6 py-4 bg-muted/40 border-b border-border flex items-center justify-between">
+          <div className="px-6 py-4 bg-muted/40 border-b border-border flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2.5">
               <div className="p-2 bg-primary/10 text-primary rounded-xl">
                 <Sparkles className="w-5 h-5" />
@@ -1176,14 +1176,14 @@ export function CarlosLaunchModal({
             </button>
           </div>
 
-          <div className="p-6 space-y-4">
+          <div className="p-6 space-y-4 overflow-y-auto flex-1">
             {/* Caixa de Texto do Prompt */}
             <div className="relative bg-secondary/50 border border-border rounded-2xl p-4 focus-within:ring-2 focus-within:ring-primary/40 transition-all">
               <textarea
                 value={inputText}
                 onChange={e => setInputText(e.target.value)}
                 placeholder="Ex: Paguei 120 da conta de água no boleto hoje..."
-                className="w-full h-32 bg-transparent text-foreground placeholder:text-muted-foreground/60 text-sm font-medium focus:outline-none resize-none"
+                className="w-full h-28 bg-transparent text-foreground placeholder:text-muted-foreground/60 text-sm font-medium focus:outline-none resize-none"
               />
 
               {/* Botão Flutuante do Microfone */}
@@ -1214,82 +1214,49 @@ export function CarlosLaunchModal({
                 <Zap className="w-3 h-3 text-amber-500" />
                 <span>Testes Rápidos / Modelos Prontos</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setInputText("Paguei 125 reais de água hoje no boleto")}
-                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
-                >
-                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
-                    💧 Água SAAE
-                  </div>
-                  <div className="text-[10px] opacity-75">125 no boleto hoje</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setInputText("Paguei 180 reais de internet na Zamix hoje no Pix")}
-                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
-                >
-                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
-                    🌐 Internet Zamix
-                  </div>
-                  <div className="text-[10px] opacity-75">180 no Pix hoje</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setInputText("Paguei 350 reais no boleto com 15 de juros")}
-                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
-                >
-                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-rose-500">
-                    📈 Juros / Acréscimo
-                  </div>
-                  <div className="text-[10px] opacity-75">350 com 15 de juros</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setInputText("Recebi 500 do cliente Pedro com 50 de desconto")}
-                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
-                >
-                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-emerald-500">
-                    🏷️ Desconto Aplicado
-                  </div>
-                  <div className="text-[10px] opacity-75">500 com 50 desconto</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setInputText("Aluguel da oficina 2500 todo dia 10")}
-                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
-                >
-                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
-                    🔁 Conta Recorrente
-                  </div>
-                  <div className="text-[10px] opacity-75">2.500 todo dia 10</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setInputText("dia / 01/08 retirei 500 reais para o Juliano (dono) no pix do banco Cora")}
-                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                  onClick={() => setInputText("retirei 500 reais para o dono no pix do banco Cora")}
+                  className="text-left p-2.5 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
                 >
                   <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-purple-500">
-                    👑 Pró-Labore (Juliano)
+                    👑 Retirada (Pró-labore)
                   </div>
-                  <div className="text-[10px] opacity-75">500 no Cora (01/08)</div>
+                  <div className="text-[10px] opacity-75 truncate">retirei 500 para o dono no Cora</div>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setInputText("Paguei 450 de peças no AutoPeças dia 01/08 no cartão")}
-                  className="text-left p-2 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                  onClick={() => setInputText("Comprei peças para o carro placa ...... para a VR no valor de R 1000 do banco Nu para o banco Cora por Pix")}
+                  className="text-left p-2.5 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
                 >
                   <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
+                    📦 Compra de Peças
+                  </div>
+                  <div className="text-[10px] opacity-75 truncate">Comprei peças VR 1000 Nu para Cora</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("Paguei a conta de Água SAAE no valor de R 600 do cliente Tiago pelo pix do banco Nu")}
+                  className="text-left p-2.5 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-primary">
+                    💧 Pagamentos
+                  </div>
+                  <div className="text-[10px] opacity-75 truncate">Paguei Água SAAE 600 Tiago Nu</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInputText("dia 01/08 paguei 450 de peças no AutoPeças no cartão")}
+                  className="text-left p-2.5 bg-secondary/30 hover:bg-secondary/70 border border-border/60 rounded-xl text-[11px] text-muted-foreground hover:text-foreground transition-colors group"
+                >
+                  <div className="font-semibold text-foreground flex items-center gap-1 group-hover:text-amber-500">
                     📅 Data Específica
                   </div>
-                  <div className="text-[10px] opacity-75">01/08 no cartão</div>
+                  <div className="text-[10px] opacity-75 truncate">dia 01/08 paguei 450 peças...</div>
                 </button>
               </div>
             </div>
