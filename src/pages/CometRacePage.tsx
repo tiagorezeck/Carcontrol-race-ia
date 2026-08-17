@@ -370,85 +370,222 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
     }
   };
 
+  const [tvSubView, setTvSubView] = useState<'track' | 'timing' | 'boxes' | 'podium'>('track');
+
   return (
-    <div className={`${isGestaoAVista ? 'w-full min-h-[calc(100vh-140px)] rounded-2xl' : 'h-screen w-screen'} overflow-y-auto flex flex-col font-sans selection:bg-amber-500 selection:text-black transition-colors ${
+    <div className={`${isGestaoAVista ? 'w-full h-full rounded-xl overflow-hidden' : 'h-screen w-screen overflow-y-auto'} flex flex-col font-sans selection:bg-amber-500 selection:text-black transition-colors ${
       isLightMode 
         ? 'bg-slate-100 text-slate-900' 
         : 'bg-slate-950 text-slate-100'
     }`}>
-      {/* Top Header */}
-      <CometHeader
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        onOpenNewVehicleModal={() => setIsNewVehicleModalOpen(true)}
-        searchTerm={searchTerm}
-        setSearchTerm={setSearchTerm}
-        soundEnabled={soundEnabled}
-        setSoundEnabled={setSoundEnabled}
-        isLightMode={isLightMode}
-        setIsLightMode={setIsLightMode}
-      />
+      {/* Top Header (Compacto ou Oculto no Modo TV se já temos o header do monitor) */}
+      {!isGestaoAVista ? (
+        <CometHeader
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          onOpenNewVehicleModal={() => setIsNewVehicleModalOpen(true)}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          soundEnabled={soundEnabled}
+          setSoundEnabled={setSoundEnabled}
+          isLightMode={isLightMode}
+          setIsLightMode={setIsLightMode}
+        />
+      ) : (
+        <div className="flex items-center justify-between px-3 py-1 bg-card/80 border-b border-border/60 text-xs shrink-0">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTvSubView('track')}
+              className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
+                tvSubView === 'track' 
+                  ? 'bg-amber-500 text-black shadow-sm' 
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+              }`}
+            >
+              🏁 Circuito 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setTvSubView('timing')}
+              className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
+                tvSubView === 'timing' 
+                  ? 'bg-amber-500 text-black shadow-sm' 
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+              }`}
+            >
+              ⏱️ Live Timing
+            </button>
+            <button
+              type="button"
+              onClick={() => setTvSubView('boxes')}
+              className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
+                tvSubView === 'boxes' 
+                  ? 'bg-amber-500 text-black shadow-sm' 
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+              }`}
+            >
+              🔧 Boxes & Mecânicos
+            </button>
+            <button
+              type="button"
+              onClick={() => setTvSubView('podium')}
+              className={`px-2.5 py-0.5 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
+                tvSubView === 'podium' 
+                  ? 'bg-amber-500 text-black shadow-sm' 
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+              }`}
+            >
+              🏆 Pódio & Missões
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsLightMode(!isLightMode)}
+              className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+              title={isLightMode ? "Modo Escuro" : "Modo Claro"}
+            >
+              {isLightMode ? '🌙' : '☀️'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled(!soundEnabled)}
+              className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+              title={soundEnabled ? "Mudo" : "Ativar Som"}
+            >
+              {soundEnabled ? '🔊' : '🔇'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main KPI Bar */}
       <CometKpiBar vehicles={vehicles} mechanics={mechanics} isLightMode={isLightMode} />
 
       {/* Main Content Body */}
-      <main className="flex-1 p-4 space-y-4">
+      <main className={`flex-1 ${isGestaoAVista ? 'p-1.5 overflow-y-auto' : 'p-4 space-y-4'}`}>
         {activeTab === 'race-control' && (
-          <div className="space-y-4">
-            {/* 1. Full-Width Photorealistic Isometric Circuit */}
-            <div className={`w-full rounded-2xl border p-1 shadow-2xl transition-colors ${
-              isLightMode ? 'bg-white border-slate-200' : 'bg-slate-950 border-slate-900'
-            }`}>
-              <CometCircuitCanvas
-                vehicles={filteredVehicles}
-                onSelectVehicle={setSelectedInspectVehicle}
-                onMoveStage={handleMoveStageKanban}
-                onCancelScheduled={handleCancelScheduled}
-                onOpenAgenda={(veh) => setSelectedAgendaVehicle(veh)}
-                onNewAgendamento={() => setIsNewAgendamentoModalOpen(true)}
-                isSimulating={isSimulating}
-                weather={weather}
-                setWeather={setWeather}
-                isLightMode={isLightMode}
-              />
-            </div>
+          <div className="space-y-2.5">
+            {/* Se estiver no Modo TV, exibe conforme a subview selecionada para não gerar rolagem excessiva */}
+            {isGestaoAVista ? (
+              <>
+                {tvSubView === 'track' && (
+                  <div className={`w-full rounded-xl border p-1 shadow-lg transition-colors ${
+                    isLightMode ? 'bg-white border-slate-200' : 'bg-slate-950 border-slate-900'
+                  }`}>
+                    <CometCircuitCanvas
+                      vehicles={filteredVehicles}
+                      onSelectVehicle={setSelectedInspectVehicle}
+                      onMoveStage={handleMoveStageKanban}
+                      onCancelScheduled={handleCancelScheduled}
+                      onOpenAgenda={(veh) => setSelectedAgendaVehicle(veh)}
+                      onNewAgendamento={() => setIsNewAgendamentoModalOpen(true)}
+                      isSimulating={isSimulating}
+                      weather={weather}
+                      setWeather={setWeather}
+                      isLightMode={isLightMode}
+                    />
+                  </div>
+                )}
 
-            {/* 2. Full-Width Live Timing (Divide em 2 Colunas Iguais) */}
-            <div className="w-full">
-              <CometLiveTiming
-                vehicles={vehicles}
-                onSelectVehicle={setSelectedInspectVehicle}
-                isLightMode={isLightMode}
-              />
-            </div>
+                {tvSubView === 'timing' && (
+                  <div className="w-full">
+                    <CometLiveTiming
+                      vehicles={vehicles}
+                      onSelectVehicle={setSelectedInspectVehicle}
+                      isLightMode={isLightMode}
+                    />
+                  </div>
+                )}
 
-            {/* 3. Complexo dos Boxes, Área Lateral (Standby) e Ranking de Mecânicos Lado a Lado (3 Colunas) */}
-            <div className="w-full">
-              <CometBoxesAndRanking
-                boxes={boxes}
-                vehicles={vehicles}
-                mechanics={mechanics}
-                onSelectVehicle={setSelectedInspectVehicle}
-                isLightMode={isLightMode}
-              />
-            </div>
+                {tvSubView === 'boxes' && (
+                  <div className="w-full">
+                    <CometBoxesAndRanking
+                      boxes={boxes}
+                      vehicles={vehicles}
+                      mechanics={mechanics}
+                      onSelectVehicle={setSelectedInspectVehicle}
+                      isLightMode={isLightMode}
+                    />
+                  </div>
+                )}
 
-            {/* 4. Missões & Telemetria */}
-            <CometMissionsAndTelemetry
-              missions={missions}
-              telemetryEvents={telemetryEvents}
-              isLightMode={isLightMode}
-              appData={data}
-              onUpdateMissions={handleUpdateMissions}
-            />
+                {tvSubView === 'podium' && (
+                  <div className="space-y-3">
+                    <CometPodiumRanking
+                      vehicles={vehicles}
+                      onSelectVehicle={setSelectedInspectVehicle}
+                      isLightMode={isLightMode}
+                    />
+                    <CometMissionsAndTelemetry
+                      missions={missions}
+                      telemetryEvents={telemetryEvents}
+                      isLightMode={isLightMode}
+                      appData={data}
+                      onUpdateMissions={handleUpdateMissions}
+                    />
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {/* 1. Full-Width Photorealistic Isometric Circuit */}
+                <div className={`w-full rounded-2xl border p-1 shadow-2xl transition-colors ${
+                  isLightMode ? 'bg-white border-slate-200' : 'bg-slate-950 border-slate-900'
+                }`}>
+                  <CometCircuitCanvas
+                    vehicles={filteredVehicles}
+                    onSelectVehicle={setSelectedInspectVehicle}
+                    onMoveStage={handleMoveStageKanban}
+                    onCancelScheduled={handleCancelScheduled}
+                    onOpenAgenda={(veh) => setSelectedAgendaVehicle(veh)}
+                    onNewAgendamento={() => setIsNewAgendamentoModalOpen(true)}
+                    isSimulating={isSimulating}
+                    weather={weather}
+                    setWeather={setWeather}
+                    isLightMode={isLightMode}
+                  />
+                </div>
 
-            {/* 5. Card do Pódio • Classificação dos Veículos (1 card por carro) */}
-            <CometPodiumRanking
-              vehicles={vehicles}
-              onSelectVehicle={setSelectedInspectVehicle}
-              isLightMode={isLightMode}
-            />
+                {/* 2. Full-Width Live Timing */}
+                <div className="w-full">
+                  <CometLiveTiming
+                    vehicles={vehicles}
+                    onSelectVehicle={setSelectedInspectVehicle}
+                    isLightMode={isLightMode}
+                  />
+                </div>
+
+                {/* 3. Complexo dos Boxes & Ranking */}
+                <div className="w-full">
+                  <CometBoxesAndRanking
+                    boxes={boxes}
+                    vehicles={vehicles}
+                    mechanics={mechanics}
+                    onSelectVehicle={setSelectedInspectVehicle}
+                    isLightMode={isLightMode}
+                  />
+                </div>
+
+                {/* 4. Missões & Telemetria */}
+                <CometMissionsAndTelemetry
+                  missions={missions}
+                  telemetryEvents={telemetryEvents}
+                  isLightMode={isLightMode}
+                  appData={data}
+                  onUpdateMissions={handleUpdateMissions}
+                />
+
+                {/* 5. Card do Pódio */}
+                <CometPodiumRanking
+                  vehicles={vehicles}
+                  onSelectVehicle={setSelectedInspectVehicle}
+                  isLightMode={isLightMode}
+                />
+              </>
+            )}
           </div>
         )}
 

@@ -589,6 +589,80 @@ export function CarlosLaunchModal({
     }));
   };
 
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const files = e.dataTransfer.files;
+    if (files && files[0]) {
+      handleFileChange(files[0]);
+    }
+  };
+
+  const handleFileChange = async (file: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Por favor, selecione uma imagem válida (JPEG, PNG, WebP).');
+      return;
+    }
+
+    setUploadLoading(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const resultBase64 = reader.result as string;
+          const commaIdx = resultBase64.indexOf(',');
+          const base64Data = commaIdx !== -1 ? resultBase64.substring(commaIdx + 1) : resultBase64;
+          const mimeType = file.type || 'image/jpeg';
+
+          const googleKey = data.oficinaConfig?.geminiApiKey?.trim() || data.configuracoes?.carlosAI?.apiKey || (typeof process !== 'undefined' ? (process.env as Record<string, string | undefined>)?.VITE_GEMINI_API_KEY : undefined);
+          const extracted = await analyzeReceiptImage(base64Data, mimeType, googleKey);
+
+          if (extracted) {
+            setDraft(prev => ({
+              ...prev,
+              ...extracted,
+              amount: Number(extracted.amount || prev.amount || 0),
+              date: extracted.date || prev.date || new Date().toISOString().split('T')[0],
+              description: extracted.description || `Comprovante ${file.name.replace(/\.[^/.]+$/, '')}`,
+              contact: extracted.contact || prev.contact || '',
+              type: extracted.type || prev.type || 'saida',
+              paymentMethod: (extracted.paymentMethod as FormaPagamento) || prev.paymentMethod || 'PIX',
+            }));
+            toast.success('Comprovante lido e interpretado com sucesso!');
+            setStep('review');
+          }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          toast.error(`Falha ao ler comprovante: ${msg}`);
+        } finally {
+          setUploadLoading(false);
+        }
+      };
+      reader.onerror = () => {
+        toast.error('Erro ao carregar arquivo de imagem.');
+        setUploadLoading(false);
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      toast.error('Erro ao processar imagem.');
+      setUploadLoading(false);
+    }
+  };
+
   // Analisa o texto (com IA ou motor de fallback local inteligente)
   const handleAnalyzeText = async () => {
     if (!inputText.trim()) {
@@ -631,16 +705,8 @@ export function CarlosLaunchModal({
       const contactName = (result.contact || '').trim();
       const isRegistered = contactName.length > 0 && clientesFornecedoresOptions.some(o => o.value.toLowerCase() === contactName.toLowerCase());
 
-      let finalContact = '';
-      let unreg = '';
-      if (contactName.length > 0) {
-        if (isRegistered) {
-          finalContact = contactName;
-        } else {
-          finalContact = '';
-          unreg = contactName;
-        }
-      }
+      const finalContact = contactName;
+      const unreg = !isRegistered && contactName.length > 0 ? contactName : '';
 
       setUnregisteredContact(unreg);
 

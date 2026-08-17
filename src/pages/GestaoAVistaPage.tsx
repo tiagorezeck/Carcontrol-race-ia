@@ -9,7 +9,7 @@ import {
   Maximize2, Clock, Users, Wrench, LayoutGrid, X, 
   Monitor, ChevronRight, ArrowLeft, BarChart3, 
   TrendingUp, LayoutDashboard, Copy, ExternalLink, Check, Play,
-  Flag, Sparkles, CheckSquare, Layers
+  Flag, Sparkles, CheckSquare, Layers, ZoomIn, ZoomOut, RotateCcw
 } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -33,11 +33,11 @@ const MODULES: ModuleConfig[] = [
   { 
     id: 'race-control', 
     label: 'Race Control (Comet)', 
-    badge: 'Interativo • Pista 3D',
+    badge: '3D • Pista',
     icon: Flag, 
     color: 'text-amber-500', 
     bgBadge: 'bg-amber-500/10 text-amber-500 border-amber-500/30',
-    desc: 'Circuito isométrico, telemetria em tempo real, boxes, pódio e pit wall da oficina.' 
+    desc: 'Circuito isométrico, telemetria, boxes, pódio e pit wall.' 
   },
   { 
     id: 'oficina', 
@@ -45,7 +45,7 @@ const MODULES: ModuleConfig[] = [
     icon: Wrench, 
     color: 'text-primary', 
     bgBadge: 'bg-primary/10 text-primary border-primary/30',
-    desc: 'Acompanhamento kanban do fluxo de serviços e ordens de serviço ativas.' 
+    desc: 'Kanban do fluxo de serviços e ordens de serviço ativas.' 
   },
   { 
     id: 'crm', 
@@ -53,7 +53,7 @@ const MODULES: ModuleConfig[] = [
     icon: Users, 
     color: 'text-blue-500', 
     bgBadge: 'bg-blue-500/10 text-blue-500 border-blue-500/30',
-    desc: 'Gestão de leads, propostas comerciais e oportunidades de pós-venda.' 
+    desc: 'Gestão de leads, propostas comerciais e pós-venda.' 
   },
   { 
     id: 'dashboard', 
@@ -61,7 +61,7 @@ const MODULES: ModuleConfig[] = [
     icon: LayoutDashboard, 
     color: 'text-emerald-500', 
     bgBadge: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30',
-    desc: 'Indicadores financeiros, faturamento, tickets médios e produtividade.' 
+    desc: 'Indicadores financeiros, faturamento, tickets médios e BI.' 
   },
   { 
     id: 'comercial', 
@@ -69,7 +69,7 @@ const MODULES: ModuleConfig[] = [
     icon: TrendingUp, 
     color: 'text-purple-500', 
     bgBadge: 'bg-purple-500/10 text-purple-500 border-purple-500/30',
-    desc: 'Metas diárias/mensais, performance de vendas e comissionamento.' 
+    desc: 'Metas diárias/mensais, performance e comissionamento.' 
   },
 ];
 
@@ -79,6 +79,12 @@ const GestaoAVistaPage = () => {
   const [time, setTime] = useState(new Date());
   const [selectedModes, setSelectedModes] = useState<ModeKey[]>(['race-control', 'oficina']);
   const [activeTabIdx, setActiveTabIdx] = useState(0);
+  
+  // Escala de Visualização (Zoom) para caber perfeitamente na tela do notebook
+  const [zoomScale, setZoomScale] = useState<number>(() => {
+    const saved = localStorage.getItem('gestao_a_vista_zoom');
+    return saved ? Number(saved) : 85;
+  });
   
   const activeModes = useMemo(() => {
     const m = searchParams.get('modes');
@@ -92,6 +98,12 @@ const GestaoAVistaPage = () => {
     const timer = setInterval(() => setTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const handleZoomChange = (newZoom: number) => {
+    const clamped = Math.min(Math.max(newZoom, 65), 120);
+    setZoomScale(clamped);
+    localStorage.setItem('gestao_a_vista_zoom', String(clamped));
+  };
 
   const toggleFullScreen = () => {
     if (!document.fullscreenElement) {
@@ -155,57 +167,59 @@ const GestaoAVistaPage = () => {
     toast.success("Link do monitor copiado!");
   };
 
-  // TELA DE CONFIGURAÇÃO E GERADOR DE LINKS
+  // TELA DE CONFIGURAÇÃO E GERADOR DE LINKS (OTIMIZADA PARA CABER EM 1 TELA DE NOTEBOOK)
   if (activeModes.length === 0) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 sm:p-6 text-foreground">
-        <div className="max-w-4xl w-full space-y-8 animate-in fade-in zoom-in duration-500 py-6">
-          <div className="text-center space-y-3">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-primary/10 rounded-[2rem] flex items-center justify-center mx-auto mb-4 border border-primary/20 shadow-lg shadow-primary/10">
-              <Monitor className="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
+      <div className="h-screen w-screen bg-background flex flex-col items-center justify-center p-3 sm:p-4 text-foreground overflow-y-auto">
+        <div className="max-w-4xl w-full space-y-3.5 animate-in fade-in zoom-in duration-300 my-auto">
+          
+          {/* Header Compacto */}
+          <div className="text-center space-y-1.5">
+            <div className="w-10 h-10 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto border border-primary/20 shadow-md shadow-primary/10">
+              <Monitor className="w-5 h-5 text-primary" />
             </div>
             <div className="flex items-center justify-center gap-2">
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight italic">GESTÃO À VISTA & MODO TV</h1>
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight italic">GESTÃO À VISTA & MODO TV</h1>
             </div>
-            <p className="text-muted-foreground font-bold uppercase tracking-[0.2em] text-[11px] max-w-xl mx-auto">
-              Selecione as abas para alternar no monitor ou abra qualquer módulo de forma independente em outra aba
+            <p className="text-muted-foreground font-bold uppercase tracking-[0.15em] text-[10px] max-w-lg mx-auto">
+              Selecione as abas para o monitor ou abra qualquer módulo de forma independente
             </p>
 
             {/* Presets Rápidos */}
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
               <button
                 type="button"
                 onClick={() => selectOnly('race-control')}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 border border-amber-500/30 transition-all flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 border border-amber-500/30 transition-all flex items-center gap-1"
               >
-                <Flag className="w-3.5 h-3.5" /> Apenas Race Control
+                <Flag className="w-3 h-3" /> Race Control
               </button>
               <button
                 type="button"
                 onClick={() => selectOnly('oficina')}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/30 transition-all flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/30 transition-all flex items-center gap-1"
               >
-                <Wrench className="w-3.5 h-3.5" /> Apenas Oficina
+                <Wrench className="w-3 h-3" /> Oficina
               </button>
               <button
                 type="button"
                 onClick={() => selectOnly('dashboard')}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border border-emerald-500/30 transition-all flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border border-emerald-500/30 transition-all flex items-center gap-1"
               >
-                <LayoutDashboard className="w-3.5 h-3.5" /> Apenas Dashboard
+                <LayoutDashboard className="w-3 h-3" /> Dashboard
               </button>
               <button
                 type="button"
                 onClick={selectAll}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all flex items-center gap-1"
               >
-                <CheckSquare className="w-3.5 h-3.5" /> Todos os Módulos
+                <CheckSquare className="w-3 h-3" /> Todos
               </button>
               {selectedModes.length > 0 && (
                 <button
                   type="button"
                   onClick={clearSelection}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground transition-all"
+                  className="px-2 py-1 rounded-lg text-[11px] font-bold text-muted-foreground hover:text-foreground transition-all"
                 >
                   Limpar
                 </button>
@@ -213,66 +227,66 @@ const GestaoAVistaPage = () => {
             </div>
           </div>
 
-          {/* Grid de Módulos */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Grid Compacto de Módulos */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {MODULES.map((mod) => {
               const isSelected = selectedModes.includes(mod.id);
               return (
                 <div 
                   key={mod.id}
                   onClick={() => toggleModeSelection(mod.id)}
-                  className={`flex flex-col justify-between p-5 sm:p-6 rounded-[2rem] border-2 transition-all cursor-pointer group shadow-sm relative ${
+                  className={`flex flex-col justify-between p-3 rounded-2xl border transition-all cursor-pointer group shadow-sm relative ${
                     isSelected 
-                      ? 'border-primary bg-primary/5 ring-4 ring-primary/5' 
+                      ? 'border-primary bg-primary/5 ring-2 ring-primary/20' 
                       : 'border-border bg-card hover:border-primary/40 hover:bg-secondary/30'
                   }`}
                 >
-                  <div className="flex items-start gap-4">
-                    <div className={`p-4 rounded-2xl shrink-0 transition-colors ${
+                  <div className="flex items-start gap-2.5">
+                    <div className={`p-2 rounded-xl shrink-0 transition-colors ${
                       isSelected 
-                        ? 'bg-primary text-white shadow-md shadow-primary/20' 
+                        ? 'bg-primary text-white shadow-sm shadow-primary/20' 
                         : 'bg-secondary text-muted-foreground group-hover:text-primary'
                     }`}>
-                      <mod.icon className="w-6 h-6" />
+                      <mod.icon className="w-4 h-4" />
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <h3 className="font-black text-sm uppercase tracking-wider">{mod.label}</h3>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="font-black text-xs uppercase tracking-wide truncate">{mod.label}</h3>
                         {mod.badge && (
-                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${mod.bgBadge}`}>
+                          <span className={`text-[8px] font-black uppercase px-1.5 py-0.2 rounded-full border ${mod.bgBadge}`}>
                             {mod.badge}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground font-medium leading-relaxed">{mod.desc}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium line-clamp-2 mt-0.5">{mod.desc}</p>
                     </div>
 
-                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
+                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
                       isSelected ? 'bg-primary border-primary text-white' : 'border-border'
                     }`}>
-                      {isSelected && <Check className="w-4 h-4" />}
+                      {isSelected && <Check className="w-3 h-3" />}
                     </div>
                   </div>
 
-                  {/* Ações Rápidas por Módulo (Abrir em Nova Aba / Copiar Link) */}
-                  <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between gap-2">
+                  {/* Ações Rápidas por Módulo */}
+                  <div className="mt-2.5 pt-2 border-t border-border/50 flex items-center justify-between gap-1 text-[10px]">
                     <button
                       type="button"
                       onClick={(e) => launchSingleMode(mod.id, e)}
-                      className="flex items-center gap-1.5 text-xs font-bold text-primary hover:underline hover:text-primary/80 transition-colors py-1 px-2 rounded-lg hover:bg-primary/10"
-                      title="Abrir este módulo isolado em outra aba"
+                      className="flex items-center gap-1 font-bold text-primary hover:underline transition-colors py-0.5 px-1.5 rounded hover:bg-primary/10"
+                      title="Abrir em outra aba independente"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" /> Abrir em outra aba
+                      <ExternalLink className="w-3 h-3" /> Abrir em outra aba
                     </button>
 
                     <button
                       type="button"
                       onClick={(e) => copySingleModeLink(mod.id, e)}
-                      className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors py-1 px-2 rounded-lg hover:bg-secondary"
-                      title="Copiar link direto para esta aba"
+                      className="flex items-center gap-1 font-semibold text-muted-foreground hover:text-foreground transition-colors py-0.5 px-1.5 rounded hover:bg-secondary"
+                      title="Copiar link direto"
                     >
-                      <Copy className="w-3.5 h-3.5" /> Copiar link
+                      <Copy className="w-3 h-3" /> Copiar link
                     </button>
                   </div>
                 </div>
@@ -281,21 +295,21 @@ const GestaoAVistaPage = () => {
           </div>
 
           {/* Ações Principais de Lançamento */}
-          <div className="flex flex-col items-center gap-4 pt-4">
+          <div className="flex flex-col items-center gap-2 pt-1">
             <button 
               type="button"
               onClick={launchTerminal}
-              className="w-full sm:w-96 py-4 sm:py-5 bg-primary text-white rounded-[2rem] font-black tracking-[0.1em] shadow-2xl shadow-primary/30 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 text-sm sm:text-base"
+              className="w-full sm:w-80 py-2.5 sm:py-3 bg-primary text-white rounded-xl font-black tracking-[0.08em] shadow-xl shadow-primary/20 hover:scale-[1.01] active:scale-95 transition-all flex items-center justify-center gap-2 text-xs sm:text-sm"
             >
-              <Play className="w-5 h-5 fill-white" /> LANÇAR MONITOR COM {selectedModes.length} ABA{selectedModes.length !== 1 ? 'S' : ''}
+              <Play className="w-4 h-4 fill-white" /> LANÇAR MONITOR ({selectedModes.length} ABA{selectedModes.length !== 1 ? 'S' : ''})
             </button>
 
             <button 
               type="button"
               onClick={() => navigate('/')} 
-              className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors font-bold text-xs uppercase tracking-widest"
+              className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors font-bold text-[10px] uppercase tracking-wider"
             >
-              <ArrowLeft className="w-4 h-4" /> Voltar ao Sistema Principal
+              <ArrowLeft className="w-3.5 h-3.5" /> Voltar ao Sistema Principal
             </button>
           </div>
         </div>
@@ -305,24 +319,24 @@ const GestaoAVistaPage = () => {
 
   const currentMode = activeModes[activeTabIdx] || activeModes[0];
 
-  // TELA DO MONITOR ATIVO COM ABAS E SUPORTE A RACE CONTROL
+  // TELA DO MONITOR ATIVO (COMPACTA, COM ZOOM AJUSTÁVEL E SEM ROLAGEM FORÇADA NO NOTEBOOK)
   return (
-    <div className="fixed inset-0 bg-background flex flex-col overflow-hidden">
-      {/* Header do Monitor com Navegação de Abas */}
-      <div className="flex items-center justify-between gap-4 px-4 sm:px-6 py-3 border-b border-border bg-card shadow-sm z-50 shrink-0">
-        <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto py-1">
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="w-8 h-8 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
-              <Monitor className="w-4 h-4 text-white" />
+    <div className="fixed inset-0 bg-background flex flex-col overflow-hidden select-none">
+      {/* Header Compacto do Monitor */}
+      <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-border bg-card shadow-sm z-50 shrink-0 h-11">
+        <div className="flex items-center gap-3 overflow-x-auto py-0.5">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="w-6 h-6 bg-primary rounded-lg flex items-center justify-center shadow-sm shadow-primary/20">
+              <Monitor className="w-3.5 h-3.5 text-white" />
             </div>
-            <p className="text-sm font-black text-foreground italic tracking-tight hidden md:block">
-              CAR<span className="text-primary">CONTROL</span> MONITOR
+            <p className="text-xs font-black text-foreground italic tracking-tight hidden lg:block">
+              CAR<span className="text-primary">CONTROL</span> TV
             </p>
           </div>
           
           {/* Navegador de Abas Selecionadas */}
           {activeModes.length > 1 && (
-            <div className="flex items-center bg-secondary/60 p-1 rounded-xl border border-border shrink-0 overflow-x-auto gap-1">
+            <div className="flex items-center bg-secondary/70 p-0.5 rounded-lg border border-border shrink-0 overflow-x-auto gap-0.5">
               {activeModes.map((mode, idx) => {
                 const config = MODULES.find(m => m.id === mode);
                 const isActive = activeTabIdx === idx;
@@ -331,13 +345,13 @@ const GestaoAVistaPage = () => {
                     key={mode}
                     type="button"
                     onClick={() => setActiveTabIdx(idx)}
-                    className={`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
                       isActive 
                         ? 'bg-card text-primary shadow-sm ring-1 ring-border' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-card/50'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-card/40'
                     }`}
                   >
-                    {config && <config.icon className={`w-4 h-4 ${isActive ? config.color : ''}`} />}
+                    {config && <config.icon className={`w-3.5 h-3.5 ${isActive ? config.color : ''}`} />}
                     {config?.label}
                   </button>
                 );
@@ -346,13 +360,13 @@ const GestaoAVistaPage = () => {
           )}
 
           {activeModes.length === 1 && (
-            <div className="flex items-center gap-2 px-3 py-1 bg-secondary/50 rounded-xl border border-border/80 text-xs font-bold">
+            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-secondary/50 rounded-lg border border-border/80 text-[11px] font-bold">
               {(() => {
                 const config = MODULES.find(m => m.id === activeModes[0]);
                 if (!config) return null;
                 return (
                   <>
-                    <config.icon className={`w-4 h-4 ${config.color}`} />
+                    <config.icon className={`w-3.5 h-3.5 ${config.color}`} />
                     <span>{config.label}</span>
                   </>
                 );
@@ -361,44 +375,83 @@ const GestaoAVistaPage = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-6 shrink-0">
-          <div className="text-right hidden md:block border-r border-border pr-6">
-            <p className="text-lg font-black font-mono text-primary leading-none">
+        {/* Controles do Monitor: Zoom + Relógio + Tela Cheia + Fechar */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          
+          {/* Controle de Escala / Densidade (Zoom) */}
+          <div className="flex items-center bg-secondary/60 rounded-lg p-0.5 border border-border text-[10px] font-mono">
+            <button
+              type="button"
+              onClick={() => handleZoomChange(zoomScale - 5)}
+              className="p-1 hover:bg-card rounded text-muted-foreground hover:text-foreground transition-colors"
+              title="Diminuir Escala (Caber mais na tela)"
+            >
+              <ZoomOut className="w-3 h-3" />
+            </button>
+            
+            <button
+              type="button"
+              onClick={() => handleZoomChange(85)}
+              className="px-1.5 font-bold hover:text-primary transition-colors text-foreground"
+              title="Redefinir Escala Ideal para Notebook (85%)"
+            >
+              {zoomScale}%
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleZoomChange(zoomScale + 5)}
+              className="p-1 hover:bg-card rounded text-muted-foreground hover:text-foreground transition-colors"
+              title="Aumentar Escala"
+            >
+              <ZoomIn className="w-3 h-3" />
+            </button>
+          </div>
+
+          <div className="text-right hidden sm:block border-r border-border pr-2.5">
+            <p className="text-xs font-black font-mono text-primary leading-none">
               {time.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+
+          <div className="flex items-center gap-1">
             <button 
               type="button"
               onClick={copyTerminalLink} 
-              className="p-2.5 rounded-xl bg-secondary text-muted-foreground hover:text-primary transition-all" 
+              className="p-1.5 rounded-lg bg-secondary text-muted-foreground hover:text-primary transition-all" 
               title="Copiar Link Deste Monitor"
             >
-              <Copy className="w-4 h-4" />
+              <Copy className="w-3.5 h-3.5" />
             </button>
             <button 
               type="button"
               onClick={toggleFullScreen} 
-              className="p-2.5 rounded-xl bg-secondary text-muted-foreground hover:text-primary transition-all" 
+              className="p-1.5 rounded-lg bg-secondary text-muted-foreground hover:text-primary transition-all" 
               title="Tela Cheia"
             >
-              <Maximize2 className="w-4 h-4" />
+              <Maximize2 className="w-3.5 h-3.5" />
             </button>
             <button 
               type="button"
               onClick={() => navigate('/gestao-a-vista')} 
-              className="p-2.5 rounded-xl bg-status-danger/10 text-status-danger hover:bg-status-danger hover:text-white transition-all"
+              className="p-1.5 rounded-lg bg-status-danger/10 text-status-danger hover:bg-status-danger hover:text-white transition-all"
               title="Configurar / Trocar Módulos"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Área de Conteúdo Única (Tela Cheia) */}
-      <div className={`flex-1 overflow-auto ${currentMode === 'race-control' ? 'p-2 sm:p-4 bg-slate-950/20' : 'p-4 sm:p-6 bg-secondary/10'}`}>
-        <div className="w-full max-w-[1920px] mx-auto animate-in fade-in slide-in-from-bottom-2 duration-300 h-full">
+      {/* Área de Conteúdo Escalável (Sem rolagem forçada) */}
+      <div 
+        className={`flex-1 overflow-auto ${currentMode === 'race-control' ? 'p-1.5 bg-slate-950/30' : 'p-2 bg-secondary/10'}`}
+        style={{
+          // Aplica o zoom selecionado para caber 100% no notebook
+          zoom: `${zoomScale}%`
+        }}
+      >
+        <div className="w-full max-w-[1920px] mx-auto h-full">
            {currentMode === 'race-control' && <CometRacePage isGestaoAVista={true} />}
            {currentMode === 'oficina' && <KanbanBoard isGestaoAVista />}
            {currentMode === 'crm' && <CRMKanban isGestaoAVista />}
@@ -407,13 +460,13 @@ const GestaoAVistaPage = () => {
         </div>
       </div>
 
-      {/* Rodapé do Monitor */}
-      <div className="px-6 py-2 bg-card border-t border-border flex items-center justify-between text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground shrink-0">
+      {/* Rodapé Fino do Monitor */}
+      <div className="px-4 py-1 bg-card border-t border-border flex items-center justify-between text-[8.5px] font-black uppercase tracking-[0.15em] text-muted-foreground shrink-0 h-6">
          <div className="flex items-center gap-2">
             <div className="w-1.5 h-1.5 rounded-full bg-status-success animate-pulse" />
-            Transmissão ao Vivo • Monitor Ativo {activeModes.length > 1 && `(${activeTabIdx + 1} de ${activeModes.length})`}
+            Ao Vivo • Monitor TV {activeModes.length > 1 && `(${activeTabIdx + 1}/${activeModes.length})`} • Escala: {zoomScale}%
          </div>
-         <div>CARCONTROL ELITE MANAGEMENT SYSTEM</div>
+         <div>CARCONTROL ELITE MANAGEMENT</div>
       </div>
     </div>
   );

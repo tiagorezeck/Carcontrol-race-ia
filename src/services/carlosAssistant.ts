@@ -354,7 +354,7 @@ function extractJson(text: string): Record<string, unknown> {
 }
 
 /**
- * Chamada à API Google Gemini
+ * Chamada à API Google Gemini com fallback automático de modelos
  */
 async function callGoogleGeminiRaw(prompt: string, modelId: string, apiKey?: string): Promise<string> {
   const envObj = (typeof process !== 'undefined' && process.env) ? (process.env as Record<string, string | undefined>) : {};
@@ -364,28 +364,38 @@ async function callGoogleGeminiRaw(prompt: string, modelId: string, apiKey?: str
     throw new Error("Chave do Google Gemini não configurada.");
   }
 
-  const cleanModelId = (modelId && (modelId.includes('gemini') || modelId.includes('2.5') || modelId.includes('1.5')) ? modelId : 'gemini-2.5-flash').replace(/^models\//, '');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModelId}:generateContent?key=${effectiveKey}`;
+  const primaryModel = (modelId ? modelId.replace(/^models\//, '') : 'gemini-2.5-flash');
+  const candidateModels = [primaryModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'].filter((v, i, a) => a.indexOf(v) === i);
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.1 }
-    })
-  });
+  let lastError: Error | null = null;
+  for (const model of candidateModels) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${effectiveKey}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.1 }
+        })
+      });
 
-  const data = await response.json();
-  if (!response.ok) {
-    const errorMsg = data.error?.message || `Erro HTTP ${response.status} no Gemini`;
-    throw new Error(errorMsg);
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error?.message || `Erro HTTP ${response.status} no Gemini (${model})`);
+      }
+
+      const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (textResponse) {
+        return textResponse;
+      }
+    } catch (err: unknown) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      // Tenta o próximo modelo
+    }
   }
 
-  const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!textResponse) throw new Error("Resposta vazia da API do Google Gemini.");
-
-  return textResponse;
+  throw lastError || new Error("Não foi possível obter resposta do Google Gemini.");
 }
 
 /**
@@ -755,6 +765,8 @@ export function parseFinancialTextLocally(
   let autoPickedDescription = '';
   let autoPickedCategoryId = '';
   let autoPickedPaymentMethod = '';
+  let categoryId = '';
+  let categoryLabel = '';
 
   // Regra Fundamental Solicitada: Se falou "água" ou "agua", o favorecido é SEMPRE o "SAAE"
   if (lower.includes('agua') || lower.includes('água') || lower.includes('saae')) {
@@ -946,8 +958,10 @@ export function parseFinancialTextLocally(
   }
 
   // 8. Classificação Contábil (Plano de Contas) Especializada
-  let categoryId = autoPickedCategoryId || '';
-  let categoryLabel = autoPickedCategoryId ? (planoContas.find(p => p.codigo === autoPickedCategoryId)?.nome || autoPickedCategoryId) : '';
+  if (!categoryId && autoPickedCategoryId) {
+    categoryId = autoPickedCategoryId;
+    categoryLabel = planoContas.find(p => p.codigo === autoPickedCategoryId)?.nome || autoPickedCategoryId;
+  }
 
   // Se não foi auto-selecionado por favorecido direto, busca correspondência no plano de contas
   if (!autoPickedCategoryId) {
@@ -1995,9 +2009,6 @@ export async function analyzeReceiptImage(
     throw new Error("Chave do Google Gemini não configurada.");
   }
 
-  const cleanModelId = 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModelId}:generateContent?key=${googleKey}`;
-
   const prompt = `Analise a imagem deste comprovante de PIX, boleto, recibo ou cupom fiscal de oficina mecânica. 
 Extraia os dados financeiros com máxima precisão no seguinte formato JSON estrito:
 {
@@ -2011,38 +2022,55 @@ Extraia os dados financeiros com máxima precisão no seguinte formato JSON estr
 }
 Retorne APENAS o JSON válido puro, sem tags markdown (\`\`\`json ou similar), sem textos adicionais.`;
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{
-        parts: [
-          {
-            inlineData: {
-              mimeType: mimeType,
-              data: base64Data
-            }
-          },
-          {
-            text: prompt
-          }
-        ]
-      }],
-      generationConfig: { 
-        temperature: 0.1,
-        responseMimeType: "application/json"
-      }
-    })
-  });
+  const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+  let lastError: Error | null = null;
+  let textResponse = '';
 
-  const data = await response.json();
-  if (!response.ok) {
-    const errorMsg = data.error?.message || `Erro HTTP ${response.status} no Gemini`;
-    throw new Error(errorMsg);
+  for (const model of candidateModels) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${googleKey}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              {
+                inlineData: {
+                  mimeType: mimeType,
+                  data: base64Data
+                }
+              },
+              {
+                text: prompt
+              }
+            ]
+          }],
+          generationConfig: { 
+            temperature: 0.1,
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error?.message || `Erro HTTP ${response.status} no Gemini (${model})`);
+      }
+
+      const res = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (res) {
+        textResponse = res;
+        break;
+      }
+    } catch (err: unknown) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+    }
   }
 
-  const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!textResponse) throw new Error("Resposta vazia da API do Google Gemini.");
+  if (!textResponse) {
+    throw lastError || new Error("Não foi possível analisar a imagem do comprovante via Google Gemini.");
+  }
 
   try {
     const parsed = extractJson(textResponse);
@@ -2059,7 +2087,7 @@ Retorne APENAS o JSON válido puro, sem tags markdown (\`\`\`json ou similar), s
       installments: 1,
       status: 'confirmado'
     };
-  } catch (e) {
+  } catch {
     throw new Error("Não foi possível decodificar os dados do comprovante. Certifique-se de que a imagem esteja nítida.");
   }
 }
