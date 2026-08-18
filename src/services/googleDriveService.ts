@@ -465,6 +465,65 @@ export const createShareableAppUrl = (webappUrl: string): string => {
 };
 
 /**
+ * Envia uma imagem (base64) para o Google Drive em uma subpasta organizada por categoria.
+ * Categorias suportadas: 'Comprovantes' | 'Vistorias' | 'Carros' | 'Usuarios' | 'Oficina' | 'Geral'
+ * Retorna a URL hospedada direta no Google Drive.
+ * Se o Google Drive não estiver conectado ou falhar, retorna o próprio base64 como fallback local.
+ */
+export async function uploadMediaToGoogleDrive(
+  category: 'Comprovantes' | 'Vistorias' | 'Carros' | 'Usuarios' | 'Oficina' | 'Geral',
+  base64Data: string,
+  fileName?: string,
+  mimeType: string = 'image/jpeg'
+): Promise<{ url: string; isDriveHosted: boolean; fileId?: string }> {
+  if (!base64Data) return { url: '', isDriveHosted: false };
+
+  // Se já for uma URL do Drive ou HTTP, retorna ela mesma
+  if (base64Data.startsWith('http://') || base64Data.startsWith('https://')) {
+    return { url: base64Data, isDriveHosted: true };
+  }
+
+  const config = getDriveConfig();
+  if (!config.webappUrl) {
+    return { url: base64Data, isDriveHosted: false };
+  }
+
+  try {
+    const payload = {
+      action: 'UPLOAD_MEDIA',
+      folderCategory: category,
+      base64Data: base64Data,
+      fileName: fileName || `${category.toLowerCase()}_${Date.now()}.jpg`,
+      mimeType: mimeType
+    };
+
+    const response = await fetch(cleanWebAppUrl(config.webappUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      return { url: base64Data, isDriveHosted: false };
+    }
+
+    const result = await response.json();
+    if (result && result.status === 'success' && result.url) {
+      return {
+        url: result.url,
+        isDriveHosted: true,
+        fileId: result.fileId
+      };
+    }
+
+    return { url: base64Data, isDriveHosted: false };
+  } catch (err) {
+    console.warn("Falha ao subir imagem para o Google Drive, mantendo arquivo local:", err);
+    return { url: base64Data, isDriveHosted: false };
+  }
+}
+
+/**
  * Código em texto do Google Apps Script configurado especificamente para o CARCONTROL
  */
 export const GOOGLE_APPS_SCRIPT_CODE = `// =========================================================================
@@ -600,6 +659,47 @@ function doPost(e) {
         status: "success", 
         message: "Banco de dados alterado para " + selectedFileName + " com sucesso!",
         content: JSON.parse(selectedContent)
+      });
+    }
+
+    // Upload de Imagens/Mídia para pastas organizadas por Categoria (Midia/Comprovantes, Midia/Vistorias, Midia/Carros, Midia/Usuarios, etc)
+    if (action === "UPLOAD_MEDIA" || action === "upload_media") {
+      var mediaBase64 = payload.base64Data || payload.base64 || payload.image;
+      if (!mediaBase64) return jsonResponse({ status: "error", message: "Dados da imagem não fornecidos." });
+
+      var category = payload.folderCategory || payload.category || "Geral"; // Comprovantes, Vistorias, Carros, Usuarios, Oficina
+      var customName = payload.fileName || ("media_" + formatDate(new Date()) + ".jpg");
+      var mimeTypeStr = payload.mimeType || "image/jpeg";
+
+      // Remove prefixo data:image/...;base64, se existir
+      if (mediaBase64.indexOf(",") !== -1) {
+        mediaBase64 = mediaBase64.substring(mediaBase64.indexOf(",") + 1);
+      }
+
+      var decodedBlob = Utilities.newBlob(Utilities.base64Decode(mediaBase64), mimeTypeStr, customName);
+
+      // Pasta Raiz Midia -> Subpasta da Categoria
+      var midiaParentFolder = getOrCreateFolder("Midia", folder);
+      var categoryFolder = getOrCreateFolder(category, midiaParentFolder);
+
+      var newFile = categoryFolder.createFile(decodedBlob);
+      try {
+        newFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (eShare) {}
+
+      var fileId = newFile.getId();
+      // Link leve otimizado para embed/visualização rápida no navegador
+      var fileUrl = "https://lh3.googleusercontent.com/d/" + fileId;
+      var webViewLink = newFile.getUrl();
+
+      return jsonResponse({
+        status: "success",
+        fileId: fileId,
+        url: fileUrl,
+        webViewLink: webViewLink,
+        fileName: customName,
+        category: category,
+        message: "Imagem salva com sucesso em Midia/" + category + "!"
       });
     }
 

@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { SearchableCombobox, type ComboboxOption } from '@/components/ui/SearchableCombobox';
 import { QuickFavorecidoModal } from '@/components/cadastros/QuickFavorecidoModal';
 import { calculateCreditCardDueDate } from '@/utils/creditCard';
+import { uploadMediaToGoogleDrive } from '@/services/googleDriveService';
 
 export interface CarlosLaunchModalProps {
   isOpen: boolean;
@@ -617,6 +618,9 @@ export function CarlosLaunchModal({
   const processBase64Image = async (resultBase64: string, mimeType: string = 'image/jpeg', filename: string = 'Comprovante') => {
     setUploadLoading(true);
     try {
+      // 1. Upload da imagem para a subpasta CarControl_Data/Midia/Comprovantes no Google Drive (se configurado)
+      const driveUpload = await uploadMediaToGoogleDrive('Comprovantes', resultBase64, filename, mimeType);
+
       const commaIdx = resultBase64.indexOf(',');
       const base64Data = commaIdx !== -1 ? resultBase64.substring(commaIdx + 1) : resultBase64;
 
@@ -633,8 +637,13 @@ export function CarlosLaunchModal({
           contact: extracted.contact || prev.contact || '',
           type: extracted.type || prev.type || 'saida',
           paymentMethod: (extracted.paymentMethod as FormaPagamento) || prev.paymentMethod || 'PIX',
+          comprovanteUrl: driveUpload.url || prev.comprovanteUrl
         }));
-        toast.success('Comprovante lido e interpretado com sucesso!');
+        if (driveUpload.isDriveHosted) {
+          toast.success('Comprovante enviado para Midia/Comprovantes no Google Drive e lido por IA!');
+        } else {
+          toast.success('Comprovante lido e interpretado com sucesso!');
+        }
         setStep('review');
       }
     } catch (err: unknown) {
