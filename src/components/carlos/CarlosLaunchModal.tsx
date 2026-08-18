@@ -1330,14 +1330,10 @@ export function CarlosLaunchModal({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (cameraInputRef.current) {
-                          cameraInputRef.current.click();
-                        } else {
-                          setShowCameraViewfinder(true);
-                        }
+                        setShowCameraViewfinder(true);
                       }}
                       className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95 cursor-pointer"
-                      title="Tirar foto do comprovante usando a câmera"
+                      title="Abrir câmera ao vivo para tirar foto do comprovante"
                     >
                       <Camera className="w-4 h-4" />
                       <span>Tirar Foto Agora</span>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, X, RefreshCw, Check } from 'lucide-react';
+import { Camera, X, RefreshCw, SwitchCamera } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface CameraViewfinderProps {
@@ -12,22 +12,41 @@ export function CameraViewfinder({ onCapture, onClose }: CameraViewfinderProps) 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
 
   useEffect(() => {
+    let currentStream: MediaStream | null = null;
+
     async function startCamera() {
+      setIsReady(false);
       try {
-        const mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' }, // Tenta usar a câmera traseira
-          audio: false
-        });
+        let mediaStream: MediaStream | null = null;
+        try {
+          // Tenta a câmera especificada (traseira por padrão)
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode },
+            audio: false
+          });
+        } catch {
+          // Fallback para qualquer câmera disponível (webcams de notebook, etc)
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+        }
+
+        currentStream = mediaStream;
         setStream(mediaStream);
         if (videoRef.current) {
           videoRef.current.srcObject = mediaStream;
-          setIsReady(true);
+          videoRef.current.onloadedmetadata = () => {
+            videoRef.current?.play().catch(() => {});
+            setIsReady(true);
+          };
         }
       } catch (err) {
         console.error("Erro ao acessar câmera:", err);
-        toast.error("Não foi possível acessar a câmera. Verifique as permissões.");
+        toast.error("Não foi possível acessar a câmera do dispositivo.");
         onClose();
       }
     }
@@ -35,11 +54,18 @@ export function CameraViewfinder({ onCapture, onClose }: CameraViewfinderProps) 
     startCamera();
 
     return () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
       }
     };
-  }, []);
+  }, [facingMode]);
+
+  const toggleCamera = () => {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+    }
+    setFacingMode(prev => (prev === 'environment' ? 'user' : 'environment'));
+  };
 
   const capturePhoto = () => {
     if (!videoRef.current || !canvasRef.current) return;
@@ -48,12 +74,12 @@ export function CameraViewfinder({ onCapture, onClose }: CameraViewfinderProps) 
     const canvas = canvasRef.current;
     const context = canvas.getContext('2d');
 
-    if (context) {
+    if (context && video.videoWidth > 0) {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       
-      const base64 = canvas.toDataURL('image/jpeg', 0.8);
+      const base64 = canvas.toDataURL('image/jpeg', 0.85);
       onCapture(base64);
       toast.success("Foto capturada!");
     }
@@ -62,52 +88,66 @@ export function CameraViewfinder({ onCapture, onClose }: CameraViewfinderProps) 
   return (
     <div className="fixed inset-0 z-[100] bg-black flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between p-4 bg-black/50 text-white absolute top-0 w-full z-10">
-        <span className="text-sm font-bold">Visor da Câmera</span>
-        <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full">
+      <div className="flex items-center justify-between p-4 bg-black/60 text-white absolute top-0 w-full z-10 backdrop-blur-sm">
+        <div className="flex items-center gap-2">
+          <Camera className="w-5 h-5 text-emerald-400" />
+          <span className="text-sm font-bold">Câmera ao Vivo - Tirar Foto do Comprovante</span>
+        </div>
+        <button 
+          onClick={onClose} 
+          className="p-2 hover:bg-white/20 rounded-full transition-colors cursor-pointer text-white"
+          title="Fechar Câmera"
+        >
           <X className="w-6 h-6" />
         </button>
       </div>
 
-      {/* Viewfinder */}
-      <div className="flex-1 relative flex items-center justify-center overflow-hidden">
+      {/* Viewfinder Area */}
+      <div className="flex-1 relative flex items-center justify-center overflow-hidden bg-zinc-950">
         {!isReady && (
-          <div className="flex flex-col items-center gap-3 text-white/50">
-            <RefreshCw className="w-8 h-8 animate-spin" />
-            <p className="text-xs">Iniciando câmera...</p>
+          <div className="flex flex-col items-center gap-3 text-white/70">
+            <RefreshCw className="w-8 h-8 animate-spin text-emerald-400" />
+            <p className="text-xs font-semibold">Iniciando fluxo da câmera...</p>
           </div>
         )}
         <video 
           ref={videoRef} 
           autoPlay 
           playsInline 
-          className={`w-full h-full object-cover ${isReady ? 'opacity-100' : 'opacity-0'}`}
+          muted
+          className={`w-full h-full object-contain ${isReady ? 'opacity-100' : 'opacity-0'}`}
         />
         <canvas ref={canvasRef} className="hidden" />
       </div>
 
-      {/* Controls */}
-      <div className="p-8 bg-black flex items-center justify-center gap-12">
+      {/* Control Bar */}
+      <div className="p-6 bg-black flex items-center justify-around gap-6">
         <button 
-          onClick={onClose}
-          className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center text-white"
+          type="button"
+          onClick={toggleCamera}
+          className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-all cursor-pointer"
+          title="Alternar Câmera"
         >
-          <X className="w-6 h-6" />
+          <SwitchCamera className="w-6 h-6" />
         </button>
         
         <button 
+          type="button"
           onClick={capturePhoto}
           disabled={!isReady}
-          className="w-20 h-20 rounded-full bg-white border-4 border-white/30 flex items-center justify-center active:scale-90 transition-transform disabled:opacity-50"
+          className="w-20 h-20 rounded-full bg-emerald-500 hover:bg-emerald-400 border-4 border-white/30 flex items-center justify-center active:scale-95 transition-all shadow-lg cursor-pointer disabled:opacity-50"
+          title="Capturar Foto"
         >
-          <div className="w-16 h-16 rounded-full border-2 border-black" />
+          <div className="w-14 h-14 rounded-full border-2 border-white/80 bg-white/20" />
         </button>
 
         <button 
+          type="button"
           onClick={onClose}
-          className="w-12 h-12 rounded-full bg-status-success flex items-center justify-center text-white"
+          className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-all cursor-pointer"
+          title="Cancelar"
         >
-          <Check className="w-6 h-6" />
+          <X className="w-6 h-6" />
         </button>
       </div>
     </div>
