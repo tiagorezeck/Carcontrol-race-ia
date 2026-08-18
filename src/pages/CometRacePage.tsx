@@ -223,30 +223,36 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
     return () => clearInterval(interval);
   }, [isSimulating, soundEnabled]);
 
-  const handleAddVehicle = (newVehData: Partial<CometVehicle>) => {
+  const handleAddVehicle = (newVehData: any) => {
     const nextNum = data.ordensServico.length > 0 
       ? Math.max(...data.ordensServico.map(o => o.numero)) + 1 
       : 8850;
 
-    const newCarro: Carro = {
-      id: `car-${Date.now()}`,
-      clienteId: `cli-${Date.now()}`,
-      placa: newVehData.placa || 'GT3-2026',
-      marca: newVehData.modelo?.split(' ')[0] || 'Comet',
-      modelo: newVehData.modelo || 'Veículo Racing',
-      ano: 2024,
-      cor: 'Preto',
-      km: 10000
-    };
+    const existingCliente = newVehData.clienteId 
+      ? data.clientes.find(c => c.id === newVehData.clienteId)
+      : null;
 
-    const newCliente: Cliente = {
-      id: newCarro.clienteId,
+    const newCliente: Cliente = existingCliente || {
+      id: `cli-${Date.now()}`,
       nome: newVehData.cliente || 'Novo Cliente Race',
-      telefone: '(24) 99999-0000',
+      telefone: newVehData.telefone || '(11) 99999-8888',
       criadoEm: new Date().toISOString()
     };
 
-    const targetStatus = STAGE_TO_WORKFLOW_MAP[newVehData.stage || 'entrada'] || 'wf_checkin';
+    const newCarro: Carro = {
+      id: `car-${Date.now()}`,
+      clienteId: newCliente.id,
+      placa: (newVehData.placa || 'GT3-2026').toUpperCase(),
+      marca: newVehData.categoria || 'Nacional',
+      modelo: newVehData.modelo || 'Veículo Racing',
+      ano: 2024,
+      cor: newVehData.corCarro || 'Ciano',
+      km: 10000
+    };
+
+    const rawStage = newVehData.stage || 'wf_checkin';
+    const targetStatus = STAGE_TO_WORKFLOW_MAP[rawStage] || rawStage;
+    const isLiberadoStatus = targetStatus === 'wf_liberado';
 
     const newOS: OrdemServico = {
       id: `os-${Date.now()}`,
@@ -254,16 +260,18 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
       checkInId: `chk-${Date.now()}`,
       carroId: newCarro.id,
       clienteId: newCliente.id,
+      mecanicoId: newVehData.mecanicoId || undefined,
       statusId: targetStatus,
-      aprovadoPeloCliente: true,
+      aprovadoPeloCliente: isLiberadoStatus || targetStatus === 'wf_execucao' || targetStatus === 'wf_testes' || targetStatus === 'wf_finalizado',
       dataCriacao: new Date().toISOString(),
+      dataAgendamento: targetStatus === 'wf_agendamento' ? new Date().toISOString() : undefined,
       tempoDecorrido: 0,
       timerAtivo: true,
-      descricaoDiagnostico: newVehData.statusTexto || 'Entrada e Triagem no Circuito Race Control',
+      descricaoDiagnostico: newVehData.defeito || newVehData.statusTexto || 'Nova Ordem de Serviço cadastrada via Race Control',
       itens: [
         {
           id: `it-${Date.now()}`,
-          descricao: newVehData.statusTexto || 'Revisão Geral do Veículo',
+          descricao: newVehData.defeito || 'Revisão Geral do Veículo',
           tipo: 'servico_terceiro',
           quantidade: 1,
           valorUnitario: 450
@@ -273,7 +281,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
 
     setData(prev => ({
       ...prev,
-      clientes: [newCliente, ...prev.clientes],
+      clientes: existingCliente ? prev.clientes : [newCliente, ...prev.clientes],
       carros: [newCarro, ...prev.carros],
       ordensServico: [newOS, ...prev.ordensServico]
     }));
@@ -286,12 +294,16 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
       id: `t-${Date.now()}`,
       hora: timeStr,
       tipo: 'checkin',
-      titulo: 'Check-in Realizado (OS Real)',
-      descricao: `Veículo ${newCarro.modelo} [${newCarro.placa}] entrou no sistema (OS #${nextNum}).`,
+      titulo: 'OS Cadastrada no CarControl',
+      descricao: `OS #${nextNum} [${newCarro.placa}] cadastrada na etapa ${targetStatus.toUpperCase()}.`,
       veiculoPlaca: newCarro.placa
     };
     setTelemetryEvents(prev => [newEvent, ...prev]);
     playPitWallBeep(soundEnabled);
+
+    toast.success(`🏁 OS #${nextNum} [${newCarro.placa}] cadastrada no CarControl!`, {
+      description: `O veículo de ${newCliente.nome} foi posicionado diretamente na etapa ${rawStage.toUpperCase()} do circuito.`
+    });
   };
 
   const handleUpdateVehicle = (updated: CometVehicle) => {

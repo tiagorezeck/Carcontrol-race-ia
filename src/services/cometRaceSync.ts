@@ -7,7 +7,7 @@ export const STAGE_TO_WORKFLOW_MAP: Record<string, string> = {
   diagnostico: 'wf_diagnostico',
   orcamento: 'wf_orcamento',
   execucao: 'wf_execucao',
-  standby: 'wf_execucao', // com bloqueio ativo
+  standby: 'standby',
   finalizacao: 'wf_testes',
   podio: 'wf_finalizado',
   wf_agendamento: 'wf_agendamento',
@@ -44,7 +44,7 @@ const CAR_COLORS = [
   '#ec4899'  // Rosa
 ];
 
-export function parseCarColorToHex(colorName?: any, fallbackIndex: number = 0): string {
+export function parseCarColorToHex(colorName?: string | null, fallbackIndex: number = 0): string {
   if (!colorName || typeof colorName !== 'string') {
     return CAR_COLORS[fallbackIndex % CAR_COLORS.length];
   }

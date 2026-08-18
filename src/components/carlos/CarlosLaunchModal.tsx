@@ -2,9 +2,10 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   X, Mic, MicOff, Sparkles, Save, Loader2, Bot, ArrowDownLeft, ArrowUpRight, ArrowRightLeft,
   Car, CheckCircle2, DollarSign, Tag, Building2, CreditCard, MessageSquare,
-  Percent, TrendingUp, Repeat, Zap, Calendar as CalendarIcon, User
+  Percent, TrendingUp, Repeat, Zap, Calendar as CalendarIcon, User, Camera, Upload
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
+import { CameraViewfinder } from '@/components/checkin/CameraViewfinder';
 import { 
   parseFinancialTextWithOS, 
   analyzeReceiptImage,
@@ -54,7 +55,9 @@ export function CarlosLaunchModal({
   // Leitor de Comprovantes por Imagem (Pilar 4)
   const [isDragging, setIsDragging] = useState(false);
   const [uploadLoading, setUploadLoading] = useState(false);
+  const [showCameraViewfinder, setShowCameraViewfinder] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   const prevIsOpenRef = useRef(false);
 
@@ -611,6 +614,37 @@ export function CarlosLaunchModal({
     }
   };
 
+  const processBase64Image = async (resultBase64: string, mimeType: string = 'image/jpeg', filename: string = 'Comprovante') => {
+    setUploadLoading(true);
+    try {
+      const commaIdx = resultBase64.indexOf(',');
+      const base64Data = commaIdx !== -1 ? resultBase64.substring(commaIdx + 1) : resultBase64;
+
+      const googleKey = data.oficinaConfig?.geminiApiKey?.trim() || data.configuracoes?.carlosAI?.apiKey || (typeof process !== 'undefined' ? (process.env as Record<string, string | undefined>)?.VITE_GEMINI_API_KEY : undefined);
+      const extracted = await analyzeReceiptImage(base64Data, mimeType, googleKey);
+
+      if (extracted) {
+        setDraft(prev => ({
+          ...prev,
+          ...extracted,
+          amount: Number(extracted.amount || prev.amount || 0),
+          date: extracted.date || prev.date || new Date().toISOString().split('T')[0],
+          description: extracted.description || `Comprovante ${filename.replace(/\.[^/.]+$/, '')}`,
+          contact: extracted.contact || prev.contact || '',
+          type: extracted.type || prev.type || 'saida',
+          paymentMethod: (extracted.paymentMethod as FormaPagamento) || prev.paymentMethod || 'PIX',
+        }));
+        toast.success('Comprovante lido e interpretado com sucesso!');
+        setStep('review');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Falha ao ler comprovante: ${msg}`);
+    } finally {
+      setUploadLoading(false);
+    }
+  };
+
   const handleFileChange = async (file: File) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
@@ -622,35 +656,8 @@ export function CarlosLaunchModal({
     try {
       const reader = new FileReader();
       reader.onload = async () => {
-        try {
-          const resultBase64 = reader.result as string;
-          const commaIdx = resultBase64.indexOf(',');
-          const base64Data = commaIdx !== -1 ? resultBase64.substring(commaIdx + 1) : resultBase64;
-          const mimeType = file.type || 'image/jpeg';
-
-          const googleKey = data.oficinaConfig?.geminiApiKey?.trim() || data.configuracoes?.carlosAI?.apiKey || (typeof process !== 'undefined' ? (process.env as Record<string, string | undefined>)?.VITE_GEMINI_API_KEY : undefined);
-          const extracted = await analyzeReceiptImage(base64Data, mimeType, googleKey);
-
-          if (extracted) {
-            setDraft(prev => ({
-              ...prev,
-              ...extracted,
-              amount: Number(extracted.amount || prev.amount || 0),
-              date: extracted.date || prev.date || new Date().toISOString().split('T')[0],
-              description: extracted.description || `Comprovante ${file.name.replace(/\.[^/.]+$/, '')}`,
-              contact: extracted.contact || prev.contact || '',
-              type: extracted.type || prev.type || 'saida',
-              paymentMethod: (extracted.paymentMethod as FormaPagamento) || prev.paymentMethod || 'PIX',
-            }));
-            toast.success('Comprovante lido e interpretado com sucesso!');
-            setStep('review');
-          }
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          toast.error(`Falha ao ler comprovante: ${msg}`);
-        } finally {
-          setUploadLoading(false);
-        }
+        const resultBase64 = reader.result as string;
+        await processBase64Image(resultBase64, file.type || 'image/jpeg', file.name);
       };
       reader.onerror = () => {
         toast.error('Erro ao carregar arquivo de imagem.');
@@ -1261,18 +1268,18 @@ export function CarlosLaunchModal({
               </div>
             </div>
 
-            {/* Pilar 4: Leitor de Comprovantes com Drag & Drop (OCR de Recibos/Notas) */}
+            {/* Pilar 4: Leitor de Comprovantes com Tirar Foto na Hora + Drag & Drop (OCR por IA) */}
             <div
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-2xl p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
+              className={`border-2 border-dashed rounded-2xl p-3.5 flex flex-col items-center justify-center gap-2.5 transition-all ${
                 isDragging
                   ? 'border-primary bg-primary/10 scale-[1.01]'
-                  : 'border-border bg-secondary/20 hover:bg-secondary/40 hover:border-primary/40'
+                  : 'border-border bg-secondary/20 hover:bg-secondary/30'
               }`}
             >
+              {/* Input para seleção de arquivos em disco */}
               <input
                 type="file"
                 ref={fileInputRef}
@@ -1280,28 +1287,80 @@ export function CarlosLaunchModal({
                 accept="image/*"
                 className="hidden"
               />
+              {/* Input nativo de captura direta da câmera móvel */}
+              <input
+                type="file"
+                ref={cameraInputRef}
+                onChange={e => e.target.files && handleFileChange(e.target.files[0])}
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+              />
+
               {uploadLoading ? (
-                <div className="flex flex-col items-center gap-1.5 py-1 text-center">
+                <div className="flex flex-col items-center gap-1.5 py-2 text-center">
                   <Loader2 className="w-6 h-6 text-primary animate-spin" />
                   <p className="text-xs font-bold text-foreground animate-pulse">Lendo e interpretando comprovante...</p>
                   <p className="text-[10px] text-muted-foreground">O Carlos IA está extraindo valores, datas e destinatários</p>
                 </div>
               ) : (
                 <>
-                  <div className="p-1.5 bg-primary/10 text-primary rounded-xl">
-                    <Sparkles className="w-4 h-4" />
+                  <div className="text-center space-y-0.5">
+                    <p className="text-xs font-bold text-foreground flex items-center justify-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-primary" />
+                      Leitor Inteligente de Comprovantes por IA
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {isDragging ? 'Solte para importar comprovante' : 'Tire foto do PIX/Recibo ou anexe um arquivo para leitura OCR instantânea'}
+                    </p>
                   </div>
-                  <div className="text-center">
-                    <p className="text-xs font-bold text-foreground">
-                      {isDragging ? 'Solte para importar' : 'Arrastar comprovante ou clicar para selecionar'}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      Foto do PIX, recibo ou cupom fiscal (Leitura OCR por IA instantânea)
-                    </p>
+
+                  {/* Botões de Ação Rápida */}
+                  <div className="flex items-center gap-2 w-full max-w-sm pt-0.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (cameraInputRef.current) {
+                          cameraInputRef.current.click();
+                        } else {
+                          setShowCameraViewfinder(true);
+                        }
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95 cursor-pointer"
+                      title="Tirar foto do comprovante usando a câmera"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <span>Tirar Foto Agora</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        fileInputRef.current?.click();
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-card border border-border hover:bg-secondary text-foreground font-bold text-xs rounded-xl shadow-sm transition-all active:scale-95 cursor-pointer"
+                      title="Escolher arquivo do dispositivo ou arrastar"
+                    >
+                      <Upload className="w-4 h-4 text-primary" />
+                      <span>Anexar Arquivo</span>
+                    </button>
                   </div>
                 </>
               )}
             </div>
+
+            {/* Modal de Visor da Câmera (Live Viewfinder fallback) */}
+            {showCameraViewfinder && (
+              <CameraViewfinder
+                onCapture={(base64) => {
+                  setShowCameraViewfinder(false);
+                  processBase64Image(base64, 'image/jpeg', 'Foto_Comprovante.jpg');
+                }}
+                onClose={() => setShowCameraViewfinder(false)}
+              />
+            )}
 
             <div className="flex gap-2 pt-2">
               <button

@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { AppSidebar } from './AppSidebar';
 import { NotificationBell } from './NotificationBell';
 import { CloudSyncIndicator } from './CloudSyncIndicator';
@@ -23,22 +23,41 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const ATALHO_MAP: Record<string, { icon: ComponentType<{ className?: string }>; path: string; label: string }> = {
-  caixa: { icon: ShoppingCart, path: '/caixa', label: 'Venda / Caixa (PDV)' },
-  agenda: { icon: Calendar, path: '/agenda', label: 'Agenda de Serviços' },
-  checkin: { icon: ClipboardCheck, path: '/checkin', label: 'Ordem de Serviço (OS)' },
-  estoque: { icon: Package, path: '/estoque', label: 'Estoque de Peças' },
-  'gestao-a-vista': { icon: Monitor, path: '/gestao-a-vista', label: 'Modo TV / Gestão à Vista' },
-  painel: { icon: Wrench, path: '/', label: 'Kanban do Pátio' },
-  crm: { icon: Users, path: '/crm', label: 'CRM / Funil Comercial' },
-  dashboard: { icon: LayoutDashboard, path: '/dashboard', label: 'Intelligence Hub' },
-  satelite: { icon: Radio, path: '/satelite', label: 'Race Control' },
-  comercial: { icon: TrendingUp, path: '/comercial', label: 'Comercial & Metas' },
-  'pos-venda': { icon: CalendarClock, path: '/pos-venda', label: 'Pós-Venda & Retenção' },
-  financeiro: { icon: BarChart3, path: '/financeiro', label: 'Financeiro & DRE' },
-  cadastros: { icon: Database, path: '/cadastros', label: 'Cadastros Gerais' },
-  configuracoes: { icon: Settings, path: '/configuracoes', label: 'Configurações' },
-};
+interface ShortcutItem {
+  key: string;
+  label: string;
+  fullLabel: string;
+  path: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+const SHORTCUT_GROUPS: ShortcutItem[][] = [
+  // Área 1: Comercial
+  [
+    { key: 'agenda', label: 'AGENDA', fullLabel: 'Agenda de Serviços', path: '/agenda', icon: Calendar },
+    { key: 'crm', label: 'CRM', fullLabel: 'CRM / Funil Comercial', path: '/crm', icon: Users },
+    { key: 'caixa', label: 'VENDA', fullLabel: 'Venda / Caixa (PDV)', path: '/caixa', icon: ShoppingCart },
+    { key: 'pos-venda', label: 'POS VENDAS', fullLabel: 'Pós-Venda & Retenção', path: '/pos-venda', icon: CalendarClock },
+  ],
+  // Área 2: Operacional
+  [
+    { key: 'painel', label: 'Painel do Pátio', fullLabel: 'Painel do Pátio (Kanban)', path: '/', icon: Wrench },
+    { key: 'checkin', label: 'OS', fullLabel: 'Ordem de Serviço (OS)', path: '/checkin', icon: ClipboardCheck },
+    { key: 'estoque', label: 'Estoque', fullLabel: 'Estoque de Peças', path: '/estoque', icon: Package },
+  ],
+  // Área 3: BI
+  [
+    { key: 'gestao-a-vista', label: 'Modo TV Gestão', fullLabel: 'Modo TV Gestão à Vista', path: '/gestao-a-vista', icon: Monitor },
+    { key: 'dashboard', label: 'Intelligence Hub', fullLabel: 'Intelligence Hub', path: '/dashboard', icon: LayoutDashboard },
+    { key: 'financeiro', label: 'Financeiro e DRE', fullLabel: 'Financeiro e DRE', path: '/financeiro', icon: BarChart3 },
+    { key: 'comercial', label: 'Comercial e Metas', fullLabel: 'Comercial e Metas', path: '/comercial', icon: TrendingUp },
+  ],
+  // Área 4: Ferramentas
+  [
+    { key: 'configuracoes', label: 'Configuração', fullLabel: 'Configuração', path: '/configuracoes', icon: Settings },
+    { key: 'cadastros', label: 'Dados Cadastrais', fullLabel: 'Dados Cadastrais', path: '/cadastros', icon: Database },
+  ]
+];
 
 export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -46,6 +65,7 @@ export function AppLayout() {
   const [isDriveModalOpen, setIsDriveModalOpen] = useState(false);
   const [isCheckpointsModalOpen, setIsCheckpointsModalOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { data } = useApp();
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -57,10 +77,6 @@ export function AppLayout() {
       document.exitFullscreen().catch(() => {});
     }
   };
-
-  const atalhosAtivos = (data.configuracoesInterface?.atalhosCabecalho && data.configuracoesInterface.atalhosCabecalho.length > 0)
-    ? data.configuracoesInterface.atalhosCabecalho
-    : ['caixa', 'agenda', 'checkin', 'estoque', 'gestao-a-vista'];
 
   return (
     <div className="flex h-screen bg-background overflow-hidden print:block print:h-auto">
@@ -82,8 +98,8 @@ export function AppLayout() {
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header (Fixo no topo) */}
         <header className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-border bg-card z-30 print:hidden flex-shrink-0 min-h-[52px]">
-          {/* LADO ESQUERDO: Menu Mobile + Logo + Ícones Dinâmicos do Menu Superior */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          {/* LADO ESQUERDO: Menu Mobile + Logo + Atalhos Categorizados por Área */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 overflow-x-auto scrollbar-none py-0.5">
             <button
               onClick={() => setMobileOpen(true)}
               className="lg:hidden p-1.5 rounded-xl hover:bg-secondary text-foreground active:scale-95 transition-all flex-shrink-0"
@@ -94,28 +110,40 @@ export function AppLayout() {
             
             <h1 
               onClick={() => navigate('/')}
-              className="text-sm font-black text-foreground tracking-tighter italic cursor-pointer mr-1 sm:mr-2 select-none flex-shrink-0"
+              className="text-sm font-black text-foreground tracking-tighter italic cursor-pointer mr-1 select-none flex-shrink-0"
             >
               CAR<span className="text-primary">CONTROL</span>
             </h1>
 
-            {/* Ícones de Navegação Rápida Personalizáveis */}
-            <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto scrollbar-none py-0.5 max-w-[280px] sm:max-w-[480px] md:max-w-none">
-              {atalhosAtivos.map(key => {
-                const atalho = ATALHO_MAP[key];
-                if (!atalho) return null;
-                const IconComponent = atalho.icon;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => navigate(atalho.path)}
-                    className="p-1.5 sm:p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-primary transition-colors flex-shrink-0"
-                    title={atalho.label}
-                  >
-                    <IconComponent className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </button>
-                );
-              })}
+            {/* Ícones de Navegação Rápida Soltos Separados por '|' */}
+            <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto scrollbar-none py-0.5">
+              {SHORTCUT_GROUPS.map((group, groupIdx) => (
+                <div key={groupIdx} className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                  {groupIdx > 0 && (
+                    <span className="text-muted-foreground/40 font-bold px-1 select-none text-xs sm:text-sm">
+                      |
+                    </span>
+                  )}
+                  {group.map((item) => {
+                    const IconComponent = item.icon;
+                    const isActive = location.pathname === item.path;
+                    return (
+                      <button
+                        key={item.key}
+                        onClick={() => navigate(item.path)}
+                        className={`p-1.5 sm:p-2 rounded-lg transition-colors flex-shrink-0 flex items-center gap-1.5 ${
+                          isActive
+                            ? 'bg-primary/15 text-primary font-bold'
+                            : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                        }`}
+                        title={item.fullLabel}
+                      >
+                        <IconComponent className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </div>
 

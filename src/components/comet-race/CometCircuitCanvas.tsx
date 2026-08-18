@@ -1281,6 +1281,16 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
                           <span className="text-amber-400 font-bold font-mono">Arrastar ⇄</span>
                         </div>
 
+                        {(hoveredVehicle.stage === 'wf_liberado' || hoveredVehicle.isLiberado || hoveredVehicle.semaphoro === 'green') && (
+                          <div className="bg-emerald-950/90 border border-emerald-500/80 rounded px-2 py-1 text-[10px] font-black text-emerald-300 flex items-center justify-between shadow">
+                            <span className="flex items-center gap-1">
+                              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                              <span>FAROL VERDE 🟢</span>
+                            </span>
+                            <span className="text-[9px] text-emerald-200 font-bold uppercase tracking-wider">Liberado</span>
+                          </div>
+                        )}
+
                         <div className="text-[10px] text-slate-300 font-semibold truncate pt-1 border-t border-slate-800/80 flex items-center justify-between">
                           <span className="text-slate-400">{hoveredVehicle.modelo}</span>
                           <span className="text-orange-400 uppercase font-mono">{hoveredVehicle.stage}</span>
