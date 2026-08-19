@@ -190,7 +190,7 @@ export function OSOpenToBillList({ ordensServico: propOS, clientes: propClientes
           ].map(tab => (
             <button
               key={tab.key}
-              onClick={() => setFiltroTipo(tab.key as any)}
+              onClick={() => setFiltroTipo(tab.key as 'todas' | 'prontas' | 'andamento' | 'faturadas')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap ${
                 filtroTipo === tab.key
                   ? 'bg-card text-foreground shadow-sm'

@@ -2,7 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   Wrench, ClipboardCheck, DollarSign, Database,
   Settings, CalendarClock, Calendar, Package, Users,
-  PieChart, ListChecks, Radio
+  PieChart, ListChecks, Radio, Megaphone
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
@@ -34,10 +34,11 @@ const navGroups = [
     ]
   },
   {
-    label: '🚀 Prospecção',
+    label: '🤝 Comercial',
     items: [
-      { key: 'crm', path: '/crm', label: 'CRM / Funil', icon: Users },
+      { key: 'crm', path: '/crm', label: 'Gestão & Operação', icon: Users },
       { key: 'pos-venda', path: '/pos-venda', label: 'Pós-Venda', icon: CalendarClock },
+      { key: 'marketing', path: '/marketing', label: 'Marketing & Tráfego', icon: Megaphone },
     ]
   },
   {

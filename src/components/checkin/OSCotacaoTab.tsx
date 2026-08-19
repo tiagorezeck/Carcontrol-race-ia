@@ -11,6 +11,7 @@ import {
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
 import type { OrdemServico, ItemOS, TipoItem, Fornecedor, Produto, StatusPeca } from '@/types/mecanicaflow';
+import { ProposalDocument } from '@/components/checkin/ProposalDocument';
 
 export interface ItemSugestao {
   id?: string;
@@ -2410,123 +2411,30 @@ export function OSCotacaoTab({
         </div>
       )}
 
-      {/* IMPRESSÃO DE ORÇAMENTO DA O.S */}
+      {/* IMPRESSÃO DE ORÇAMENTO / PROPOSTA DA O.S */}
       {showPrintOrcamentoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-          <div className="bg-white text-slate-900 rounded-2xl p-8 shadow-2xl w-full max-w-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-start border-b border-slate-200 pb-4">
-              <div>
-                <h2 className="text-xl font-black text-slate-900 uppercase">Orçamento Comercial</h2>
-                <p className="text-xs text-slate-500 font-bold">CARCONTROL Elite Service</p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-mono font-bold text-slate-700">O.S. #{selectedOS.numero || selectedOS.id.slice(0, 6)}</p>
-                <p className="text-[10px] text-slate-500">{new Date().toLocaleDateString('pt-BR')}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
-              <div>
-                <p className="text-slate-500 font-bold uppercase text-[10px]">Cliente</p>
-                <p className="font-bold text-slate-800">{cliente?.nome || 'Cliente Consumidor'}</p>
-                <p className="text-slate-600">{cliente?.telefone || ''}</p>
-              </div>
-              <div>
-                <p className="text-slate-500 font-bold uppercase text-[10px]">Veículo</p>
-                <p className="font-bold text-slate-800">{carro?.marca} {carro?.modelo}</p>
-                <p className="font-mono text-slate-600">Placa: {carro?.placa}</p>
-              </div>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              <h3 className="font-black uppercase text-slate-800 border-b border-slate-200 pb-1">Serviços e Peças</h3>
-              <table className="w-full text-left border border-slate-200 rounded-xl overflow-hidden">
-                <thead className="bg-slate-100 border-b border-slate-200 font-bold">
-                  <tr>
-                    <th className="p-3">Descrição</th>
-                    <th className="p-3 text-center">Qtd</th>
-                    <th className="p-3 text-right">Unitário</th>
-                    <th className="p-3 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {selectedOS.itens.map(item => (
-                    <tr key={item.id}>
-                      <td className="p-3 font-bold uppercase">{item.descricao}</td>
-                      <td className="p-3 text-center font-mono">{item.quantidade}</td>
-                      <td className="p-3 text-right font-mono">R$ {item.valorUnitario.toFixed(2)}</td>
-                      <td className="p-3 text-right font-mono font-bold">R$ {(item.quantidade * item.valorUnitario).toFixed(2)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 flex justify-between items-center">
-              <span className="font-bold uppercase text-emerald-900 text-xs">Valor Total Final:</span>
-              <span className="text-xl font-black font-mono text-emerald-700">R$ {totalGeralOSCalculado.toFixed(2)}</span>
-            </div>
-
-            <div className="flex gap-3 justify-end pt-4 border-t border-slate-200">
-              <button onClick={() => setShowPrintOrcamentoModal(false)} className="px-6 py-2.5 bg-slate-200 text-slate-700 rounded-xl font-bold text-xs uppercase">
-                Fechar
-              </button>
-              <button onClick={() => window.print()} className="px-6 py-2.5 bg-emerald-600 text-white rounded-xl font-black text-xs uppercase shadow-md flex items-center gap-2">
-                <Printer className="w-4 h-4" /> Imprimir Orçamento
-              </button>
-            </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-background rounded-3xl max-w-5xl w-full p-4 sm:p-6 my-8 shadow-2xl">
+            <ProposalDocument
+              os={selectedOS}
+              cliente={cliente}
+              carro={carro}
+              onClose={() => setShowPrintOrcamentoModal(false)}
+            />
           </div>
         </div>
       )}
 
       {/* IMPRESSÃO DE ORDEM DE SERVIÇO TÉCNICA */}
       {showPrintOSModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-          <div className="bg-white text-slate-900 rounded-2xl p-8 shadow-2xl w-full max-w-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-start border-b border-slate-200 pb-4">
-              <div>
-                <h2 className="text-xl font-black text-slate-900 uppercase">Ordem de Serviço Oficina</h2>
-                <p className="text-xs text-slate-500 font-bold">CARCONTROL Elite Service</p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-mono font-bold text-slate-700">O.S. #{selectedOS.numero || selectedOS.id.slice(0, 6)}</p>
-                <p className="text-[10px] text-slate-500">{new Date().toLocaleDateString('pt-BR')}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
-              <div>
-                <p className="text-slate-500 font-bold uppercase text-[10px]">Cliente</p>
-                <p className="font-bold text-slate-800">{cliente?.nome || 'Cliente Consumidor'}</p>
-              </div>
-              <div>
-                <p className="text-slate-500 font-bold uppercase text-[10px]">Veículo / Placa</p>
-                <p className="font-bold text-slate-800">{carro?.marca} {carro?.modelo} - {carro?.placa}</p>
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <h4 className="font-black uppercase text-slate-800">Itens e Serviços a Executar:</h4>
-              <ul className="list-disc pl-5 space-y-1">
-                {selectedOS.itens.map(i => (
-                  <li key={i.id} className="font-bold uppercase">{i.descricao} ({i.quantidade} un.)</li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="pt-12 border-t border-slate-200 grid grid-cols-2 gap-8 text-center text-xs">
-              <div className="border-t border-slate-400 pt-2 font-bold text-slate-600">Assinatura do Técnico</div>
-              <div className="border-t border-slate-400 pt-2 font-bold text-slate-600">Assinatura do Cliente</div>
-            </div>
-
-            <div className="flex gap-3 justify-end pt-4 border-t border-slate-200">
-              <button onClick={() => setShowPrintOSModal(false)} className="px-6 py-2.5 bg-slate-200 text-slate-700 rounded-xl font-bold text-xs uppercase">
-                Fechar
-              </button>
-              <button onClick={() => window.print()} className="px-6 py-2.5 bg-slate-800 text-white rounded-xl font-black text-xs uppercase shadow-md flex items-center gap-2">
-                <Printer className="w-4 h-4" /> Imprimir O.S.
-              </button>
-            </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-background rounded-3xl max-w-5xl w-full p-4 sm:p-6 my-8 shadow-2xl">
+            <ProposalDocument
+              os={selectedOS}
+              cliente={cliente}
+              carro={carro}
+              onClose={() => setShowPrintOSModal(false)}
+            />
           </div>
         </div>
       )}

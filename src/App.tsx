@@ -18,6 +18,7 @@ import FinanceiroPage from "./pages/FinanceiroPage";
 import ComercialPage from "./pages/ComercialPage";
 import CRMPage from "./pages/CRMPage";
 import PosVendaPage from "./pages/PosVendaPage";
+import MarketingPage from "./pages/MarketingPage";
 import DashboardPage from "./pages/DashboardPage";
 import CadastrosPage from "./pages/CadastrosPage";
 import ConfiguracoesPage from "./pages/ConfiguracoesPage";
@@ -60,6 +61,7 @@ const App = () => (
                   <Route path="/caixa" element={<ProtectedRoute moduloKey="caixa"><CaixaVendasPage /></ProtectedRoute>} />
                   <Route path="/estoque" element={<ProtectedRoute moduloKey="estoque"><EstoquePage /></ProtectedRoute>} />
                   <Route path="/comercial" element={<ProtectedRoute moduloKey="comercial"><ComercialPage /></ProtectedRoute>} />
+                  <Route path="/marketing" element={<ProtectedRoute moduloKey="marketing"><MarketingPage /></ProtectedRoute>} />
                   <Route path="/crm" element={<ProtectedRoute moduloKey="crm"><CRMPage /></ProtectedRoute>} />
                   <Route path="/pos-venda" element={<ProtectedRoute moduloKey="pos-venda"><PosVendaPage /></ProtectedRoute>} />
                   <Route path="/posvenda" element={<Navigate to="/pos-venda" replace />} />

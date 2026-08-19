@@ -113,6 +113,13 @@ export function AIInsightCard({
           text: "Acompanhe o ritmo diário de faturamento e produção necessário para bater a meta mensal da oficina e do time.",
           action: "Ver Detalhes do Time"
         };
+      case 'marketing':
+        return {
+          title: "Aquisição & Tráfego Pago",
+          badge: "MARKETING",
+          text: "Monitore o retorno sobre anúncios (ROAS) e o custo de aquisição (CAC). Aumente investimento nos canais com menor custo por OS fechada.",
+          action: "Ajustar Campanhas"
+        };
       case 'posvenda':
         return {
           title: "Qualidade e Satisfação",

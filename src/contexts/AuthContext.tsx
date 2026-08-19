@@ -225,10 +225,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const permissaoCargo = data.permissoesPorCargo?.find(p => p.role === user.perfil);
     if (!permissaoCargo) {
       const defaults: Record<PerfilUsuario, string[]> = {
-        admin: ['dashboard', 'satelite', 'painel', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'financeiro', 'cadastros', 'configuracoes'],
-        gerente: ['dashboard', 'satelite', 'painel', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'financeiro', 'cadastros'],
+        admin: ['dashboard', 'satelite', 'painel', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'marketing', 'financeiro', 'cadastros', 'configuracoes'],
+        gerente: ['dashboard', 'satelite', 'painel', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'marketing', 'financeiro', 'cadastros'],
         mecanico: ['satelite', 'painel', 'agenda', 'checkin'],
-        caixa: ['agenda', 'caixa', 'crm', 'pos-venda']
+        caixa: ['agenda', 'caixa', 'crm', 'pos-venda', 'marketing']
       };
       return (defaults[user.perfil] || []).includes(moduloKey);
     }

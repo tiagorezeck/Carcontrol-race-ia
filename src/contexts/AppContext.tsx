@@ -59,6 +59,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           tarefas: Array.isArray(parsed.tarefas) ? parsed.tarefas : (sampleData.tarefas || []),
           oportunidadesCRM: Array.isArray(parsed.oportunidadesCRM) ? parsed.oportunidadesCRM : (sampleData.oportunidadesCRM || []),
           comissoesVendedores: Array.isArray(parsed.comissoesVendedores) ? parsed.comissoesVendedores : (sampleData.comissoesVendedores || []),
+          campanhasMarketing: Array.isArray(parsed.campanhasMarketing) ? parsed.campanhasMarketing : (sampleData.campanhasMarketing || []),
+          linksMarketing: Array.isArray(parsed.linksMarketing) ? parsed.linksMarketing : (sampleData.linksMarketing || []),
+          sugestoesIAMarketing: Array.isArray(parsed.sugestoesIAMarketing) ? parsed.sugestoesIAMarketing : (sampleData.sugestoesIAMarketing || []),
+          configuracoesInterface: {
+            atalhosCabecalho: parsed.configuracoesInterface?.atalhosCabecalho || sampleData.configuracoesInterface.atalhosCabecalho,
+            modulosAtivos: parsed.configuracoesInterface?.modulosAtivos?.length 
+              ? (parsed.configuracoesInterface.modulosAtivos.includes('marketing') 
+                  ? parsed.configuracoesInterface.modulosAtivos 
+                  : [...parsed.configuracoesInterface.modulosAtivos, 'marketing'])
+              : sampleData.configuracoesInterface.modulosAtivos
+          }
         };
       } catch (e) {
         console.error("Erro ao carregar dados do localStorage", e);

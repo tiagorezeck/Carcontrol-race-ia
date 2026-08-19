@@ -2,6 +2,7 @@ import type { MecanicaflowData, AutomationRule, ChecklistTemplate } from '@/type
 import { DEFAULT_CHECKLIST_TEMPLATES } from '@/data/defaultChecklists';
 import { DEFAULT_AI_MODELS } from '@/types/mecanicaflow';
 import { DEFAULT_METAS_FINANCEIRAS } from '@/lib/metasFinanceirasUtils';
+import { DEFAULT_CAMPANHAS_MARKETING, DEFAULT_LINKS_MARKETING, DEFAULT_SUGESTOES_IA_MARKETING } from '@/data/sampleMarketingData';
 
 const initialRules: AutomationRule[] = [
   { 
@@ -339,7 +340,7 @@ export const initialData: MecanicaflowData = {
   checklistTemplates: defaultChecklists,
   configuracoesInterface: {
     atalhosCabecalho: ['agenda', 'checkin', 'caixa', 'estoque'],
-    modulosAtivos: ['dashboard', 'satelite', 'painel', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'pos-venda', 'financeiro', 'cadastros', 'configuracoes']
+    modulosAtivos: ['dashboard', 'satelite', 'painel', 'agenda', 'checkin', 'caixa', 'estoque', 'crm', 'comercial', 'marketing', 'pos-venda', 'financeiro', 'cadastros', 'configuracoes']
   },
 
   clientes: [],
@@ -544,5 +545,8 @@ export const initialData: MecanicaflowData = {
     aiModels: DEFAULT_AI_MODELS
   },
   metasFinanceiras: DEFAULT_METAS_FINANCEIRAS,
-  fechamentosMes: []
+  fechamentosMes: [],
+  campanhasMarketing: DEFAULT_CAMPANHAS_MARKETING,
+  linksMarketing: DEFAULT_LINKS_MARKETING,
+  sugestoesIAMarketing: DEFAULT_SUGESTOES_IA_MARKETING
 };

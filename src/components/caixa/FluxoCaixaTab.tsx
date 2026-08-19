@@ -399,10 +399,11 @@ export function FluxoCaixaTab({
   return (
     <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 pb-6">
       
-      {/* Modal de Edição */}
+      {/* Modal de Edição Unificado FIN */}
       {editingRecord && (
-        <EditTransactionModal
-          record={editingRecord}
+        <CarlosLaunchModal
+          isOpen={Boolean(editingRecord)}
+          editingRecord={editingRecord}
           onClose={() => setEditingRecord(null)}
         />
       )}
@@ -535,7 +536,7 @@ export function FluxoCaixaTab({
             ].map(tab => (
               <button
                 key={tab.key}
-                onClick={() => setSubTab(tab.key as any)}
+                onClick={() => setSubTab(tab.key as 'todos' | 'vendas' | 'despesas' | 'transferencias')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
                   subTab === tab.key
                     ? 'bg-card text-foreground shadow-sm'
@@ -559,7 +560,7 @@ export function FluxoCaixaTab({
             ].map(p => (
               <button
                 key={p.key}
-                onClick={() => setFiltroPeriodo(p.key as any)}
+                onClick={() => setFiltroPeriodo(p.key as 'todos' | 'hoje' | '7dias' | 'mes' | 'custom')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
                   filtroPeriodo === p.key
                     ? 'bg-primary text-primary-foreground shadow-sm'
@@ -607,7 +608,7 @@ export function FluxoCaixaTab({
             <Filter className="w-3.5 h-3.5 text-muted-foreground" />
             <select
               value={filtroStatus}
-              onChange={e => setFiltroStatus(e.target.value as any)}
+              onChange={e => setFiltroStatus(e.target.value as 'todos' | 'realizado' | 'previsto' | 'cancelado')}
               className="bg-secondary border border-border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:ring-1 focus:ring-primary/50 text-foreground"
             >
               <option value="todos">Status: Todos</option>

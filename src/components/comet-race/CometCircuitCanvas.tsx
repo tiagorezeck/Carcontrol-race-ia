@@ -153,9 +153,9 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
       v => v.stage === 'wf_finalizado' || v.stage === 'podio' || v.stage === 'st6' || v.progress === 100
     );
 
-    let ouro = finished.find(v => (v.tempoMinutos || 0) <= 75 && !v.hasRetrabalho) || finished[0];
-    let prata = finished.find(v => v.id !== ouro?.id && ((v.tempoMinutos || 0) <= 120 || !v.hasRetrabalho)) || finished.find(v => v.id !== ouro?.id);
-    let bronze = finished.find(v => v.id !== ouro?.id && v.id !== prata?.id);
+    const ouro = finished.find(v => (v.tempoMinutos || 0) <= 75 && !v.hasRetrabalho) || finished[0];
+    const prata = finished.find(v => v.id !== ouro?.id && ((v.tempoMinutos || 0) <= 120 || !v.hasRetrabalho)) || finished.find(v => v.id !== ouro?.id);
+    const bronze = finished.find(v => v.id !== ouro?.id && v.id !== prata?.id);
 
     const result = [];
     if (ouro) {

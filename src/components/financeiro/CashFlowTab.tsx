@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { parseISO, startOfDay, endOfDay } from 'date-fns';
+import { parseISO, startOfDay, endOfDay, addMonths, subMonths, startOfMonth, endOfMonth, format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { Calendar, ChevronLeft, ChevronRight, Clock, RefreshCcw } from 'lucide-react';
 import { CashFlowRecord } from '@/types/cashflow';
 import { calculateKPIs, prepareChartData } from '@/utils/cashFlowEngine';
 import { CashFlowKPIs } from './CashFlowKPIs';
@@ -14,6 +16,39 @@ interface Props {
 
 export function CashFlowTab({ periodoInicio, periodoFim }: Props) {
   const { data } = useApp();
+  const [monthOffset, setMonthOffset] = useState<number>(0);
+
+  // Base date para navegação mensal
+  const baseDate = useMemo(() => {
+    try {
+      return parseISO(periodoInicio);
+    } catch {
+      return new Date();
+    }
+  }, [periodoInicio]);
+
+  // Data de início e fim efetivamente visualizadas no DFC
+  const { startDate, endDate, monthLabel } = useMemo(() => {
+    if (monthOffset === 0 && periodoInicio && periodoFim) {
+      const s = parseISO(periodoInicio);
+      const e = parseISO(periodoFim);
+      return {
+        startDate: s,
+        endDate: e,
+        monthLabel: format(s, "MMMM 'de' yyyy", { locale: ptBR })
+      };
+    }
+
+    const targetDate = addMonths(baseDate, monthOffset);
+    const s = startOfMonth(targetDate);
+    const e = endOfMonth(targetDate);
+
+    return {
+      startDate: s,
+      endDate: e,
+      monthLabel: format(targetDate, "MMMM 'de' yyyy", { locale: ptBR })
+    };
+  }, [baseDate, monthOffset, periodoInicio, periodoFim]);
 
   // 1. Unifica todos os registros de vendas, despesas e movimentações em CashFlowRecord[]
   const allRecords = useMemo(() => {
@@ -148,24 +183,7 @@ export function CashFlowTab({ periodoInicio, periodoFim }: Props) {
     return list.sort((a, b) => a.DataParsed.getTime() - b.DataParsed.getTime());
   }, [data.vendas, data.despesas, data.movimentacoesCaixa, data.ordensServico, data.clientes, data.planoContas, data.contasBancarias]);
 
-  // 2. Converte datas de filtro
-  const startDate = useMemo(() => {
-    try {
-      return parseISO(periodoInicio);
-    } catch {
-      return new Date();
-    }
-  }, [periodoInicio]);
-
-  const endDate = useMemo(() => {
-    try {
-      return parseISO(periodoFim);
-    } catch {
-      return new Date();
-    }
-  }, [periodoFim]);
-
-  // 3. Registros do período
+  // 3. Registros do período selecionado
   const recordsInPeriod = useMemo(() => {
     const sTime = startOfDay(startDate).getTime();
     const eTime = endOfDay(endDate).getTime();
@@ -187,6 +205,56 @@ export function CashFlowTab({ periodoInicio, periodoFim }: Props) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {/* NAVEGADOR DE PERÍODO/MÊS DO DFC (Mês Anterior, Mês Atual, Próximos Meses) */}
+      <div className="bg-card border border-border rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 bg-primary/10 text-primary rounded-xl">
+            <Calendar className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[10px] font-black uppercase text-muted-foreground tracking-widest block">
+              Período de Análise DFC
+            </span>
+            <h3 className="text-base font-black text-foreground capitalize">
+              {monthLabel}
+            </h3>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+          {/* Botão Mês Anterior */}
+          <button
+            onClick={() => setMonthOffset(prev => prev - 1)}
+            className="px-3 py-1.5 rounded-xl border border-border hover:bg-muted font-bold text-xs flex items-center gap-1 transition text-foreground"
+            title="Ver Mês Anterior"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Mês Anterior</span>
+          </button>
+
+          {/* Botão Reset / Mês Atual */}
+          {monthOffset !== 0 && (
+            <button
+              onClick={() => setMonthOffset(0)}
+              className="px-3 py-1.5 rounded-xl bg-primary text-white font-bold text-xs flex items-center gap-1 transition shadow-xs"
+            >
+              <RefreshCcw className="w-3.5 h-3.5" />
+              <span>Mês Atual</span>
+            </button>
+          )}
+
+          {/* Botão Próximo Mês / Projeção */}
+          <button
+            onClick={() => setMonthOffset(prev => prev + 1)}
+            className="px-3 py-1.5 rounded-xl border border-border hover:bg-muted font-bold text-xs flex items-center gap-1 transition text-foreground"
+            title="Ver Próximo Mês / Projeções"
+          >
+            <span>Próximo Mês</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
       {/* Topo: KPIs em 4 Cards */}
       <CashFlowKPIs kpis={kpis} />
 

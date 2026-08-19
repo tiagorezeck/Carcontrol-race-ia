@@ -4,12 +4,13 @@ import { useRef, useState } from 'react';
 import { 
   Building2, Save, Image as ImageIcon, MapPin, Phone, 
   Mail, ShieldCheck, ClipboardList, Edit2, Trash2,
-  Calculator, Plus
+  Calculator, Plus, Users
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
 import { MotorPrecificacaoTab } from '@/components/settings/MotorPrecificacaoTab';
 import { UsuarioModal } from '@/components/settings/UsuarioModal';
+import { RHControlSubTab } from '@/components/settings/RHControlSubTab';
 import type { OficinaConfig, Usuario } from '@/types/mecanicaflow';
 
 interface EmpresaTabProps {
@@ -21,7 +22,7 @@ interface EmpresaTabProps {
 export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
   const { data, setData } = useApp();
   const logoInputRef = useRef<HTMLInputElement>(null);
-  const [activeSubTab, setActiveSubTab] = useState<'dados' | 'precificacao' | 'usuarios'>('dados');
+  const [activeSubTab, setActiveSubTab] = useState<'dados' | 'precificacao' | 'usuarios' | 'rh'>('dados');
 
   const [modalUserOpen, setModalUserOpen] = useState(false);
   const [editUser, setEditUser] = useState<Usuario | null>(null);
@@ -107,6 +108,13 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeSubTab === 'usuarios' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             <ShieldCheck className="w-3.5 h-3.5" /> Usuários
+          </button>
+          <button 
+            type="button"
+            onClick={() => setActiveSubTab('rh')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeSubTab === 'rh' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <Users className="w-3.5 h-3.5" /> RH
           </button>
         </div>
       </div>
@@ -508,6 +516,8 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
             </div>
           </div>
         )}
+
+        {activeSubTab === 'rh' && <RHControlSubTab />}
 
         <div className="pt-10 flex justify-end">
           <button onClick={onSave} className="w-full md:w-auto px-10 py-4 bg-primary text-white rounded-2xl font-black shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 cursor-pointer">

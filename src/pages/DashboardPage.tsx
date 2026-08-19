@@ -6,7 +6,7 @@ import {
   PieChart, LayoutDashboard, TrendingUp, Wrench, 
   Target, BarChart3, ShieldAlert, HeartHandshake,
   BarChart, ChevronDown, 
-  Receipt
+  Receipt, Megaphone, Users
 } from 'lucide-react';
 
 // UI Components
@@ -24,6 +24,7 @@ import { CommercialRadarTab } from '@/components/dashboard/CommercialRadarTab';
 import { FinancialInsightTab } from '@/components/dashboard/FinancialInsightTab';
 import { RetentionInsightTab } from '@/components/dashboard/RetentionInsightTab';
 import { WarrantyInsightTab } from '@/components/dashboard/WarrantyInsightTab';
+import { MarketingRadarTab } from '@/components/dashboard/MarketingRadarTab';
 import { AIInsightCard, SelectedIndicatorInfo } from '@/components/dashboard/AIInsightCard';
 import { DailySalesGoalsView } from '@/components/metas/DailySalesGoalsView';
 
@@ -34,20 +35,10 @@ import { PeriodFilter, getDateRange, type PeriodoPreset } from '@/components/fin
 import ComercialPage from './ComercialPage';
 import FinanceiroPage from './FinanceiroPage';
 
-type DashboardTab = 'executive' | 'commercial' | 'financial' | 'operational' | 'metas' | 'posvenda' | 'garantias';
+type DashboardTab = 'executive' | 'commercial' | 'financial' | 'operational' | 'metas' | 'marketing' | 'posvenda' | 'garantias';
 type ViewMode = 'bi' | 'management';
 
-const TABS = [
-  { id: 'executive', label: 'Estratégico', icon: LayoutDashboard, color: 'text-primary' },
-  { id: 'commercial', label: 'Comercial', icon: Target, color: 'text-blue-500', hasSub: true },
-  { id: 'financial', label: 'Financeiro', icon: BarChart3, color: 'text-emerald-500', hasSub: true },
-  { id: 'operational', label: 'Operacional', icon: Wrench, color: 'text-orange-500' },
-  { id: 'metas', label: 'Metas', icon: Target, color: 'text-amber-500' },
-  { id: 'posvenda', label: 'Pós-Vendas', icon: HeartHandshake, color: 'text-purple-500' },
-  { id: 'garantias', label: 'Garantias', icon: ShieldAlert, color: 'text-status-danger' },
-];
-
-const DashboardPage = () => {
+export default function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   
   const tabParam = searchParams.get('tab') as DashboardTab;
@@ -81,6 +72,11 @@ const DashboardPage = () => {
     setSearchParams({ tab: id, view: mode });
   };
 
+  // Verificadores de ativo para os menus dropdown
+  const isComercialActive = activeTab === 'commercial' || activeTab === 'posvenda';
+  const isProdutividadeActive = activeTab === 'operational' || activeTab === 'garantias';
+  const isFinanceiroActive = activeTab === 'financial';
+
   return (
     <div className="max-w-[1600px] mx-auto pb-16 space-y-6 animate-in fade-in duration-500">
       
@@ -109,72 +105,192 @@ const DashboardPage = () => {
           </div>
         </div>
 
-        {/* LISTA DE ABAS REORGANIZADA */}
-        <div className="flex bg-muted/40 p-1 rounded-2xl border border-border/50 shadow-inner overflow-x-auto scrollbar-none items-center gap-1">
-          {TABS.map(tab => {
-            const isActive = activeTab === tab.id;
+        {/* REORGANIZAÇÃO DOS BOTÕES DO INTELLIGENCE HUB */}
+        <div className="w-full lg:flex-1 flex bg-muted/40 p-1.5 rounded-2xl border border-border/50 shadow-inner overflow-x-auto scrollbar-none items-center justify-between gap-1.5">
+          
+          {/* 1. Estratégico */}
+          <button
+            onClick={() => handleTabChange('executive')}
+            className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center ${
+              activeTab === 'executive' 
+                ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
+                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+            }`}
+          >
+            <LayoutDashboard className={`w-3.5 h-3.5 ${activeTab === 'executive' ? 'text-primary' : ''}`} />
+            Estratégico
+          </button>
 
-            if (tab.hasSub) {
-              const labelSub = viewMode === 'bi' ? 'Radar' : 'Gestão';
-              return (
-                <DropdownMenu key={tab.id}>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all whitespace-nowrap outline-none ${
-                        isActive 
-                          ? 'bg-card text-foreground shadow-sm scale-[1.02]' 
-                          : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-                      }`}
-                    >
-                      <tab.icon className={`w-3.5 h-3.5 ${isActive ? tab.color : ''}`} />
-                      {tab.label}
-                      {isActive && <span className="text-[8px] opacity-60 ml-1">({labelSub})</span>}
-                      <ChevronDown className="w-3 h-3 opacity-50 ml-0.5" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-52 rounded-xl border-border shadow-xl p-1">
-                    <DropdownMenuItem 
-                      onClick={() => handleTabChange(tab.id as DashboardTab, 'bi')}
-                      className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${isActive && viewMode === 'bi' ? 'bg-primary/10 text-primary' : ''}`}
-                    >
-                      <BarChart className="w-4 h-4" /> 
-                      <div className="flex flex-col">
-                        <span>Radar de Indicadores</span>
-                        <span className="text-[8px] opacity-50 font-normal">Análise BI e Insights</span>
-                      </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleTabChange(tab.id as DashboardTab, 'management')}
-                      className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${isActive && viewMode === 'management' ? 'bg-primary/10 text-primary' : ''}`}
-                    >
-                      {tab.id === 'financial' ? <Receipt className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
-                      <div className="flex flex-col">
-                        <span>Gestão e Operação</span>
-                        <span className="text-[8px] opacity-50 font-normal">
-                          {tab.id === 'financial' ? 'Fluxo, DRE e Contas' : 'Vendas, ABC e Metas'}
-                        </span>
-                      </div>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              );
-            }
+          {/* 2. Marketing */}
+          <button
+            onClick={() => handleTabChange('marketing')}
+            className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center ${
+              activeTab === 'marketing' 
+                ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
+                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+            }`}
+          >
+            <Megaphone className={`w-3.5 h-3.5 ${activeTab === 'marketing' ? 'text-purple-500' : ''}`} />
+            Marketing
+          </button>
 
-            return (
+          {/* 3. Comercial (Dropdown com Pós-Vendas abaixo de Gestão) */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <button
-                key={tab.id}
-                onClick={() => handleTabChange(tab.id as DashboardTab)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
-                  isActive 
-                    ? 'bg-card text-foreground shadow-sm scale-[1.02]' 
+                className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center outline-none ${
+                  isComercialActive 
+                    ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
                     : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
-                <tab.icon className={`w-3.5 h-3.5 ${isActive ? tab.color : ''}`} />
-                {tab.label}
+                <Target className={`w-3.5 h-3.5 ${isComercialActive ? 'text-blue-500' : ''}`} />
+                Comercial
+                {activeTab === 'commercial' && (
+                  <span className="text-[8px] opacity-60 ml-1">({viewMode === 'bi' ? 'Radar' : 'Gestão'})</span>
+                )}
+                {activeTab === 'posvenda' && (
+                  <span className="text-[8px] opacity-60 ml-1">(Pós-Vendas)</span>
+                )}
+                <ChevronDown className="w-3 h-3 opacity-50 ml-0.5" />
               </button>
-            );
-          })}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56 rounded-xl border-border shadow-xl p-1">
+              <DropdownMenuItem 
+                onClick={() => handleTabChange('commercial', 'bi')}
+                className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${activeTab === 'commercial' && viewMode === 'bi' ? 'bg-primary/10 text-primary' : ''}`}
+              >
+                <BarChart className="w-4 h-4 text-blue-500" /> 
+                <div className="flex flex-col">
+                  <span>Radar de Indicadores</span>
+                  <span className="text-[8px] opacity-50 font-normal">Análise BI e Insights</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem 
+                onClick={() => handleTabChange('commercial', 'management')}
+                className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${activeTab === 'commercial' && viewMode === 'management' ? 'bg-primary/10 text-primary' : ''}`}
+              >
+                <TrendingUp className="w-4 h-4 text-emerald-500" />
+                <div className="flex flex-col">
+                  <span>Gestão e Operação</span>
+                  <span className="text-[8px] opacity-50 font-normal">Vendas, ABC e Metas</span>
+                </div>
+              </DropdownMenuItem>
+              {/* Pós-Vendas na Lista do Comercial */}
+              <DropdownMenuItem 
+                onClick={() => handleTabChange('posvenda', 'bi')}
+                className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${activeTab === 'posvenda' ? 'bg-primary/10 text-primary' : ''}`}
+              >
+                <HeartHandshake className="w-4 h-4 text-pink-500" />
+                <div className="flex flex-col">
+                  <span>Pós-Vendas</span>
+                  <span className="text-[8px] opacity-50 font-normal">Retenção e Satisfação</span>
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* 4. Meta */}
+          <button
+            onClick={() => handleTabChange('metas')}
+            className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center ${
+              activeTab === 'metas' 
+                ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
+                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+            }`}
+          >
+            <Target className={`w-3.5 h-3.5 ${activeTab === 'metas' ? 'text-amber-500' : ''}`} />
+            Meta
+          </button>
+
+          {/* 5. Produtividade */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center outline-none ${
+                  isProdutividadeActive 
+                    ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+              >
+                <Wrench className={`w-3.5 h-3.5 ${isProdutividadeActive ? 'text-orange-500' : ''}`} />
+                Produtividade
+                {activeTab === 'operational' && (
+                  <span className="text-[8px] opacity-60 ml-1">(Oficina & RH)</span>
+                )}
+                {activeTab === 'garantias' && (
+                  <span className="text-[8px] opacity-60 ml-1">(Garantias)</span>
+                )}
+                <ChevronDown className="w-3 h-3 opacity-50 ml-0.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56 rounded-xl border-border shadow-xl p-1">
+              <DropdownMenuItem 
+                onClick={() => handleTabChange('operational', 'bi')}
+                className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${activeTab === 'operational' ? 'bg-primary/10 text-primary' : ''}`}
+              >
+                <Users className="w-4 h-4 text-orange-500" /> 
+                <div className="flex flex-col">
+                  <span>Produtividade & RH</span>
+                  <span className="text-[8px] opacity-50 font-normal">Oficina, Time e Absenteísmo</span>
+                </div>
+              </DropdownMenuItem>
+              {/* Garantias na Lista do Produtividade */}
+              <DropdownMenuItem 
+                onClick={() => handleTabChange('garantias', 'bi')}
+                className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${activeTab === 'garantias' ? 'bg-primary/10 text-primary' : ''}`}
+              >
+                <ShieldAlert className="w-4 h-4 text-rose-500" />
+                <div className="flex flex-col">
+                  <span>Garantias</span>
+                  <span className="text-[8px] opacity-50 font-normal">Indicadores de Re-work</span>
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* 6. Financeiro */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center outline-none ${
+                  isFinanceiroActive 
+                    ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+              >
+                <BarChart3 className={`w-3.5 h-3.5 ${isFinanceiroActive ? 'text-emerald-500' : ''}`} />
+                Financeiro
+                {isFinanceiroActive && (
+                  <span className="text-[8px] opacity-60 ml-1">({viewMode === 'bi' ? 'Radar' : 'Gestão'})</span>
+                )}
+                <ChevronDown className="w-3 h-3 opacity-50 ml-0.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56 rounded-xl border-border shadow-xl p-1">
+              <DropdownMenuItem 
+                onClick={() => handleTabChange('financial', 'bi')}
+                className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${activeTab === 'financial' && viewMode === 'bi' ? 'bg-primary/10 text-primary' : ''}`}
+              >
+                <BarChart className="w-4 h-4 text-emerald-500" /> 
+                <div className="flex flex-col">
+                  <span>Radar de Indicadores</span>
+                  <span className="text-[8px] opacity-50 font-normal">Análise BI e Insights</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem 
+                onClick={() => handleTabChange('financial', 'management')}
+                className={`rounded-lg p-2.5 cursor-pointer flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest ${activeTab === 'financial' && viewMode === 'management' ? 'bg-primary/10 text-primary' : ''}`}
+              >
+                <Receipt className="w-4 h-4 text-primary" />
+                <div className="flex flex-col">
+                  <span>Gestão e Operação</span>
+                  <span className="text-[8px] opacity-50 font-normal">Fluxo, DRE e Contas</span>
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
         </div>
       </div>
 
@@ -183,7 +299,15 @@ const DashboardPage = () => {
         {viewMode === 'bi' && (
           <AIInsightCard 
             activeTab={activeTab} 
-            tabLabel={TABS.find(t => t.id === activeTab)?.label || ''} 
+            tabLabel={
+              activeTab === 'operational' ? 'Produtividade & RH' :
+              activeTab === 'posvenda' ? 'Pós-Vendas & Retenção' :
+              activeTab === 'commercial' ? 'Comercial' :
+              activeTab === 'financial' ? 'Financeiro' :
+              activeTab === 'executive' ? 'Estratégico' :
+              activeTab === 'marketing' ? 'Marketing' :
+              activeTab === 'garantias' ? 'Garantias' : 'Metas'
+            } 
             dataToAnalyze={{}}
             selectedIndicator={selectedIndicator}
             onClearSelection={() => setSelectedIndicator(null)}
@@ -213,11 +337,10 @@ const DashboardPage = () => {
           )}
 
           {activeTab === 'posvenda' && <RetentionInsightTab />}
+          {activeTab === 'marketing' && <MarketingRadarTab />}
           {activeTab === 'garantias' && <WarrantyInsightTab />}
         </div>
       </div>
     </div>
   );
-};
-
-export default DashboardPage;
+}

@@ -250,7 +250,7 @@ export const CometNewVehicleModal: React.FC<CometNewVehicleModalProps> = ({
                 </label>
                 <select
                   value={categoria}
-                  onChange={(e) => setCategoria(e.target.value as any)}
+                  onChange={(e) => setCategoria(e.target.value as 'GT3' | 'SUPERCAR' | 'SEDAN' | 'RALLY' | 'SUV')}
                   className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 text-slate-100 text-xs rounded-lg px-3 py-2 focus:outline-none"
                 >
                   <option value="GT3">GT3 (Esportivo)</option>

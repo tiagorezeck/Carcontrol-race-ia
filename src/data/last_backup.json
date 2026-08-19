@@ -343,6 +343,7 @@
       "ativo": true,
       "criadoEm": "2024-01-01",
       "telefone": "(11) 91111-1111",
+      "dataNascimento": "1992-08-15",
       "especialidade": "Motor",
       "comissaoServico": 30,
       "comissaoPeca": 5
@@ -355,6 +356,7 @@
       "ativo": true,
       "criadoEm": "2024-01-01",
       "telefone": "(11) 92222-2222",
+      "dataNascimento": "1988-08-28",
       "especialidade": "Freios e Suspensão",
       "comissaoServico": 25,
       "comissaoPeca": 3

@@ -1,12 +1,20 @@
+"use client";
+
+import { useState, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import type { OrdemServico, Proposta, CheckIn, Cliente, Carro, Usuario } from '@/types/mecanicaflow';
-import { Printer, ArrowLeft, MessageSquare } from 'lucide-react';
+import { 
+  Printer, ArrowLeft, MessageSquare, Pen, CheckCircle2, 
+  Trash2, Copy, Share2, Smartphone, Sparkles, Wrench, Package, 
+  Check, FileText, QrCode
+} from 'lucide-react';
 import { useOficinaConfig } from '@/pages/ConfiguracoesPage';
+import { SignaturePadModal } from '@/components/common/SignaturePadModal';
 import { toast } from 'sonner';
 
 interface Props {
   os: OrdemServico;
-  proposta: Proposta;
+  proposta?: Proposta;
   checkIn?: CheckIn;
   cliente?: Cliente;
   carro?: Carro;
@@ -14,131 +22,591 @@ interface Props {
   onClose: () => void;
 }
 
-const QUALIDADE_LABELS: Record<string, string> = {
-  original: 'Original', primeira_linha: '1ª Linha', paralela: 'Paralela', usada: 'Usada',
-};
-
 export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecanico, onClose }: Props) {
+  const { data, updateData } = useApp();
   const { config } = useOficinaConfig();
 
-  const totalPecas = proposta.itensPecas.reduce((s, i) => s + (i.valorFinal * i.quantidade), 0);
-  const totalServicos = proposta.itensServicos.reduce((s, i) => s + (i.valorFinal * i.quantidade), 0);
-  const total = totalPecas + totalServicos;
+  // Estados dos Modais de Assinatura Digital
+  const [signatureModal, setSignatureModal] = useState<{
+    open: boolean;
+    type: 'cliente' | 'responsavel';
+    title: string;
+    name: string;
+    role: string;
+  }>({
+    open: false,
+    type: 'cliente',
+    title: '',
+    name: '',
+    role: ''
+  });
 
-  const handlePrint = () => window.print();
+  // Identificação do Vendedor / Atendimento Comercial Responsável
+  const responsavelComercial = useMemo(() => {
+    if (os.responsavelComercialNome) return os.responsavelComercialNome;
+    // Fallback para mecânico responsável, usuário logado ou admin padrão
+    if (mecanico?.nome) return mecanico.nome;
+    const vendedor = data.usuarios.find(u => u.perfil === 'gerente' || u.perfil === 'admin');
+    return vendedor?.nome || 'JULIANO PEREIRA NUNES';
+  }, [os.responsavelComercialNome, mecanico, data.usuarios]);
 
-  const enviarWhatsApp = () => {
+  // Itens de Serviços e Peças
+  const servicos = useMemo(() => {
+    return (os.itens || []).filter(i => i.tipo !== 'peca');
+  }, [os.itens]);
+
+  const pecas = useMemo(() => {
+    return (os.itens || []).filter(i => i.tipo === 'peca');
+  }, [os.itens]);
+
+  // Totais
+  const totalServicos = useMemo(() => {
+    return servicos.reduce((s, i) => s + (i.quantidade * (i.valorUnitario || 0)), 0);
+  }, [servicos]);
+
+  const totalPecas = useMemo(() => {
+    return pecas.reduce((s, i) => s + (i.quantidade * (i.valorUnitario || 0)), 0);
+  }, [pecas]);
+
+  const totalGeral = totalServicos + totalPecas;
+
+  // Formatador de Moeda
+  const formatBRL = (val: number) => {
+    return Number(val || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  // Formatador de Data/Hora
+  const formatDateTime = (dateStr?: string) => {
+    if (!dateStr) return new Date().toLocaleString('pt-BR');
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleString('pt-BR');
+    } catch {
+      return dateStr;
+    }
+  };
+
+  // Salvar Assinatura Digital na OS
+  const handleSaveSignature = (base64Url: string) => {
+    const updatedOS = { ...os };
+    const nowIso = new Date().toISOString();
+
+    if (signatureModal.type === 'cliente') {
+      updatedOS.assinaturaClienteUrl = base64Url;
+      updatedOS.assinaturaClienteData = nowIso;
+      updatedOS.aprovadoPeloCliente = true;
+      toast.success('Assinatura do cliente registrada com sucesso!');
+    } else {
+      updatedOS.assinaturaResponsavelUrl = base64Url;
+      updatedOS.assinaturaResponsavelData = nowIso;
+      updatedOS.responsavelComercialNome = responsavelComercial;
+      toast.success('Assinatura do responsável registrada com sucesso!');
+    }
+
+    const novasOSs = (data.ordensServico || []).map(o => o.id === os.id ? updatedOS : o);
+    updateData({ ordensServico: novasOSs });
+  };
+
+  // Limpar Assinatura
+  const handleClearSignature = (type: 'cliente' | 'responsavel') => {
+    const updatedOS = { ...os };
+    if (type === 'cliente') {
+      updatedOS.assinaturaClienteUrl = undefined;
+      updatedOS.assinaturaClienteData = undefined;
+    } else {
+      updatedOS.assinaturaResponsavelUrl = undefined;
+      updatedOS.assinaturaResponsavelData = undefined;
+    }
+    const novasOSs = (data.ordensServico || []).map(o => o.id === os.id ? updatedOS : o);
+    updateData({ ordensServico: novasOSs });
+    toast.info(`Assinatura do ${type} removida.`);
+  };
+
+  // Impressão direta
+  const handlePrint = () => {
+    window.print();
+  };
+
+  // Enviar Proposta via WhatsApp
+  const handleSendWhatsApp = () => {
     if (!cliente?.telefone) {
-      toast.error('Cliente sem telefone cadastrado');
+      toast.error('Cliente sem telefone cadastrado.');
       return;
     }
-    
-    let msg = `*Proposta Comercial - OS #${String(os.numero).padStart(4, '0')}*\n`;
-    msg += `🚗 Veículo: ${carro?.marca} ${carro?.modelo} - ${carro?.placa}\n\n`;
-    msg += `*Resumo do Orçamento:* \n`;
-    if (proposta.itensPecas.length > 0) msg += `- Peças: R$ ${totalPecas.toFixed(2)}\n`;
-    if (proposta.itensServicos.length > 0) msg += `- Serviços: R$ ${totalServicos.toFixed(2)}\n`;
-    msg += `\n*TOTAL: R$ ${total.toFixed(2)}*\n\n`;
-    msg += `Pode nos confirmar a aprovação por aqui? Obrigado!`;
-    
+
+    const numOS = String(os.numero || os.id.slice(0, 4)).padStart(4, '0');
+    let msg = `*Ordem de Serviço nº ${numOS}* - ${config.nome || 'Oficina'}\n`;
+    msg += `------------------------------------\n`;
+    msg += `👤 *Cliente:* ${cliente?.nome || 'Prezado(a)'}\n`;
+    msg += `🚗 *Veículo:* ${carro?.marca || ''} ${carro?.modelo || ''} - Placa: *${carro?.placa || ''}*\n`;
+    msg += `📋 *Responsável:* ${responsavelComercial}\n\n`;
+
+    if (servicos.length > 0) {
+      msg += `*SERVIÇOS:*\n`;
+      servicos.forEach(s => {
+        msg += `• ${s.descricao} (${s.quantidade}x) - R$ ${formatBRL(s.quantidade * (s.valorUnitario || 0))}\n`;
+      });
+      msg += `*Total Serviços:* R$ ${formatBRL(totalServicos)}\n\n`;
+    }
+
+    if (pecas.length > 0) {
+      msg += `*PEÇAS:*\n`;
+      pecas.forEach(p => {
+        msg += `• ${p.descricao} (${p.quantidade}x) - R$ ${formatBRL(p.quantidade * (p.valorUnitario || 0))}\n`;
+      });
+      msg += `*Total Peças:* R$ ${formatBRL(totalPecas)}\n\n`;
+    }
+
+    msg += `💰 *VALOR TOTAL: R$ ${formatBRL(totalGeral)}*\n`;
+    msg += `------------------------------------\n`;
+    msg += `Olá ${cliente.nome.split(' ')[0]}! Aqui está o orçamento detalhado do seu veículo. Pode nos confirmar a aprovação dos serviços? Obrigado!`;
+
     const phone = cliente.telefone.replace(/\D/g, '');
     window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
+  const numeroOSFormatado = String(os.numero || os.id.slice(0, 4)).padStart(4, '0');
+  const statusOSFormatado = os.statusId === 'wf_orcamento' ? 'Orçamento'
+    : os.statusId === 'wf_finalizado' ? 'Finalizada'
+    : os.statusId === 'wf_liberado' ? 'Aprovada'
+    : 'Em Serviço';
+
   return (
-    <div>
-      <div className="flex items-center gap-3 mb-4 print:hidden">
-        <button onClick={onClose} className="text-sm text-primary hover:underline flex items-center gap-1"><ArrowLeft className="w-4 h-4" /> Voltar</button>
-        <div className="flex-1" />
-        <button onClick={enviarWhatsApp} className="touch-button flex items-center gap-2 px-4 py-2.5 bg-status-success text-white rounded-xl font-bold text-sm"><MessageSquare className="w-4 h-4" /> WhatsApp</button>
-        <button onClick={handlePrint} className="touch-button flex items-center gap-2 px-4 py-2.5 bg-primary text-white rounded-xl font-bold text-sm"><Printer className="w-4 h-4" /> Imprimir</button>
+    <div className="space-y-6 animate-in fade-in duration-300">
+      
+      {/* BARRA SUPERIOR DE AÇÕES (Oculta na Impressão) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onClose}
+            className="p-2.5 rounded-xl border border-border text-foreground hover:bg-muted transition-colors flex items-center gap-2 text-xs font-bold"
+          >
+            <ArrowLeft className="w-4 h-4" /> Voltar
+          </button>
+          <div>
+            <h2 className="text-sm font-black text-foreground uppercase tracking-tight flex items-center gap-2">
+              <FileText className="w-4 h-4 text-primary" /> Ordem de Serviço nº {numeroOSFormatado}
+            </h2>
+            <p className="text-[11px] text-muted-foreground">
+              Visualização formal para impressão e assinatura digital
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Assinatura do Cliente */}
+          <button
+            onClick={() => setSignatureModal({
+              open: true,
+              type: 'cliente',
+              title: 'Coletar Assinatura do Cliente',
+              name: cliente?.nome || 'Cliente Consumidor',
+              role: 'Cliente'
+            })}
+            className="px-3.5 py-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-xs font-bold flex items-center gap-1.5 hover:bg-blue-500/20 transition-all"
+          >
+            <Pen className="w-3.5 h-3.5" />
+            {os.assinaturaClienteUrl ? 'Reassinar (Cliente)' : 'Assinar (Cliente)'}
+          </button>
+
+          {/* Assinatura do Responsável */}
+          <button
+            onClick={() => setSignatureModal({
+              open: true,
+              type: 'responsavel',
+              title: 'Assinatura do Responsável Comercial',
+              name: responsavelComercial,
+              role: 'Comercial / Atendimento'
+            })}
+            className="px-3.5 py-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-xs font-bold flex items-center gap-1.5 hover:bg-purple-500/20 transition-all"
+          >
+            <Pen className="w-3.5 h-3.5" />
+            {os.assinaturaResponsavelUrl ? 'Reassinar (Responsável)' : 'Assinar (Responsável)'}
+          </button>
+
+          {/* WhatsApp */}
+          <button
+            onClick={handleSendWhatsApp}
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all"
+          >
+            <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
+          </button>
+
+          {/* Imprimir */}
+          <button
+            onClick={handlePrint}
+            className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-md shadow-primary/20 transition-all"
+          >
+            <Printer className="w-4 h-4" /> Imprimir / PDF
+          </button>
+        </div>
       </div>
 
-      <div className="bg-white text-black p-8 shadow-xl border border-border rounded-xl print:shadow-none print:border-0 print:p-0">
-        <div className="text-center border-b-2 border-primary pb-6 mb-6">
-          <h1 className="text-2xl font-black tracking-tight">{config.nome}</h1>
-          <p className="text-[10px] text-muted-foreground uppercase font-bold">Orçamento / Proposta Comercial #{String(os.numero).padStart(4, '0')}</p>
+      {/* DOCUMENTO FORMAL (ESTILO DA IMAGEM OFICIAL) */}
+      <div 
+        id="proposta-documento-oficial"
+        className="bg-white text-slate-900 p-8 sm:p-12 shadow-2xl border border-slate-200 rounded-3xl max-w-[1100px] mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight"
+      >
+        
+        {/* 1. CABEÇALHO COM LOGO, DADOS DA OFICINA E NÚMERO DA OS */}
+        <div className="flex flex-col sm:flex-row items-start justify-between gap-6 pb-6 border-b border-slate-900">
+          
+          {/* Logo e Dados da Oficina */}
+          <div className="flex items-center gap-5">
+            {config.logoUrl ? (
+              <img 
+                src={config.logoUrl} 
+                alt="Logo Oficina" 
+                className="w-28 h-20 object-contain rounded-xl"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="w-28 h-20 bg-slate-900 text-white rounded-2xl flex flex-col items-center justify-center p-2 text-center shadow-md">
+                <Wrench className="w-7 h-7 text-primary mb-1" />
+                <span className="text-[10px] font-black uppercase tracking-tight leading-none">{config.nome || 'OFICINA'}</span>
+                <span className="text-[8px] text-slate-400 uppercase font-bold tracking-widest mt-0.5">Auto Service</span>
+              </div>
+            )}
+
+            <div className="space-y-1 text-[12px] text-slate-800">
+              <h1 className="text-base font-black text-slate-900 uppercase tracking-tight">
+                {config.nome || 'MAZINHO CAR SERVICE'}
+              </h1>
+              <p className="font-semibold text-slate-700">
+                <span className="font-bold text-slate-900">CPF/CNPJ:</span> {config.cnpj || '07.045.964/0001-03'}
+              </p>
+              <p className="text-slate-700">
+                <span className="font-bold text-slate-900">Endereço:</span> {config.endereco || 'Rua João Alvarenga, 612'}, {config.cidade || 'Barra Mansa'} - {config.estado || 'RJ'}
+              </p>
+              <p className="text-slate-700">
+                <span className="font-bold text-slate-900">E-mail:</span> {config.email || 'oficina.atendimento@gmail.com'}
+              </p>
+              <p className="text-slate-700">
+                <span className="font-bold text-slate-900">Contato:</span> {config.telefone || '(24) 99989-0127'}
+              </p>
+            </div>
+          </div>
+
+          {/* Número da OS e Status */}
+          <div className="text-left sm:text-right self-start space-y-1">
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+              Ordem de Serviço nº {numeroOSFormatado}
+            </h2>
+            <p className="text-sm font-bold text-slate-600 uppercase tracking-wide">
+              {statusOSFormatado}
+            </p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-8 mb-8 text-sm">
+        {/* 2. META BAR (RESPONSÁVEL, DATA ABERTURA, DATA ÚLTIMA EDIÇÃO) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 py-2.5 border-b border-slate-900 text-[11px] font-bold text-slate-800">
           <div>
-            <p className="text-[10px] font-black text-muted-foreground uppercase mb-1">Cliente</p>
-            <p className="font-bold">{cliente?.nome || '---'}</p>
-            <p className="text-xs text-muted-foreground">{cliente?.telefone}</p>
+            <span className="text-slate-900 font-extrabold uppercase">Responsável:</span> {responsavelComercial}
           </div>
-          <div>
-            <p className="text-[10px] font-black text-muted-foreground uppercase mb-1">Veículo</p>
-            <p className="font-bold">{carro?.marca} {carro?.modelo} — {carro?.ano}</p>
-            <p className="text-xs font-mono">{carro?.placa}</p>
+          <div className="sm:text-center">
+            <span className="text-slate-900 font-extrabold uppercase">Data de abertura:</span> {formatDateTime(os.dataCriacao || os.dataAbertura)}
+          </div>
+          <div className="sm:text-right">
+            <span className="text-slate-900 font-extrabold uppercase">Data da Última Edição:</span> {formatDateTime(os.dataAtualizacao || os.dataFinalizacao)}
           </div>
         </div>
 
-        {proposta.itensPecas.length > 0 && (
-          <div className="mb-6">
-            <h3 className="text-[10px] font-black text-primary uppercase tracking-widest mb-3">Peças e Componentes</h3>
-            <table className="w-full text-xs">
+        {/* 3. DADOS DO CLIENTE */}
+        <div className="py-4 border-b border-slate-200 space-y-2">
+          <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide">
+            Dados do Cliente
+          </h3>
+          
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-1.5 gap-x-4 text-[12px] text-slate-800">
+            <div className="sm:col-span-2">
+              <span className="font-bold text-slate-900">Nome:</span> {cliente?.nome || 'Cliente Balcão'}
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">CPF/CNPJ:</span> {cliente?.cpfCnpj || '091.641.087-08'}
+            </div>
+            <div className="sm:col-span-2">
+              <span className="font-bold text-slate-900">Endereço:</span> {cliente?.endereco || 'Rua José Lourenço da Fonseca, 32, Vale do Paraíba, Barra Mansa - RJ'}
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">Celular/Telefone:</span> {cliente?.telefone || '(24) 9 8869-9040'}
+            </div>
+            <div className="sm:col-span-3">
+              <span className="font-bold text-slate-900">E-mail:</span> {cliente?.email || '—'}
+            </div>
+          </div>
+        </div>
+
+        {/* 4. DADOS DO VEÍCULO */}
+        <div className="py-4 border-b border-slate-300 space-y-2">
+          <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide">
+            Dados do Veículo
+          </h3>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-1.5 gap-x-4 text-[12px] text-slate-800">
+            <div>
+              <span className="font-bold text-slate-900">Placa:</span> <span className="font-mono font-bold uppercase">{carro?.placa || os.placa || 'LPS-2230'}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">Modelo:</span> {carro?.modelo || 'KA'}
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">Marca:</span> {carro?.marca || 'FORD'}
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-900">Cor:</span> {carro?.cor || 'Prata'}
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">Ano do Modelo:</span> {carro?.ano || '2011'}
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">KM rodados:</span> <span className="font-mono font-bold">{checkIn?.kmEntrada || carro?.km || 94260} km</span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-900">Motor:</span> {carro?.motorizacao || '1.0'}
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">Combustível:</span> {carro?.combustivel || 'Flex'}
+            </div>
+            <div>
+              <span className="font-bold text-slate-900">Chassi:</span> <span className="font-mono text-[11px]">{carro?.chassi || '9BFZK53A4BB217440'}</span>
+            </div>
+
+            <div className="col-span-2 sm:col-span-3 pt-1 text-[11px] text-slate-600">
+              <span className="font-bold text-slate-900">Descrição:</span> {carro?.marca || 'FORD'} - {carro?.modelo || 'KA'} - {carro?.ano || '2011'} - {carro?.combustivel || 'Alcool/Gasolina'}
+            </div>
+          </div>
+        </div>
+
+        {/* 5. TABELA DE SERVIÇOS */}
+        {servicos.length > 0 && (
+          <div className="mt-6 space-y-2">
+            <table className="w-full text-xs border-collapse">
               <thead>
-                <tr className="border-b-2 border-gray-100 text-left">
-                  <th className="py-2">Descrição</th>
-                  <th className="py-2 text-center">Qtd</th>
-                  <th className="py-2 text-right">Unitário</th>
-                  <th className="py-2 text-right">Subtotal</th>
+                <tr className="bg-slate-700 text-white font-bold text-left">
+                  <th className="py-2.5 px-3 uppercase tracking-wide">Serviços</th>
+                  <th className="py-2.5 px-3 text-center uppercase tracking-wide w-24">Quantidade</th>
+                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-32">Preço Unitário</th>
+                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-32">Preço Total</th>
                 </tr>
               </thead>
-              <tbody>
-                {proposta.itensPecas.map(item => (
-                  <tr key={item.id} className="border-b border-gray-50">
-                    <td className="py-2">{item.descricao} <span className="text-[8px] opacity-60">({QUALIDADE_LABELS[item.qualidade || '']})</span></td>
-                    <td className="py-2 text-center">{item.quantidade}</td>
-                    <td className="py-2 text-right font-mono">R$ {item.valorFinal.toFixed(2)}</td>
-                    <td className="py-2 text-right font-mono font-bold">R$ {(item.valorFinal * item.quantidade).toFixed(2)}</td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-slate-200">
+                {servicos.map((s, idx) => {
+                  const subTotal = s.quantidade * (s.valorUnitario || 0);
+                  return (
+                    <tr key={s.id || idx} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
+                        <span className="text-slate-600 text-sm">⚙️</span>
+                        <span>{s.descricao}</span>
+                      </td>
+                      <td className="py-3 px-3 text-center font-bold text-slate-800">{s.quantidade} un.</td>
+                      <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(s.valorUnitario || 0)}</td>
+                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
 
-        {proposta.itensServicos.length > 0 && (
-          <div className="mb-8">
-            <h3 className="text-[10px] font-black text-primary uppercase tracking-widest mb-3">Mão de Obra e Serviços</h3>
-            <table className="w-full text-xs">
+        {/* 6. TABELA DE PEÇAS */}
+        {pecas.length > 0 && (
+          <div className="mt-6 space-y-2">
+            <table className="w-full text-xs border-collapse">
               <thead>
-                <tr className="border-b-2 border-gray-100 text-left">
-                  <th className="py-2">Descrição</th>
-                  <th className="py-2 text-center">Qtd</th>
-                  <th className="py-2 text-right">Unitário</th>
-                  <th className="py-2 text-right">Subtotal</th>
+                <tr className="bg-slate-700 text-white font-bold text-left">
+                  <th className="py-2.5 px-3 uppercase tracking-wide">Peças</th>
+                  <th className="py-2.5 px-3 uppercase tracking-wide">Descrição</th>
+                  <th className="py-2.5 px-3 text-center uppercase tracking-wide w-20">Quantidade</th>
+                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Preço Unitário</th>
+                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Desconto Unitário</th>
+                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Preço Total</th>
                 </tr>
               </thead>
-              <tbody>
-                {proposta.itensServicos.map(s => (
-                  <tr key={s.id} className="border-b border-gray-50">
-                    <td className="py-2">{s.descricao}</td>
-                    <td className="py-2 text-center">{s.quantidade}</td>
-                    <td className="py-2 text-right font-mono">R$ {s.valorFinal.toFixed(2)}</td>
-                    <td className="py-2 text-right font-mono font-bold">R$ {(s.valorFinal * s.quantidade).toFixed(2)}</td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-slate-200">
+                {pecas.map((p, idx) => {
+                  const subTotal = p.quantidade * (p.valorUnitario || 0);
+                  return (
+                    <tr key={p.id || idx} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
+                        <span className="text-slate-600 text-sm">🔧</span>
+                        <span>{p.descricao}</span>
+                      </td>
+                      <td className="py-3 px-3 text-slate-500 text-[11px]">—</td>
+                      <td className="py-3 px-3 text-center font-bold text-slate-800">{p.quantidade} un.</td>
+                      <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(p.valorUnitario || 0)}</td>
+                      <td className="py-3 px-3 text-right font-mono text-slate-500">0,00</td>
+                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
 
-        <div className="border-t-4 border-primary pt-4 flex justify-between items-center mb-12">
-          <span className="text-sm font-black uppercase tracking-widest">Valor Total da Proposta</span>
-          <span className="text-2xl font-black font-mono">R$ {total.toFixed(2)}</span>
+        {/* 7. RESUMO DE VALORES E TOTAIS (IDÊNTICO À IMAGEM) */}
+        <div className="mt-8 pt-4 border-t border-b border-dotted border-slate-400 grid grid-cols-1 sm:grid-cols-3 gap-4 pb-4">
+          <div>
+            <span className="text-xs font-bold text-slate-800 block">Valor Total dos Serviços</span>
+            <span className="text-xs font-bold text-slate-900">
+              Valor total: <span className="font-mono">{formatBRL(totalServicos)}</span>
+            </span>
+          </div>
+
+          <div>
+            <span className="text-xs font-bold text-slate-800 block">Valor Total das Peças</span>
+            <span className="text-xs font-bold text-slate-900">
+              Valor total: <span className="font-mono">{formatBRL(totalPecas)}</span>
+            </span>
+          </div>
+
+          <div>
+            <span className="text-xs font-black text-slate-900 block uppercase">Valor Total Serviços + Peças</span>
+            <span className="text-sm font-black text-slate-900 font-mono">
+              Valor total: R$ {formatBRL(totalGeral)}
+            </span>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-12 mt-12 text-center">
-          <div className="border-t border-gray-300 pt-2">
-            <p className="text-[9px] font-bold">Assinatura do Cliente</p>
+        {/* Observações e Condições de Garantia se houver */}
+        {os.observacoes && (
+          <div className="mt-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+            <span className="font-bold text-slate-900 uppercase block mb-1">Observações Gerais:</span>
+            {os.observacoes}
           </div>
-          <div className="border-t border-gray-300 pt-2">
-            <p className="text-[9px] font-bold">Assinatura do Responsável</p>
+        )}
+
+        {/* 8. SEÇÃO DE ASSINATURAS (CLIENTE E RESPONSÁVEL COMERCIAL) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-12 mt-16 pt-4">
+          
+          {/* Assinatura do Cliente */}
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+              {os.assinaturaClienteUrl ? (
+                <div className="relative group">
+                  <img 
+                    src={os.assinaturaClienteUrl} 
+                    alt="Assinatura Cliente" 
+                    className="max-h-16 max-w-full object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleClearSignature('cliente')}
+                    className="absolute -top-3 -right-3 p-1 bg-rose-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                    title="Remover assinatura"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSignatureModal({
+                    open: true,
+                    type: 'cliente',
+                    title: 'Assinatura do Cliente',
+                    name: cliente?.nome || 'Cliente Consumidor',
+                    role: 'Cliente'
+                  })}
+                  className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                >
+                  <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-0.5">
+              <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
+                Assinatura do Cliente
+              </p>
+              <p className="text-xs font-bold text-slate-800">
+                {cliente?.nome || 'Claudey Mariano'}
+              </p>
+              {cliente?.cpfCnpj && (
+                <p className="text-[10px] text-slate-600 font-mono">
+                  CPF/CNPJ: {cliente.cpfCnpj}
+                </p>
+              )}
+              {os.assinaturaClienteData && (
+                <p className="text-[9px] text-emerald-600 font-bold">
+                  Assinado digitalmente em {formatDateTime(os.assinaturaClienteData)}
+                </p>
+              )}
+            </div>
           </div>
+
+          {/* Assinatura do Responsável Comercial */}
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+              {os.assinaturaResponsavelUrl ? (
+                <div className="relative group">
+                  <img 
+                    src={os.assinaturaResponsavelUrl} 
+                    alt="Assinatura Responsável" 
+                    className="max-h-16 max-w-full object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleClearSignature('responsavel')}
+                    className="absolute -top-3 -right-3 p-1 bg-rose-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                    title="Remover assinatura"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSignatureModal({
+                    open: true,
+                    type: 'responsavel',
+                    title: 'Assinatura do Responsável Comercial',
+                    name: responsavelComercial,
+                    role: 'Comercial / Atendimento'
+                  })}
+                  className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                >
+                  <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-0.5">
+              <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
+                Assinatura do Responsável
+              </p>
+              <p className="text-xs font-bold text-slate-800 uppercase">
+                {responsavelComercial}
+              </p>
+              <p className="text-[10px] text-slate-600">
+                Comercial / Atendimento
+              </p>
+              {os.assinaturaResponsavelData && (
+                <p className="text-[9px] text-purple-600 font-bold">
+                  Assinado digitalmente em {formatDateTime(os.assinaturaResponsavelData)}
+                </p>
+              )}
+            </div>
+          </div>
+
         </div>
+
       </div>
+
+      {/* MODAL DE ASSINATURA DIGITAL (CANVAS TOUCH / CANETA / MOUSE) */}
+      <SignaturePadModal
+        isOpen={signatureModal.open}
+        onClose={() => setSignatureModal(prev => ({ ...prev, open: false }))}
+        onSave={handleSaveSignature}
+        title={signatureModal.title}
+        signeeName={signatureModal.name}
+        signeeRole={signatureModal.role}
+      />
+
     </div>
   );
 }

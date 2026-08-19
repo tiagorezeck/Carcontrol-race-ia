@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { 
   TrendingUp, ShoppingBag, Users, Package, AlertCircle, 
-  HardHat, BarChart3, PieChart, Calendar, LayoutDashboard
+  HardHat, BarChart3, PieChart, Calendar, LayoutDashboard, Megaphone
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PeriodFilter, getDateRange, type PeriodoPreset } from '@/components/financeiro/PeriodFilter';
@@ -122,12 +122,21 @@ const ComercialPage = ({ externalDates }: Props) => {
           <div>
             <h1 className="text-xl font-black text-foreground">Gestão de Vendas</h1>
             {!externalDates && (
-               <button 
-                onClick={() => navigate('/dashboard?tab=commercial')}
-                className="text-[10px] font-black text-primary hover:underline uppercase flex items-center gap-1 mt-1"
-               >
-                <LayoutDashboard className="w-3 h-3" /> Voltar ao Dashboard BI
-              </button>
+              <div className="flex items-center gap-3 mt-1">
+                <button 
+                  onClick={() => navigate('/dashboard?tab=commercial')}
+                  className="text-[10px] font-black text-primary hover:underline uppercase flex items-center gap-1"
+                >
+                  <LayoutDashboard className="w-3 h-3" /> Voltar ao Dashboard BI
+                </button>
+                <span className="text-muted-foreground text-xs">•</span>
+                <button 
+                  onClick={() => navigate('/marketing')}
+                  className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 hover:underline uppercase flex items-center gap-1"
+                >
+                  <Megaphone className="w-3 h-3" /> Marketing & Tráfego Pago
+                </button>
+              </div>
             )}
           </div>
         </div>

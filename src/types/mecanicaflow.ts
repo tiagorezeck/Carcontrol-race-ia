@@ -14,6 +14,7 @@ export interface Usuario {
   ativo: boolean;
   criadoEm: string;
   telefone?: string;
+  dataNascimento?: string; // Data de Nascimento (YYYY-MM-DD)
   especialidade?: string;
   comissaoServico?: number;
   comissaoPeca?: number;
@@ -200,6 +201,12 @@ export interface OrdemServico {
   valorNotaFiscal?: number;
   cotacoesFornecedores?: CotacaoItemFornecedor[];
   diagnosticoChecklist?: DiagnosticoChecklist;
+  assinaturaClienteUrl?: string;
+  assinaturaClienteData?: string;
+  assinaturaResponsavelUrl?: string;
+  assinaturaResponsavelData?: string;
+  responsavelComercialNome?: string;
+  responsavelComercialId?: string;
 }
 
 export type ClassificacaoChecklist = 'ok' | 'atencao' | 'recomendar' | 'critico' | 'na' | 'nao_verificado';
@@ -902,6 +909,27 @@ export interface MecanicaFlowData {
   historicoMetas?: import('./cometRace').HistoricoMetasDia[];
   metasFinanceiras?: import('./metasFinanceiras').MetaFinanceira[];
   fechamentosMes?: import('./metasFinanceiras').FechamentoMesFinanceiro[];
+  campanhasMarketing?: import('./marketing').CampanhaMarketing[];
+  linksMarketing?: import('./marketing').LinkWhatsAppRastreavel[];
+  sugestoesIAMarketing?: import('./marketing').SugestaoIAMarketing[];
+  rhOcorrencias?: RHOcorrencia[];
+}
+
+export type TipoRHOcorrencia = 'falta_injustificada' | 'falta_justificada' | 'atraso' | 'ferias' | 'atestado' | 'hora_extra';
+
+export interface RHOcorrencia {
+  id: string;
+  colaboradorId: string;
+  colaboradorNome: string;
+  tipo: TipoRHOcorrencia;
+  dataInicio: string; // YYYY-MM-DD
+  dataFim?: string; // YYYY-MM-DD para ferias/licença
+  minutosAtraso?: number;
+  horasExtras?: number;
+  motivo?: string;
+  observacao?: string;
+  status?: 'pendente' | 'confirmado' | 'abonado';
+  dataRegistro: string;
 }
 
 export type MecanicaflowData = MecanicaFlowData;

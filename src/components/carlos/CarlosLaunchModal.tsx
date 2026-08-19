@@ -2,8 +2,9 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   X, Mic, MicOff, Sparkles, Save, Loader2, Bot, ArrowDownLeft, ArrowUpRight, ArrowRightLeft,
   Car, CheckCircle2, DollarSign, Tag, Building2, CreditCard, MessageSquare,
-  Percent, TrendingUp, Repeat, Zap, Calendar as CalendarIcon, User, Camera, Upload
+  Percent, TrendingUp, Repeat, Zap, Calendar as CalendarIcon, User, Camera, Upload, Trash2
 } from 'lucide-react';
+import { format } from 'date-fns';
 import { useApp } from '@/contexts/AppContext';
 import { CameraViewfinder } from '@/components/checkin/CameraViewfinder';
 import { 
@@ -13,6 +14,7 @@ import {
   type FinancialDraftExt 
 } from '@/services/carlosAssistant';
 import type { Despesa, Venda, FormaPagamento, Favorecido, FavorecidoPagamentoHistorico } from '@/types/mecanicaflow';
+import type { CashFlowRecord } from '@/types/cashflow';
 import { toast } from 'sonner';
 import { SearchableCombobox, type ComboboxOption } from '@/components/ui/SearchableCombobox';
 import { QuickFavorecidoModal } from '@/components/cadastros/QuickFavorecidoModal';
@@ -25,7 +27,11 @@ export interface CarlosLaunchModalProps {
   initialText?: string;
   initialStep?: 'input' | 'review';
   defaultType?: 'saida' | 'entrada' | 'transferencia';
+  initialType?: 'saida' | 'entrada' | 'transferencia';
   title?: string;
+  editingRecord?: CashFlowRecord | null;
+  record?: CashFlowRecord | null;
+  onDeleteRecord?: (record: CashFlowRecord) => void;
 }
 
 export function CarlosLaunchModal({
@@ -34,11 +40,18 @@ export function CarlosLaunchModal({
   initialText = '',
   initialStep = 'input',
   defaultType = 'saida',
-  title = 'FIN - Lançamento Rápido IA'
+  initialType,
+  title = 'FIN - Lançamento Rápido IA',
+  editingRecord,
+  record,
+  onDeleteRecord
 }: CarlosLaunchModalProps) {
   const { data, setData } = useApp();
+  const activeRecord = editingRecord || record || null;
+  const isEditMode = Boolean(activeRecord);
+  const effectiveDefaultType = initialType || defaultType;
   
-  const [step, setStep] = useState<'input' | 'review' | 'success'>(initialStep);
+  const [step, setStep] = useState<'input' | 'review' | 'success'>(isEditMode ? 'review' : initialStep);
   const [inputText, setInputText] = useState(initialText);
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -270,29 +283,90 @@ export function CarlosLaunchModal({
     }
   }, [initialText]);
 
+  // Normaliza a forma de pagamento para string legível
+  const mapPaymentMethodToDisplay = (methodStr?: string): string => {
+    const lower = (methodStr || '').toLowerCase();
+    if (lower.includes('crediario') || lower.includes('crediário') || lower.includes('fiado')) return 'Crediário (Fornecedor)';
+    if (lower.includes('pix')) return 'Pix';
+    if (lower.includes('debito') || lower.includes('débito')) return 'Cartão de Débito';
+    if (lower.includes('credito') || lower.includes('crédito')) return 'Cartão de Crédito';
+    if (lower.includes('boleto')) return 'Boleto';
+    if (lower.includes('transfer')) return 'Transferência Bancária';
+    if (lower.includes('dinheiro') || lower.includes('vista')) return 'À vista (Dinheiro)';
+    return methodStr || 'Boleto';
+  };
+
   // Reseta o estado apenas quando o modal for aberto (transição de fechado para aberto)
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
-      setStep(initialStep);
+      setStep(isEditMode ? 'review' : initialStep);
       setInputText(initialText || '');
       setUnregisteredContact('');
       setBypassDuplicateWarning(false);
       setBypassOverdraftWarning(false);
-      setDraft({
-        type: defaultType,
-        amount: 0,
-        description: '',
-        contact: '',
-        person: 'Administrador (Gerente)',
-        categoryId: '',
-        toAccountId: data.contasBancarias?.[0]?.id || 'acc_1',
-        paymentMethod: 'Boleto',
-        date: new Date().toISOString().split('T')[0],
-        installments: 1,
-        status: 'confirmado'
-      });
+
+      if (activeRecord) {
+        const isDespesa = activeRecord.sourceType === 'despesa' || (typeof activeRecord.Valor === 'number' && activeRecord.Valor < 0);
+        const isTransferencia = activeRecord.sourceType === 'transferencia' || 
+          (activeRecord.Categoria || '').toLowerCase().includes('transferência') || 
+          (activeRecord.Descrição || '').toLowerCase().includes('transferência');
+        
+        const recType: 'saida' | 'entrada' | 'transferencia' = isTransferencia ? 'transferencia' : isDespesa ? 'saida' : 'entrada';
+        
+        const matchedPlano = (data.planoContas || []).find(
+          p => p.codigo === activeRecord.Categoria || p.nome?.toLowerCase() === activeRecord.Categoria?.toLowerCase()
+        );
+        
+        const matchedConta = (data.contasBancarias || []).find(
+          c => c.id === activeRecord.Conta || c.nome?.toLowerCase() === activeRecord.Conta?.toLowerCase() || c.label?.toLowerCase() === activeRecord.Conta?.toLowerCase()
+        );
+
+        let dateStr = new Date().toISOString().split('T')[0];
+        if (activeRecord.DataParsed) {
+          try {
+            dateStr = format(new Date(activeRecord.DataParsed), 'yyyy-MM-dd');
+          } catch {
+            // keep fallback
+          }
+        }
+
+        const isConfirmed = (activeRecord.Status || '').toLowerCase().includes('realizado') ||
+          (activeRecord.Situação || '').toLowerCase().includes('quitad') ||
+          (activeRecord.Status || '').toLowerCase().includes('pago') ||
+          (activeRecord.Status || '').toLowerCase().includes('concluid');
+
+        setDraft({
+          type: recType,
+          amount: Math.abs(activeRecord.Valor || 0),
+          description: activeRecord.Descrição || '',
+          contact: activeRecord.Cliente || '',
+          person: 'Administrador (Gerente)',
+          categoryId: matchedPlano?.codigo || activeRecord.Categoria || '',
+          categoryLabel: matchedPlano?.nome || activeRecord.Categoria || '',
+          toAccountId: matchedConta?.id || data.contasBancarias?.[0]?.id || 'acc_1',
+          accountLabel: matchedConta?.nome || matchedConta?.label || activeRecord.Conta || '',
+          paymentMethod: mapPaymentMethodToDisplay(activeRecord.FormaPagamento),
+          date: dateStr,
+          installments: 1,
+          status: isConfirmed ? 'confirmado' : 'planejado'
+        });
+      } else {
+        setDraft({
+          type: effectiveDefaultType,
+          amount: 0,
+          description: '',
+          contact: '',
+          person: 'Administrador (Gerente)',
+          categoryId: '',
+          toAccountId: data.contasBancarias?.[0]?.id || 'acc_1',
+          paymentMethod: 'Boleto',
+          date: new Date().toISOString().split('T')[0],
+          installments: 1,
+          status: 'confirmado'
+        });
+      }
     } else if (!isOpen && prevIsOpenRef.current) {
-      setStep(initialStep);
+      setStep(isEditMode ? 'review' : initialStep);
       setInputText('');
       setUnregisteredContact('');
       setBypassDuplicateWarning(false);
@@ -304,7 +378,7 @@ export function CarlosLaunchModal({
       }
     }
     prevIsOpenRef.current = isOpen;
-  }, [isOpen, initialStep, defaultType, initialText, data.contasBancarias, isListening]);
+  }, [isOpen, initialStep, effectiveDefaultType, initialText, data.contasBancarias, isListening, activeRecord, isEditMode, data.planoContas]);
 
   // Reseta os bypasses quando qualquer alteração relevante é feita nos campos de valor/conta/data/tipo
   useEffect(() => {
@@ -770,6 +844,45 @@ export function CarlosLaunchModal({
     }
   };
 
+  // Exclusão de lançamento em modo de edição
+  const handleDeleteRecord = () => {
+    if (!confirm('Deseja realmente excluir este lançamento do fluxo de caixa?')) return;
+
+    if (onDeleteRecord && activeRecord) {
+      onDeleteRecord(activeRecord);
+      onClose();
+      return;
+    }
+
+    if (activeRecord) {
+      setData(prev => {
+        let updatedVendas = prev.vendas || [];
+        let updatedDespesas = prev.despesas || [];
+        let updatedMovs = prev.movimentacoesCaixa || [];
+
+        if (activeRecord.sourceType === 'venda' && activeRecord.id) {
+          updatedVendas = updatedVendas.filter(v => v.id !== activeRecord.id);
+          updatedMovs = updatedMovs.filter(m => m.referencia !== activeRecord.id && m.id !== activeRecord.id);
+        } else if (activeRecord.sourceType === 'despesa' && activeRecord.id) {
+          updatedDespesas = updatedDespesas.filter(d => d.id !== activeRecord.id);
+          updatedMovs = updatedMovs.filter(m => m.referencia !== activeRecord.id && m.id !== activeRecord.id);
+        } else if (activeRecord.id) {
+          updatedMovs = updatedMovs.filter(m => m.id !== activeRecord.id);
+        }
+
+        return {
+          ...prev,
+          vendas: updatedVendas,
+          despesas: updatedDespesas,
+          movimentacoesCaixa: updatedMovs,
+        };
+      });
+
+      toast.success('Lançamento excluído com sucesso.');
+      onClose();
+    }
+  };
+
   // Salva definitivamente o lançamento e dá baixa na OS se selecionado
   const handleSaveLaunch = () => {
     if (!draft.description || !draft.amount) {
@@ -784,6 +897,170 @@ export function CarlosLaunchModal({
 
     if (isOverdraft && !bypassOverdraftWarning) {
       toast.error('Saldo Insuficiente (Overdraft)! Por favor, marque a opção "Autorizar Saldo Negativo" para confirmar.');
+      return;
+    }
+
+    // Se for modo de edição de um registro existente
+    if (activeRecord) {
+      const isRealized = draft.status === 'confirmado';
+      const formaPagto = mapPaymentMethod(draft.paymentMethod);
+      const plano = (data.planoContas || []).find(p => p.codigo === draft.categoryId);
+      const conta = (data.contasBancarias || []).find(c => c.id === draft.toAccountId);
+      const effectiveAmount = Math.max(
+        0.01,
+        Number((Number(draft.amount) - (Number(draft.discount) || 0) + (Number(draft.interest) || 0)).toFixed(2))
+      );
+
+      setData(prev => {
+        let updatedVendas = [...(prev.vendas || [])];
+        let updatedDespesas = [...(prev.despesas || [])];
+        let updatedMovs = [...(prev.movimentacoesCaixa || [])];
+        const updatedContas = [...(prev.contasBancarias || [])];
+        const updatedFavorecidos = [...(prev.favorecidos && prev.favorecidos.length > 0 ? prev.favorecidos : (prev.destinatarios || []))];
+
+        // Atualização de favorecido
+        const contactTrim = (draft.contact || '').trim();
+        if (contactTrim) {
+          const existingIdx = updatedFavorecidos.findIndex(
+            f => f.nome?.toLowerCase() === contactTrim.toLowerCase()
+          );
+          if (existingIdx >= 0) {
+            updatedFavorecidos[existingIdx] = {
+              ...updatedFavorecidos[existingIdx],
+              categoriaPadraoId: draft.categoryId || updatedFavorecidos[existingIdx].categoriaPadraoId,
+              categoriaPadraoNome: plano?.nome || updatedFavorecidos[existingIdx].categoriaPadraoNome,
+              formaPagamentoPadrao: draft.paymentMethod || updatedFavorecidos[existingIdx].formaPagamentoPadrao,
+              contaBancariaPadraoId: draft.toAccountId || updatedFavorecidos[existingIdx].contaBancariaPadraoId,
+              ultimoValor: effectiveAmount
+            };
+          }
+        }
+
+        if (activeRecord.sourceType === 'venda' && activeRecord.id) {
+          updatedVendas = updatedVendas.map(v => {
+            if (v.id === activeRecord.id) {
+              return {
+                ...v,
+                valorTotal: effectiveAmount,
+                dataVenda: draft.date,
+                formaPagamento: formaPagto,
+                status: isRealized ? 'paga' : 'pendente',
+                clienteNome: draft.contact || v.clienteNome,
+                observacoes: draft.description || v.observacoes,
+                valorRecebido: isRealized ? effectiveAmount : 0
+              };
+            }
+            return v;
+          });
+
+          updatedMovs = updatedMovs.map(m => {
+            if (m.referencia === activeRecord.id || m.id === activeRecord.id) {
+              return {
+                ...m,
+                valor: effectiveAmount,
+                descricao: `Recebimento: ${draft.description}`,
+                data: draft.date,
+                tipo: 'entrada',
+                status: isRealized ? 'realizado' : 'previsto',
+                formaPagamento: formaPagto,
+                banco: conta?.nome || 'Caixa',
+                responsavel: draft.person,
+                categoria: plano?.nome || 'Receitas de Serviços',
+                contaId: draft.toAccountId
+              };
+            }
+            return m;
+          });
+        } else if (activeRecord.sourceType === 'despesa' && activeRecord.id) {
+          updatedDespesas = updatedDespesas.map(d => {
+            if (d.id === activeRecord.id) {
+              return {
+                ...d,
+                valor: effectiveAmount,
+                descricao: draft.description,
+                dataVencimento: draft.date,
+                dataPagamento: isRealized ? draft.date : undefined,
+                pago: isRealized,
+                formaPagamento: formaPagto,
+                categoria: draft.categoryId || plano?.codigo || '3.1.01',
+                fornecedorId: draft.contact,
+                contaId: draft.toAccountId
+              };
+            }
+            return d;
+          });
+
+          updatedMovs = updatedMovs.map(m => {
+            if (m.referencia === activeRecord.id || m.id === activeRecord.id) {
+              return {
+                ...m,
+                valor: effectiveAmount,
+                descricao: `Pagamento: ${draft.description}`,
+                data: draft.date,
+                tipo: 'saida',
+                status: isRealized ? 'realizado' : 'previsto',
+                formaPagamento: formaPagto,
+                banco: conta?.nome || 'Caixa',
+                responsavel: draft.person,
+                categoria: plano?.nome || 'Despesas Gerais',
+                contaId: draft.toAccountId
+              };
+            }
+            return m;
+          });
+        } else if (activeRecord.id) {
+          const tipoFinal = draft.type === 'entrada' ? 'entrada' : draft.type === 'saida' ? 'saida' : 'transferencia';
+          const existsInMov = updatedMovs.some(m => m.id === activeRecord.id);
+          if (existsInMov) {
+            updatedMovs = updatedMovs.map(m => {
+              if (m.id === activeRecord.id) {
+                return {
+                  ...m,
+                  valor: effectiveAmount,
+                  descricao: draft.description,
+                  data: draft.date,
+                  tipo: tipoFinal,
+                  status: isRealized ? 'realizado' : 'previsto',
+                  formaPagamento: formaPagto,
+                  banco: conta?.nome || 'Caixa',
+                  responsavel: draft.person,
+                  categoria: plano?.nome || draft.categoryId || 'Geral',
+                  contaId: draft.toAccountId
+                };
+              }
+              return m;
+            });
+          } else {
+            const newMov = {
+              id: activeRecord.id || crypto.randomUUID(),
+              tipo: tipoFinal as 'entrada' | 'saida' | 'transferencia',
+              status: (isRealized ? 'realizado' : 'previsto') as 'realizado' | 'previsto',
+              descricao: draft.description,
+              valor: effectiveAmount,
+              data: draft.date,
+              formaPagamento: formaPagto,
+              banco: conta?.nome || 'Caixa',
+              categoria: plano?.nome || draft.categoryId || 'Geral',
+              responsavel: draft.contact || draft.person,
+              contaId: draft.toAccountId
+            };
+            updatedMovs = [newMov, ...updatedMovs];
+          }
+        }
+
+        return {
+          ...prev,
+          vendas: updatedVendas,
+          despesas: updatedDespesas,
+          movimentacoesCaixa: updatedMovs,
+          contasBancarias: updatedContas,
+          favorecidos: updatedFavorecidos,
+          destinatarios: updatedFavorecidos
+        };
+      });
+
+      toast.success('Lançamento atualizado com sucesso!');
+      onClose();
       return;
     }
 
@@ -1406,20 +1683,28 @@ export function CarlosLaunchModal({
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-foreground">Lançar Conta (FIN)</h2>
-                <p className="text-[11px] text-muted-foreground">Classificação financeira, favorecido e centro de custo</p>
+                <h2 className="text-base font-bold text-foreground">
+                  {isEditMode ? 'Editar Lançamento (FIN)' : 'Lançar Conta (FIN)'}
+                </h2>
+                <p className="text-[11px] text-muted-foreground">
+                  {isEditMode 
+                    ? 'Alterar classificação contábil, valores, forma de pagamento e favorecido' 
+                    : 'Classificação financeira, favorecido e centro de custo'}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setStep('input')}
-                className="p-1.5 rounded-lg bg-secondary hover:bg-primary/10 hover:text-primary text-muted-foreground transition-colors text-xs font-bold flex items-center gap-1"
-                title="Ditar por voz ou usar IA"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-primary" />
-                <span className="hidden sm:inline">Usar IA / Voz</span>
-              </button>
+              {!isEditMode && (
+                <button
+                  type="button"
+                  onClick={() => setStep('input')}
+                  className="p-1.5 rounded-lg bg-secondary hover:bg-primary/10 hover:text-primary text-muted-foreground transition-colors text-xs font-bold flex items-center gap-1"
+                  title="Ditar por voz ou usar IA"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  <span className="hidden sm:inline">Usar IA / Voz</span>
+                </button>
+              )}
               <button 
                 onClick={onClose}
                 className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
@@ -1922,22 +2207,51 @@ export function CarlosLaunchModal({
             </div>
 
             {/* Actions */}
-            <div className="grid grid-cols-2 gap-3 pt-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="py-3 bg-secondary text-foreground rounded-2xl font-bold text-xs hover:bg-secondary/80 transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveLaunch}
-                className="py-3 bg-primary text-primary-foreground rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-primary/90 transition-all shadow-md"
-              >
-                <Save className="w-4 h-4" /> SALVAR LANÇAMENTO
-              </button>
-            </div>
+            {isEditMode ? (
+              <div className="flex items-center justify-between gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={handleDeleteRecord}
+                  className="py-3 px-4 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all"
+                  title="Excluir Lançamento"
+                >
+                  <Trash2 className="w-4 h-4" /> Excluir
+                </button>
+                <div className="flex gap-2 flex-1 justify-end">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="py-3 px-5 bg-secondary text-foreground rounded-2xl font-bold text-xs hover:bg-secondary/80 transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveLaunch}
+                    className="py-3 px-6 bg-primary text-primary-foreground rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-primary/90 transition-all shadow-md"
+                  >
+                    <Save className="w-4 h-4" /> SALVAR ALTERAÇÕES
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="py-3 bg-secondary text-foreground rounded-2xl font-bold text-xs hover:bg-secondary/80 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveLaunch}
+                  className="py-3 bg-primary text-primary-foreground rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-primary/90 transition-all shadow-md"
+                >
+                  <Save className="w-4 h-4" /> SALVAR LANÇAMENTO
+                </button>
+              </div>
+            )}
 
           </div>
         </div>

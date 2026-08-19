@@ -223,7 +223,17 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
     return () => clearInterval(interval);
   }, [isSimulating, soundEnabled]);
 
-  const handleAddVehicle = (newVehData: any) => {
+  const handleAddVehicle = (newVehData: {
+    clienteId?: string;
+    clienteNome: string;
+    telefone: string;
+    veiculoModelo: string;
+    placa: string;
+    tipoServico: string;
+    valorEstimado: number;
+    mecanicoNome?: string;
+    mecanicoId?: string;
+  }) => {
     const nextNum = data.ordensServico.length > 0 
       ? Math.max(...data.ordensServico.map(o => o.numero)) + 1 
       : 8850;

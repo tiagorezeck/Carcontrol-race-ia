@@ -5,7 +5,7 @@ import {
   X, User, Mail, Lock, Phone, Wrench, Shield, Percent, 
   Upload, Link as LinkIcon, ZoomIn, MoveHorizontal, MoveVertical, 
   RotateCcw, ChevronDown, ChevronUp, Check, ShieldCheck, Sparkles,
-  Target, TrendingUp, Edit3, DollarSign, Clock, CheckCircle2
+  Target, TrendingUp, Edit3, DollarSign, Clock, CheckCircle2, Calendar
 } from 'lucide-react';
 import { MODULOS_SISTEMA } from './AcessoTab';
 import type { Usuario, PerfilUsuario } from '@/types/mecanicaflow';
@@ -24,6 +24,7 @@ export function UsuarioModal({ initialUser, onSave, onClose }: UsuarioModalProps
   const [senha, setSenha] = useState(initialUser?.senha || '');
   const [perfil, setPerfil] = useState<PerfilUsuario>(initialUser?.perfil || 'mecanico');
   const [telefone, setTelefone] = useState(initialUser?.telefone || '');
+  const [dataNascimento, setDataNascimento] = useState(initialUser?.dataNascimento || '');
   const [especialidade, setEspecialidade] = useState(initialUser?.especialidade || '');
   const [comissaoServico, setComissaoServico] = useState<number>(initialUser?.comissaoServico ?? 30);
   const [comissaoPeca, setComissaoPeca] = useState<number>(initialUser?.comissaoPeca ?? 5);
@@ -91,6 +92,7 @@ export function UsuarioModal({ initialUser, onSave, onClose }: UsuarioModalProps
       senha: senha || undefined,
       perfil,
       telefone,
+      dataNascimento,
       especialidade,
       comissaoServico: Number(comissaoServico),
       comissaoPeca: Number(comissaoPeca),
@@ -225,6 +227,19 @@ export function UsuarioModal({ initialUser, onSave, onClose }: UsuarioModalProps
                     onChange={(e) => setTelefone(e.target.value)}
                     placeholder="(24) 99999-9999"
                     className="w-full pl-10 pr-4 py-2.5 bg-secondary/30 border border-border rounded-xl text-sm font-medium focus:outline-none focus:border-primary text-foreground"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1.5">Data de Nascimento (Aniversário RH)</label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-muted-foreground absolute left-3.5 top-3.5" />
+                  <input
+                    type="date"
+                    value={dataNascimento}
+                    onChange={(e) => setDataNascimento(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 bg-secondary/30 border border-border rounded-xl text-sm font-medium focus:outline-none focus:border-primary text-foreground cursor-pointer"
                   />
                 </div>
               </div>

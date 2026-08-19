@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldCheck, Check, Wrench, Calendar, ClipboardCheck, DollarSign, Package, Users, TrendingUp, CalendarClock, BarChart3, LayoutDashboard, Database, Settings, Radio, Layers, Smartphone, RotateCcw, Sparkles, Monitor, ShoppingCart } from 'lucide-react';
+import { ShieldCheck, Check, Wrench, Calendar, ClipboardCheck, DollarSign, Package, Users, TrendingUp, CalendarClock, BarChart3, LayoutDashboard, Database, Settings, Radio, Layers, Smartphone, RotateCcw, Sparkles, Monitor, ShoppingCart, Megaphone } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
 import type { PerfilUsuario } from '@/types/mecanicaflow';
@@ -14,6 +14,7 @@ export const ATALHOS_CABECALHO_CONFIG = [
   { key: 'gestao-a-vista', label: 'TV / Gestão à Vista', desc: 'Painel para TV do Pátio', icon: Monitor, path: '/gestao-a-vista' },
   { key: 'painel', label: 'Kanban do Pátio', desc: 'Quadro Kanban Operacional do Pátio', icon: Wrench, path: '/' },
   { key: 'crm', label: 'CRM / Funil Comercial', desc: 'Leads, WhatsApp e Funil de Vendas', icon: Users, path: '/crm' },
+  { key: 'marketing', label: 'Marketing & Tráfego', desc: 'Campanhas, IA e ROAS de anúncios', icon: Megaphone, path: '/marketing' },
   { key: 'dashboard', label: 'Intelligence Hub / BI', desc: 'Dashboard e Indicadores de Gestão', icon: LayoutDashboard, path: '/dashboard' },
   { key: 'satelite', label: 'Race Control', desc: 'Circuito tático da pista e boxes', icon: Radio, path: '/satelite' },
   { key: 'comercial', label: 'Comercial & Metas', desc: 'Metas e Comissões da Equipe', icon: TrendingUp, path: '/comercial' },
@@ -32,6 +33,7 @@ export const MODULOS_SISTEMA = [
   { key: 'caixa', label: 'Caixa e Vendas Rápidas', desc: 'Recebimentos, faturamento e vendas diretas', icon: DollarSign, categoria: 'comercial' },
   { key: 'estoque', label: 'Estoque de Peças', desc: 'Peças, movimentações e alerta de estoque mínimo', icon: Package, categoria: 'operacional' },
   { key: 'crm', label: 'CRM / Funil Comercial', desc: 'Gestão de leads e negociações de clientes', icon: Users, categoria: 'comercial' },
+  { key: 'marketing', label: 'Marketing & Tráfego Pago', desc: 'Gestão de campanhas, IA de oportunidades, ROAS e links de WhatsApp', icon: Megaphone, categoria: 'comercial' },
   { key: 'comercial', label: 'Comercial & Metas', desc: 'Acompanhamento de metas e comissões da equipe', icon: TrendingUp, categoria: 'comercial' },
   { key: 'pos-venda', label: 'Pós-Venda & Retenção', desc: 'Pesquisa de satisfação e avisos de revisão', icon: CalendarClock, categoria: 'comercial' },
   { key: 'financeiro', label: 'Financeiro & DRE', desc: 'Contas a pagar/receber, fluxo de caixa e DRE', icon: BarChart3, categoria: 'financeiro' },
@@ -43,6 +45,7 @@ export const MODULOS_MOBILE = [
   { key: 'checkin', label: 'Ordem de Serviço & Check-in', desc: 'OS Completa, laudos com fotos, checklist técnico e orçamentos', icon: ClipboardCheck, categoria: 'Operacional' },
   { key: 'satelite', label: 'Race Control / Pista', desc: 'Controle tático da pista, boxes e avanço de carros por toque', icon: Radio, categoria: 'Operacional' },
   { key: 'crm', label: 'CRM & Funil Comercial', desc: 'Leads, conversas WhatsApp, funil de vendas e oportunidades', icon: Users, categoria: 'Comercial' },
+  { key: 'marketing', label: 'Marketing & Campanhas', desc: 'Resultados de anúncios, links de WhatsApp e IA de vendas', icon: Megaphone, categoria: 'Comercial' },
   { key: 'caixa', label: 'Caixa & Vendas Rápidas', desc: 'Recebimento de OS, Pix imediato e PDV balcão', icon: DollarSign, categoria: 'Comercial' },
   { key: 'agenda', label: 'Agenda de Serviços', desc: 'Agendamentos do dia por mecânico e horário', icon: Calendar, categoria: 'Operacional' },
   { key: 'comercial', label: 'Comercial & Metas', desc: 'Metas diárias, ranking de vendas e comissões', icon: TrendingUp, categoria: 'Comercial' },
