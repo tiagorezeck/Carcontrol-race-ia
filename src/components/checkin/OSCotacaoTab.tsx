@@ -111,6 +111,35 @@ export function OSCotacaoTab({
   const [entradaLocal, setEntradaLocal] = useState<number>(selectedOS.entrada || 0);
   const [numeroNFLocal, setNumeroNFLocal] = useState<string>(selectedOS.numeroNF || '');
 
+  // Lista de autopeças/fornecedores cadastrados + padrões das imagens
+  const listaAutopeças = useMemo(() => {
+    const defaultList: Fornecedor[] = [
+      { id: 'forn-1', nome: 'VR BRUNO', telefone: '24993336010' },
+      { id: 'forn-2', nome: 'ENERGY VITOR', telefone: '21995759920' },
+      { id: 'forn-3', nome: 'Nafil Tom', telefone: '24999983956' },
+      { id: 'forn-4', nome: 'ROTATIVO ITALO', telefone: '24998572465' }
+    ];
+
+    const merged = [...data.fornecedores];
+    defaultList.forEach(def => {
+      if (!merged.some(m => m.nome.toLowerCase() === def.nome.toLowerCase())) {
+        merged.push(def);
+      }
+    });
+
+    return merged;
+  }, [data.fornecedores]);
+
+  // Autopeças filtradas pelo campo "Digite nome ou número"
+  const autopeçasFiltradas = useMemo(() => {
+    if (!searchAutodepecas.trim()) return listaAutopeças;
+    const term = searchAutodepecas.toLowerCase();
+    return listaAutopeças.filter(f => 
+      f.nome.toLowerCase().includes(term) || 
+      (f.telefone && f.telefone.includes(term))
+    );
+  }, [listaAutopeças, searchAutodepecas]);
+
   // Modais para Adicionar Item Avulso
   const [showAddServicoModal, setShowAddServicoModal] = useState(false);
   const [showAddPecaModal, setShowAddPecaModal] = useState(false);
@@ -120,6 +149,7 @@ export function OSCotacaoTab({
   const [novoServicoMecanicoId, setNovoServicoMecanicoId] = useState('');
   const [novoServicoPreco, setNovoServicoPreco] = useState(100);
   const [novoServicoQtd, setNovoServicoQtd] = useState(1);
+  const [showServicoSuggestions, setShowServicoSuggestions] = useState(false);
 
   // Form de Nova Peça Avulsa
   const [novaPecaNome, setNovaPecaNome] = useState('');
@@ -135,6 +165,15 @@ export function OSCotacaoTab({
   const cliente = useMemo(() => data.clientes.find(c => c.id === selectedOS.clienteId), [data.clientes, selectedOS.clienteId]);
   const carro = useMemo(() => data.carros.find(c => c.id === selectedOS.carroId), [data.carros, selectedOS.carroId]);
   const checkIn = useMemo(() => data.checkIns.find(c => c.id === selectedOS.checkInId), [data.checkIns, selectedOS.checkInId]);
+
+  const filteredServicosCadastrados = useMemo(() => {
+    if (!novoServicoNome.trim()) return [];
+    const term = novoServicoNome.toLowerCase();
+    return (data.servicos || []).filter(s => 
+      s.nome.toLowerCase().includes(term) || 
+      (s.descricao && s.descricao.toLowerCase().includes(term))
+    );
+  }, [novoServicoNome, data.servicos]);
 
   // Separação de itens em Serviços vs Peças
   const servicoItens = useMemo(() => {
@@ -157,36 +196,26 @@ export function OSCotacaoTab({
     return initial;
   });
 
-  // Autopeças Fixas para Cotação Comparativa
-  const fornecedoresCotação = useMemo(() => [
-    { id: 'forn-1', nome: 'VR BRUNO', fone: '24993336010' },
-    { id: 'forn-2', nome: 'ENERGY VITOR', fone: '21995759920' },
-    { id: 'forn-3', nome: 'Nafil Tom', fone: '24999983956' },
-    { id: 'forn-4', nome: 'ROTATIVO ITALO', fone: '24998572465' }
-  ], []);
+  // Autopeças dinâmicas da O.S. (apenas para quem foi enviado)
+  const fornecedoresCotação = useMemo(() => {
+    const list: { id: string; nome: string; fone?: string }[] = [];
+    const idsVistos = new Set<string>();
 
-  // Preenchimento de preços iniciais estimados para peças sem cotação
-  React.useEffect(() => {
-    let changed = false;
-    const copy = { ...cotacoesMatriz };
-
-    pecaItens.forEach(p => {
-      if (!copy[p.id]) {
-        changed = true;
-        const base = p.valorCusto || 50;
-        copy[p.id] = {
-          'forn-1': Math.round(base * 1.0 * 100) / 100, // VR BRUNO
-          'forn-2': Math.round(base * 0.92 * 100) / 100, // ENERGY VITOR
-          'forn-3': Math.round(base * 1.05 * 100) / 100, // Nafil Tom
-          'forn-4': Math.round(base * 0.96 * 100) / 100, // ROTATIVO ITALO
-        };
-      }
-    });
-
-    if (changed) {
-      setCotacoesMatriz(copy);
+    if (selectedOS.cotacoesFornecedores && selectedOS.cotacoesFornecedores.length > 0) {
+      selectedOS.cotacoesFornecedores.forEach(c => {
+        if (!idsVistos.has(c.fornecedorId)) {
+          idsVistos.add(c.fornecedorId);
+          const f = listaAutopeças.find(item => item.id === c.fornecedorId);
+          list.push({
+            id: c.fornecedorId,
+            nome: c.fornecedorNome || f?.nome || 'Fornecedor',
+            fone: f?.telefone || f?.fone
+          });
+        }
+      });
     }
-  }, [pecaItens]);
+    return list;
+  }, [selectedOS.cotacoesFornecedores, listaAutopeças]);
 
   // Cálculo e Análise da Matriz Comparativa pelo Carlos IA
   const analiseMatriz = useMemo(() => {
@@ -254,6 +283,8 @@ export function OSCotacaoTab({
 
   const handleUpdateMatrizPrice = (itemId: string, fornId: string, val: number) => {
     const safeVal = Math.max(0, val);
+    
+    // 1. Atualizar estado local
     setCotacoesMatriz(prev => ({
       ...prev,
       [itemId]: {
@@ -261,6 +292,24 @@ export function OSCotacaoTab({
         [fornId]: safeVal
       }
     }));
+
+    // 2. Persistir no banco/estado da Ordem de Serviço
+    const currentCotacoes = selectedOS.cotacoesFornecedores || [];
+    const filtered = currentCotacoes.filter(c => !(c.itemOSId === itemId && c.fornecedorId === fornId));
+    const fornObj = listaAutopeças.find(f => f.id === fornId);
+    
+    const updatedCotacoes = [
+      ...filtered,
+      {
+        id: crypto.randomUUID(),
+        itemOSId: itemId,
+        fornecedorId: fornId,
+        fornecedorNome: fornObj ? fornObj.nome : 'Fornecedor',
+        precoCusto: safeVal
+      }
+    ];
+
+    handleUpdateOS(selectedOS.id, { cotacoesFornecedores: updatedCotacoes });
   };
 
   const handleAplicarRateioNaOS = () => {
@@ -323,35 +372,6 @@ export function OSCotacaoTab({
     window.open(`https://wa.me/55${gestorFone}?text=${encodeURIComponent(msg)}`, '_blank');
     toast.success("Abrindo WhatsApp para enviar a análise de cotações do Carlos IA ao Gestor!");
   };
-
-  // Lista de autopeças/fornecedores cadastrados + padrões das imagens
-  const listaAutopeças = useMemo(() => {
-    const defaultList: Fornecedor[] = [
-      { id: 'forn-1', nome: 'VR BRUNO', telefone: '24993336010' },
-      { id: 'forn-2', nome: 'ENERGY VITOR', telefone: '21995759920' },
-      { id: 'forn-3', nome: 'Nafil Tom', telefone: '24999983956' },
-      { id: 'forn-4', nome: 'ROTATIVO ITALO', telefone: '24998572465' }
-    ];
-
-    const merged = [...data.fornecedores];
-    defaultList.forEach(def => {
-      if (!merged.some(m => m.nome.toLowerCase() === def.nome.toLowerCase())) {
-        merged.push(def);
-      }
-    });
-
-    return merged;
-  }, [data.fornecedores]);
-
-  // Autopeças filtradas pelo campo "Digite nome ou número"
-  const autopeçasFiltradas = useMemo(() => {
-    if (!searchAutodepecas.trim()) return listaAutopeças;
-    const term = searchAutodepecas.toLowerCase();
-    return listaAutopeças.filter(f => 
-      f.nome.toLowerCase().includes(term) || 
-      (f.telefone && f.telefone.includes(term))
-    );
-  }, [listaAutopeças, searchAutodepecas]);
 
   // Filtro de Mecânicos
   const mecanicos = useMemo(() => {
@@ -611,6 +631,39 @@ export function OSCotacaoTab({
         const url = `https://wa.me/55${telLimpo}?text=${encodeURIComponent(msg)}`;
         window.open(url, '_blank');
       }
+    });
+
+    // Inicializar cotações na O.S. (com valor de custo 0) e no estado local para as autopeças selecionadas
+    const currentCotacoes = [...(selectedOS.cotacoesFornecedores || [])];
+    selectedAutopeças.forEach(fornId => {
+      const forn = listaAutopeças.find(f => f.id === fornId);
+      pecasParaCotar.forEach(p => {
+        const exists = currentCotacoes.some(c => c.itemOSId === p.id && c.fornecedorId === fornId);
+        if (!exists) {
+          currentCotacoes.push({
+            id: crypto.randomUUID(),
+            itemOSId: p.id,
+            fornecedorId: fornId,
+            fornecedorNome: forn ? forn.nome : 'Fornecedor',
+            precoCusto: 0
+          });
+        }
+      });
+    });
+
+    handleUpdateOS(selectedOS.id, { cotacoesFornecedores: currentCotacoes });
+
+    setCotacoesMatriz(prev => {
+      const copy = { ...prev };
+      selectedAutopeças.forEach(fornId => {
+        pecasParaCotar.forEach(p => {
+          if (!copy[p.id]) copy[p.id] = {};
+          if (copy[p.id][fornId] === undefined) {
+            copy[p.id][fornId] = 0;
+          }
+        });
+      });
+      return copy;
     });
 
     setShowEnviarCotacaoModal(false);
@@ -1892,116 +1945,132 @@ export function OSCotacaoTab({
         )}
 
         {/* Matriz Comparativa de Tabela */}
-        <div className="overflow-x-auto rounded-2xl border border-border">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="bg-secondary/60 text-muted-foreground text-left border-b border-border">
-                <th className="p-3.5 font-black uppercase text-[10px] tracking-wider">Peça / Componente</th>
-                <th className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider w-20">Qtd</th>
-                {fornecedoresCotação.map(f => (
-                  <th key={f.id} className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider w-36 bg-secondary/30">
-                    <div className="flex flex-col items-center justify-center">
-                      <span>{f.nome}</span>
-                      <span className="text-[9px] font-mono text-muted-foreground font-normal">Tel: {f.fone}</span>
-                    </div>
-                  </th>
-                ))}
-                <th className="p-3.5 text-right font-black uppercase text-[10px] tracking-wider w-40 bg-emerald-500/10 text-emerald-600">
-                  Melhor Preço (Rateio)
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {pecaItens.filter(p => !p.desmarcado).map(p => {
-                const melhor = analiseMatriz.menorPrecoPorItem[p.id];
-
-                return (
-                  <tr key={p.id} className="hover:bg-secondary/20 transition-colors">
-                    <td className="p-3.5 font-bold text-foreground uppercase">
-                      {p.descricao}
-                    </td>
-
-                    <td className="p-3.5 text-center font-mono font-bold">
-                      {p.quantidade}x
-                    </td>
-
-                    {fornecedoresCotação.map(f => {
-                      const val = cotacoesMatriz[p.id]?.[f.id] ?? (p.valorCusto || 0);
-                      const isMenor = melhor?.fornId === f.id;
-
-                      return (
-                        <td key={f.id} className={`p-3 text-center transition-all ${isMenor ? 'bg-emerald-500/10 font-black' : ''}`}>
-                          <div className="relative inline-block w-28">
-                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={val || ''}
-                              onChange={e => handleUpdateMatrizPrice(p.id, f.id, Number(e.target.value))}
-                              className={`w-full border rounded-lg pl-6 pr-2 py-1.5 text-center font-mono font-bold text-xs outline-none focus:ring-2 transition-all ${
-                                isMenor 
-                                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 ring-emerald-500/30' 
-                                  : 'bg-secondary/50 border-border text-foreground focus:border-primary'
-                              }`}
-                            />
-                            {isMenor && (
-                              <span className="absolute -top-2 -right-1 text-[10px]" title="Menor Preço desta Peça">⭐</span>
-                            )}
-                          </div>
-                        </td>
-                      );
-                    })}
-
-                    <td className="p-3.5 text-right font-mono font-bold bg-emerald-500/10 text-emerald-600">
-                      {melhor ? (
-                        <div className="flex flex-col items-end">
-                          <span className="text-xs text-emerald-600 font-black">R$ {melhor.preco.toFixed(2)}</span>
-                          <span className="text-[9px] text-emerald-500 font-bold uppercase">({melhor.fornNome})</span>
-                        </div>
-                      ) : (
-                        <span>-</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {/* LINHA DE TOTAIS DA MATRIZ */}
-              <tr className="bg-secondary/80 font-bold text-foreground border-t-2 border-border">
-                <td colSpan={2} className="p-4 font-black uppercase text-xs">
-                  TOTAL COMPRA CONCENTRADA (PACOTE ÚNICO)
-                </td>
-
-                {fornecedoresCotação.map(f => {
-                  const totalF = analiseMatriz.totaisPorFornecedor[f.id] || 0;
-                  const isCampeao = analiseMatriz.campeaoGeral?.id === f.id;
-
-                  return (
-                    <td key={f.id} className={`p-4 text-center font-mono font-black text-xs ${isCampeao ? 'bg-amber-500/20 text-amber-600 border-x-2 border-amber-500/40' : ''}`}>
-                      <div className="flex flex-col items-center">
-                        <span>R$ {totalF.toFixed(2)}</span>
-                        {isCampeao && (
-                          <span className="mt-0.5 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                            <Trophy className="w-2.5 h-2.5" /> Campeão
-                          </span>
+        {fornecedoresCotação.length === 0 ? (
+          <div className="bg-secondary/20 rounded-[2rem] p-10 border border-dashed border-border flex flex-col items-center justify-center text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="p-4 bg-amber-500/10 text-amber-500 rounded-full">
+              <FileSpreadsheet className="w-10 h-10" />
+            </div>
+            <div className="max-w-md space-y-1">
+              <h4 className="text-sm font-black text-foreground uppercase tracking-wide">Nenhuma autopeças ativa na planilha</h4>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                A sua planilha de comparação está limpa! Para preenchê-la, clique em <strong className="text-amber-500 font-bold">"Enviar Cotação"</strong> no topo para selecionar as autopeças parceiras (quantas você quiser) e enviar os itens via WhatsApp. Elas aparecerão instantaneamente aqui como colunas, prontas para você digitar os preços retornados!
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-border">
+            <table className="w-full text-xs min-w-[800px]">
+              <thead>
+                <tr className="bg-secondary/60 text-muted-foreground text-left border-b border-border">
+                  <th className="p-3.5 font-black uppercase text-[10px] tracking-wider">Peça / Componente</th>
+                  <th className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider w-20">Qtd</th>
+                  {fornecedoresCotação.map(f => (
+                    <th key={f.id} className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider w-36 bg-secondary/30">
+                      <div className="flex flex-col items-center justify-center">
+                        <span>{f.nome}</span>
+                        {f.fone && (
+                          <span className="text-[9px] font-mono text-muted-foreground font-normal">Tel: {f.fone}</span>
                         )}
                       </div>
-                    </td>
+                    </th>
+                  ))}
+                  <th className="p-3.5 text-right font-black uppercase text-[10px] tracking-wider w-40 bg-emerald-500/10 text-emerald-600">
+                    Melhor Preço (Rateio)
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pecaItens.filter(p => !p.desmarcado).map(p => {
+                  const melhor = analiseMatriz.menorPrecoPorItem[p.id];
+
+                  return (
+                    <tr key={p.id} className="hover:bg-secondary/20 transition-colors">
+                      <td className="p-3.5 font-bold text-foreground uppercase">
+                        {p.descricao}
+                      </td>
+
+                      <td className="p-3.5 text-center font-mono font-bold">
+                        {p.quantidade}x
+                      </td>
+
+                      {fornecedoresCotação.map(f => {
+                        const val = cotacoesMatriz[p.id]?.[f.id] ?? (p.valorCusto || 0);
+                        const isMenor = melhor?.fornId === f.id;
+
+                        return (
+                          <td key={f.id} className={`p-3 text-center transition-all ${isMenor ? 'bg-emerald-500/10 font-black' : ''}`}>
+                            <div className="relative inline-block w-28">
+                              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={val || ''}
+                                onChange={e => handleUpdateMatrizPrice(p.id, f.id, Number(e.target.value))}
+                                className={`w-full border rounded-lg pl-6 pr-2 py-1.5 text-center font-mono font-bold text-xs outline-none focus:ring-2 transition-all ${
+                                  isMenor 
+                                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 ring-emerald-500/30' 
+                                    : 'bg-secondary/50 border-border text-foreground focus:border-primary'
+                                }`}
+                              />
+                              {isMenor && (
+                                <span className="absolute -top-2 -right-1 text-[10px]" title="Menor Preço desta Peça">⭐</span>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+
+                      <td className="p-3.5 text-right font-mono font-bold bg-emerald-500/10 text-emerald-600">
+                        {melhor ? (
+                          <div className="flex flex-col items-end">
+                            <span className="text-xs text-emerald-600 font-black">R$ {melhor.preco.toFixed(2)}</span>
+                            <span className="text-[9px] text-emerald-500 font-bold uppercase">({melhor.fornNome})</span>
+                          </div>
+                        ) : (
+                          <span>-</span>
+                        )}
+                      </td>
+                    </tr>
                   );
                 })}
 
-                <td className="p-4 text-right font-mono font-black text-sm bg-emerald-500/20 text-emerald-600 border-l-2 border-emerald-500/40">
-                  <div className="flex flex-col items-end">
-                    <span>R$ {analiseMatriz.totalRateio.toFixed(2)}</span>
-                    <span className="text-[9px] font-black uppercase text-emerald-600 flex items-center gap-1">
-                      <Zap className="w-2.5 h-2.5" /> Rateio Ideal
-                    </span>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                {/* LINHA DE TOTAIS DA MATRIZ */}
+                <tr className="bg-secondary/80 font-bold text-foreground border-t-2 border-border">
+                  <td colSpan={2} className="p-4 font-black uppercase text-xs">
+                    TOTAL COMPRA CONCENTRADA (PACOTE ÚNICO)
+                  </td>
+
+                  {fornecedoresCotação.map(f => {
+                    const totalF = analiseMatriz.totaisPorFornecedor[f.id] || 0;
+                    const isCampeao = analiseMatriz.campeaoGeral?.id === f.id;
+
+                    return (
+                      <td key={f.id} className={`p-4 text-center font-mono font-black text-xs ${isCampeao ? 'bg-amber-500/20 text-amber-600 border-x-2 border-amber-500/40' : ''}`}>
+                        <div className="flex flex-col items-center">
+                          <span>R$ {totalF.toFixed(2)}</span>
+                          {isCampeao && (
+                            <span className="mt-0.5 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
+                              <Trophy className="w-2.5 h-2.5" /> Campeão
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })}
+
+                  <td className="p-4 text-right font-mono font-black text-sm bg-emerald-500/20 text-emerald-600 border-l-2 border-emerald-500/40">
+                    <div className="flex flex-col items-end">
+                      <span>R$ {analiseMatriz.totalRateio.toFixed(2)}</span>
+                      <span className="text-[9px] font-black uppercase text-emerald-600 flex items-center gap-1">
+                        <Zap className="w-2.5 h-2.5" /> Rateio Ideal
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* Banner de Economia do Rateio */}
         {analiseMatriz.economiaRateio > 0 && (
@@ -2465,7 +2534,7 @@ export function OSCotacaoTab({
       {/* MODAIS DE ADIÇÃO DE SERVIÇO E PEÇA AVULSA */}
       {showAddServicoModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-card border border-border rounded-[2rem] p-6 shadow-2xl w-full max-w-md space-y-4">
+          <div className="bg-card border border-border rounded-[2rem] p-6 shadow-2xl w-full max-w-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-black text-foreground uppercase flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-amber-500" /> Adicionar Serviço Avulso
@@ -2476,15 +2545,48 @@ export function OSCotacaoTab({
             </div>
 
             <div className="space-y-3">
-              <div className="space-y-1">
+              <div className="space-y-1 relative">
                 <label className="text-[10px] font-black uppercase text-muted-foreground">Descrição do Serviço</label>
-                <input
-                  type="text"
-                  value={novoServicoNome}
-                  onChange={e => setNovoServicoNome(e.target.value)}
-                  placeholder="Ex: Troca de Correia, Alinhamento..."
-                  className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary"
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={novoServicoNome}
+                    onChange={e => {
+                      setNovoServicoNome(e.target.value);
+                      setShowServicoSuggestions(true);
+                    }}
+                    onFocus={() => setShowServicoSuggestions(true)}
+                    onBlur={() => setShowServicoSuggestions(false)}
+                    placeholder="Ex: Troca de Correia, Alinhamento..."
+                    className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary"
+                  />
+                  {showServicoSuggestions && filteredServicosCadastrados.length > 0 && (
+                    <div className="absolute left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto bg-card border border-border rounded-xl shadow-lg divide-y divide-border">
+                      {filteredServicosCadastrados.map(servico => (
+                        <button
+                          key={servico.id}
+                          type="button"
+                          onMouseDown={() => {
+                            setNovoServicoNome(servico.nome);
+                            setNovoServicoPreco(servico.precoBase || 0);
+                            setShowServicoSuggestions(false);
+                          }}
+                          className="w-full px-3 py-2.5 text-left text-xs font-bold hover:bg-secondary/80 text-foreground flex justify-between items-start gap-3 transition-colors"
+                        >
+                          <div className="flex flex-col min-w-0 flex-1">
+                            <span className="whitespace-normal break-words text-foreground font-black text-xs uppercase leading-snug">{servico.nome}</span>
+                            {servico.categoria && (
+                              <span className="text-[9px] text-muted-foreground font-bold uppercase mt-0.5">{servico.categoria}</span>
+                            )}
+                          </div>
+                          <span className="text-xs font-mono font-black text-amber-500 shrink-0 ml-2 mt-0.5">
+                            R$ {servico.precoBase?.toFixed(2) || '0.00'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-1">
