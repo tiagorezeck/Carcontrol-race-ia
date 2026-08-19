@@ -416,7 +416,7 @@ const CaixaVendasPage = () => {
   }
 
   return (
-    <div className="max-w-[1600px] mx-auto pb-4 h-[calc(100vh-120px)] overflow-hidden flex flex-col">
+    <div className="w-full max-w-[1600px] mx-auto pb-8 min-h-[calc(100vh-120px)] flex flex-col">
       {showScanner && <BarcodeScanner onScan={handleBarcodeScan} onClose={() => setShowScanner(false)} />}
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 print:hidden shrink-0">
@@ -431,23 +431,23 @@ const CaixaVendasPage = () => {
         </div>
 
         <div className="flex-1 flex justify-center">
-          <div className="flex items-center bg-secondary/50 p-0.5 rounded-lg border border-border">
+          <div className="flex items-center bg-secondary/50 p-0.5 rounded-lg border border-border overflow-x-auto max-w-full">
             {[
-              { key: 'pdv', label: 'Venda', icon: ShoppingCart },
-              { key: 'os_abertas', label: 'OS p/ Faturar', icon: FileText },
-              { key: 'fluxo', label: 'Fluxo de Caixa', icon: Receipt },
-              { key: 'despesas', label: 'Lançar Conta', icon: TrendingDown }
+              { key: 'pdv', label: 'Vendas', icon: ShoppingCart },
+              { key: 'despesas', label: 'Lançar Conta', icon: TrendingDown },
+              { key: 'os_abertas', label: 'Faturar OS', icon: FileText },
+              { key: 'fluxo', label: 'Lançamentos', icon: Receipt },
             ].map(t => (
               <button 
                 key={t.key} 
                 onClick={() => setTab(t.key as 'pdv' | 'os_abertas' | 'fluxo' | 'despesas')} 
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-bold transition-all ${
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[11px] font-bold transition-all whitespace-nowrap ${
                   tab === t.key 
                     ? 'bg-card text-foreground shadow-sm' 
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <t.icon className="w-3 h-3" /> {t.label}
+                <t.icon className="w-3.5 h-3.5" /> {t.label}
               </button>
             ))}
           </div>
@@ -456,9 +456,9 @@ const CaixaVendasPage = () => {
         <div className="hidden lg:block min-w-[200px]"></div>
       </div>
 
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1">
         {tab === 'pdv' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full print:hidden overflow-hidden">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 print:hidden">
             <PDVProductsCatalog
               produtosFiltrados={produtosFiltrados}
               buscaProduto={buscaProduto}
@@ -505,12 +505,20 @@ const CaixaVendasPage = () => {
           </div>
         )}
 
+        {tab === 'despesas' && (
+          <div className="animate-in fade-in slide-in-from-bottom-2 pb-4">
+            <AccountsPayableTab />
+          </div>
+        )}
+
         {tab === 'os_abertas' && (
-          <OSOpenToBillList
-            ordensServico={data.ordensServico}
-            clientes={data.clientes}
-            onCarregarOS={carregarOS}
-          />
+          <div className="animate-in fade-in slide-in-from-bottom-2 pb-4">
+            <OSOpenToBillList
+              ordensServico={data.ordensServico}
+              clientes={data.clientes}
+              onCarregarOS={carregarOS}
+            />
+          </div>
         )}
 
         {tab === 'fluxo' && (
@@ -529,12 +537,6 @@ const CaixaVendasPage = () => {
             alterarStatusVenda={alterarStatusVenda}
             setData={setData}
           />
-        )}
-
-        {tab === 'despesas' && (
-          <div className="animate-in fade-in slide-in-from-bottom-2 h-full overflow-y-auto pb-4 scrollbar-thin">
-            <AccountsPayableTab />
-          </div>
         )}
       </div>
 

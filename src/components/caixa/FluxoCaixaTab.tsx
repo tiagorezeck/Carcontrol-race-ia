@@ -397,7 +397,7 @@ export function FluxoCaixaTab({
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 h-full overflow-hidden flex flex-col pb-4">
+    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 pb-6">
       
       {/* Modal de Edição */}
       {editingRecord && (
@@ -621,10 +621,10 @@ export function FluxoCaixaTab({
       </div>
 
       {/* TABELA DE FLUXO CONTÍNUO EM ORDEM DECRESCENTE */}
-      <div className="flex-1 bg-card border border-border rounded-2xl overflow-y-auto shadow-sm scrollbar-thin">
+      <div className="bg-card border border-border rounded-2xl overflow-x-auto shadow-sm">
         <table className="w-full text-xs">
           <thead>
-            <tr className="bg-secondary/60 text-muted-foreground text-left sticky top-0 z-10 backdrop-blur-md">
+            <tr className="bg-secondary/60 text-muted-foreground text-left">
               <th className="p-3.5 font-black uppercase tracking-widest text-[10px]">Data & Hora</th>
               <th className="p-3.5 font-black uppercase tracking-widest text-[10px]">Descrição / Origem</th>
               <th className="p-3.5 font-black uppercase tracking-widest text-[10px]">Conta & Pagamento</th>

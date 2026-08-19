@@ -164,6 +164,8 @@ const ComercialPage = ({ externalDates }: Props) => {
 
       {tab === 'resumo' && (
         <ComercialResumoTab
+          periodoInicio={inicio}
+          periodoFim={fim}
           totalVendas={totalVendas}
           vendasCount={vendasPeriodo.length}
           ticketMedio={ticketMedio}
@@ -180,8 +182,8 @@ const ComercialPage = ({ externalDates }: Props) => {
 
       {tab === 'vendas' && (
         <ComercialVendasTab
-          vendasPeriodo={vendasPeriodo}
-          clientes={data.clientes}
+          periodoInicio={inicio}
+          periodoFim={fim}
         />
       )}
 

@@ -115,6 +115,7 @@ export function EditTransactionModal({ record, onClose }: Props) {
               formaPagamento,
               categoria,
               fornecedor: cliente,
+              fornecedorId: cliente,
             };
           }
           return d;

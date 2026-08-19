@@ -3,13 +3,15 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { 
-  Plus, Search, Calendar, CheckCircle2, AlertTriangle, Trash2, 
+  Plus, Search, Calendar, CheckCircle2, AlertTriangle, Trash2, Pencil,
   ArrowLeftRight, Tag, Wallet, CreditCard,
   TrendingDown, TrendingUp, Sparkles, Mic, Receipt
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { Despesa, TipoMovimentacao } from '@/types/mecanicaflow';
+import type { Despesa, TipoMovimentacao, MovimentacaoCaixa } from '@/types/mecanicaflow';
 import { CarlosLaunchModal } from '@/components/carlos/CarlosLaunchModal';
+import { EditTransactionModal } from '@/components/financeiro/EditTransactionModal';
+import type { CashFlowRecord } from '@/types/cashflow';
 
 export function AccountsPayableTab() {
   const { data, setData } = useApp();
@@ -23,6 +25,9 @@ export function AccountsPayableTab() {
   const [finModalType, setFinModalType] = useState<'saida' | 'entrada' | 'transferencia'>('saida');
   const [finInitialText, setFinInitialText] = useState('');
 
+  // Modal de edição de lançamentos
+  const [editingRecord, setEditingRecord] = useState<CashFlowRecord | null>(null);
+
   const hoje = new Date().toISOString().split('T')[0];
 
   const openFinModal = (type: 'saida' | 'entrada' | 'transferencia', step: 'input' | 'review' = 'review', initialText = '') => {
@@ -30,6 +35,58 @@ export function AccountsPayableTab() {
     setFinModalStep(step);
     setFinInitialText(initialText);
     setFinModalOpen(true);
+  };
+
+  const handleEditarDespesa = (d: Despesa) => {
+    const plano = (data.planoContas || []).find(p => p.codigo === d.categoria);
+    const record: CashFlowRecord = {
+      id: d.id,
+      sourceType: 'despesa',
+      DataParsed: d.dataVencimento ? new Date(d.dataVencimento + 'T12:00:00') : new Date(),
+      Valor: -d.valor,
+      Status: d.pago ? 'Realizado' : 'Previsto',
+      Situação: d.pago ? 'Quitado' : 'Pendente',
+      Descrição: d.descricao,
+      Cliente: d.fornecedorId || (d as unknown as { fornecedor?: string }).fornecedor || '',
+      Categoria: plano ? plano.nome : d.categoria || 'Geral',
+      FormaPagamento: d.formaPagamento || 'pix',
+      Conta: data.contasBancarias?.find(c => c.id === d.contaId)?.nome || ''
+    };
+    setEditingRecord(record);
+  };
+
+  const handleEditarReceita = (m: MovimentacaoCaixa) => {
+    const record: CashFlowRecord = {
+      id: m.id,
+      sourceType: 'movimentacao',
+      DataParsed: m.data ? new Date(m.data + 'T12:00:00') : new Date(),
+      Valor: m.valor,
+      Status: m.status === 'realizado' ? 'Realizado' : 'Previsto',
+      Situação: m.status === 'realizado' ? 'Quitado' : 'Pendente',
+      Descrição: m.descricao,
+      Cliente: m.responsavel || '',
+      Categoria: m.categoria || '',
+      FormaPagamento: m.formaPagamento || 'pix',
+      Conta: m.banco || data.contasBancarias?.find(c => c.id === m.contaId)?.nome || ''
+    };
+    setEditingRecord(record);
+  };
+
+  const handleEditarTransferencia = (m: MovimentacaoCaixa) => {
+    const record: CashFlowRecord = {
+      id: m.id,
+      sourceType: 'movimentacao',
+      DataParsed: m.data ? new Date(m.data + 'T12:00:00') : new Date(),
+      Valor: -m.valor,
+      Status: 'Realizado',
+      Situação: 'Quitado',
+      Descrição: m.descricao,
+      Cliente: m.responsavel || '',
+      Categoria: m.categoria || 'Transferência',
+      FormaPagamento: m.formaPagamento || 'pix',
+      Conta: m.banco || data.contasBancarias?.find(c => c.id === m.contaId)?.nome || ''
+    };
+    setEditingRecord(record);
   };
 
   // Contas a Pagar (Despesas) - Ordenado em ordem DECRESCENTE (mais recente primeiro)
@@ -331,7 +388,7 @@ export function AccountsPayableTab() {
 
       {/* Visualização: Contas a Pagar */}
       {activeSubTab === 'pagar' && (
-        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-card border border-border rounded-2xl overflow-x-auto shadow-sm">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-secondary/50 text-muted-foreground text-left">
@@ -410,6 +467,13 @@ export function AccountsPayableTab() {
                         </button>
                       )}
                       <button 
+                        onClick={() => handleEditarDespesa(d)}
+                        className="p-1.5 hover:bg-primary/10 text-muted-foreground hover:text-primary rounded-lg transition-colors"
+                        title="Editar Conta"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button 
                         onClick={() => handleExcluir(d.id)}
                         className="p-1.5 hover:bg-status-danger/10 text-muted-foreground hover:text-status-danger rounded-lg transition-colors"
                         title="Remover"
@@ -434,7 +498,7 @@ export function AccountsPayableTab() {
 
       {/* Visualização: Contas a Receber Avulsas */}
       {activeSubTab === 'receber' && (
-        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-card border border-border rounded-2xl overflow-x-auto shadow-sm">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-secondary/50 text-muted-foreground text-left">
@@ -468,13 +532,22 @@ export function AccountsPayableTab() {
                     + R$ {m.valor.toFixed(2)}
                   </td>
                   <td className="p-3.5 text-right">
-                    <button 
-                      onClick={() => handleExcluirMovimentacao(m.id)}
-                      className="p-1.5 hover:bg-status-danger/10 text-muted-foreground hover:text-status-danger rounded-lg transition-colors"
-                      title="Excluir Lançamento"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex justify-end gap-1.5">
+                      <button 
+                        onClick={() => handleEditarReceita(m)}
+                        className="p-1.5 hover:bg-primary/10 text-muted-foreground hover:text-primary rounded-lg transition-colors"
+                        title="Editar Receita"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button 
+                        onClick={() => handleExcluirMovimentacao(m.id)}
+                        className="p-1.5 hover:bg-status-danger/10 text-muted-foreground hover:text-status-danger rounded-lg transition-colors"
+                        title="Excluir Lançamento"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -492,7 +565,7 @@ export function AccountsPayableTab() {
 
       {/* Visualização: Transferências entre Contas */}
       {activeSubTab === 'transferencias' && (
-        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-card border border-border rounded-2xl overflow-x-auto shadow-sm">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-secondary/50 text-muted-foreground text-left">
@@ -520,13 +593,22 @@ export function AccountsPayableTab() {
                     R$ {m.valor.toFixed(2)}
                   </td>
                   <td className="p-3.5 text-right">
-                    <button 
-                      onClick={() => handleExcluirMovimentacao(m.id)}
-                      className="p-1.5 hover:bg-status-danger/10 text-muted-foreground hover:text-status-danger rounded-lg transition-colors"
-                      title="Excluir Transferência"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex justify-end gap-1.5">
+                      <button 
+                        onClick={() => handleEditarTransferencia(m)}
+                        className="p-1.5 hover:bg-primary/10 text-muted-foreground hover:text-primary rounded-lg transition-colors"
+                        title="Editar Transferência"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button 
+                        onClick={() => handleExcluirMovimentacao(m.id)}
+                        className="p-1.5 hover:bg-status-danger/10 text-muted-foreground hover:text-status-danger rounded-lg transition-colors"
+                        title="Excluir Transferência"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -540,6 +622,14 @@ export function AccountsPayableTab() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Modal de Edição de Lançamento */}
+      {editingRecord && (
+        <EditTransactionModal
+          record={editingRecord}
+          onClose={() => setEditingRecord(null)}
+        />
       )}
 
     </div>
