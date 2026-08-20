@@ -27,6 +27,7 @@ import CometRacePage from "./pages/CometRacePage";
 import LoginPage from "./pages/LoginPage";
 import PerformancePage from "./pages/PerformancePage";
 import MobilePage from "./pages/MobilePage";
+import PublicSignaturePage from "./pages/PublicSignaturePage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -50,6 +51,14 @@ const App = () => (
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/mobile" element={<Navigate to="/" replace />} />
                 <Route path="/app" element={<Navigate to="/" replace />} />
+                
+                {/* Rotas Públicas de Assinatura Digital (Acesso Direto pelo Celular / WhatsApp) */}
+                <Route path="/assinar/:type/:osId" element={<PublicSignaturePage />} />
+                <Route path="/assinar/proposta/:osId" element={<PublicSignaturePage forcedType="proposta" />} />
+                <Route path="/assinar/entrega/:osId" element={<PublicSignaturePage forcedType="entrega" />} />
+                <Route path="/public/proposta/:osId" element={<PublicSignaturePage forcedType="proposta" />} />
+                <Route path="/public/entrega/:osId" element={<PublicSignaturePage forcedType="entrega" />} />
+
                 <Route path="/gestao-a-vista" element={<ProtectedRoute><GestaoAVistaPage /></ProtectedRoute>} />
                 <Route path="/satelite" element={<ProtectedRoute moduloKey="satelite"><CometRacePage /></ProtectedRoute>} />
                 <Route path="/comet-race" element={<ProtectedRoute moduloKey="satelite"><CometRacePage /></ProtectedRoute>} />

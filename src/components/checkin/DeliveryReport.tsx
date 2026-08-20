@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { useAuth } from '@/contexts/AuthContext';
 import type { OrdemServico, CheckIn, Cliente, Carro, Usuario } from '@/types/mecanicaflow';
-import { Printer, ArrowLeft, CheckCircle2, ShieldCheck, Pen, Trash2, Check } from 'lucide-react';
+import { 
+  Printer, ArrowLeft, CheckCircle2, ShieldCheck, Pen, Trash2, 
+  Check, Sparkles, MessageSquare, Plus, Share2, Smartphone, X 
+} from 'lucide-react';
 import { useOficinaConfig } from '@/pages/ConfiguracoesPage';
 import { SignaturePadModal } from '@/components/common/SignaturePadModal';
 import { toast } from 'sonner';
@@ -20,6 +23,9 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
   const { data, setData } = useApp();
   const { user } = useAuth();
   const { config } = useOficinaConfig();
+
+  // Modal de Observações de Saída
+  const [obsModalOpen, setObsModalOpen] = useState(false);
 
   // Modal de Assinatura Digital
   const [signatureModal, setSignatureModal] = useState<{
@@ -48,6 +54,63 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
   const responsavelAssinaturaUrl = currentOS.assinaturaEntregaResponsavelUrl || currentOS.assinaturaResponsavelUrl;
   const responsavelAssinaturaData = currentOS.assinaturaEntregaResponsavelData || currentOS.assinaturaResponsavelData;
 
+  // Estado local para o modal de observações
+  const [tempObs, setTempObs] = useState<string>(currentOS.observacoesSaida || currentOS.observacoes || '');
+
+  // Atualizar observações de saída
+  const handleSaveObservacoes = () => {
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => {
+        if (o.id === os.id) {
+          return {
+            ...o,
+            observacoesSaida: tempObs,
+          };
+        }
+        return o;
+      })
+    }));
+    setObsModalOpen(false);
+    toast.success('Observações de saída salvas com sucesso!');
+  };
+
+  const handleAppendSuggestion = (tagText: string) => {
+    setTempObs(prev => {
+      if (!prev || !prev.trim()) return tagText;
+      return `${prev} • ${tagText}`;
+    });
+  };
+
+  // Compartilhar / Gerar Link de Assinatura Online
+  const getPublicLink = () => {
+    return `${window.location.origin}/assinar/entrega/${os.id}`;
+  };
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(getPublicLink());
+    toast.success('Link para assinatura no celular copiado!');
+  };
+
+  const handleShareWhatsApp = () => {
+    const numOS = String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0');
+    const link = getPublicLink();
+
+    let msg = `*Termo de Entrega e Retirada de Veículo - OS #${numOS}*\n`;
+    msg += `Oficina: *${config.nome || 'Oficina'}*\n`;
+    msg += `Cliente: ${cliente?.nome || ''}\n`;
+    msg += `Veículo: ${carro?.marca || ''} ${carro?.modelo || ''} (${carro?.placa || ''})\n\n`;
+    msg += `Olá ${cliente?.nome ? cliente.nome.split(' ')[0] : 'Cliente'}! Segue o link para conferir os itens concluídos e realizar a assinatura digital de retirada diretamente pelo seu celular:\n`;
+    msg += `${link}`;
+
+    if (cliente?.telefone) {
+      const phone = cliente.telefone.replace(/\D/g, '');
+      window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+  };
+
   // Salvar Assinatura Capturada
   const handleSaveSignature = (signatureBase64: string) => {
     const nowIso = new Date().toISOString();
@@ -62,7 +125,6 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             ...(isCliente ? {
               assinaturaEntregaClienteUrl: signatureBase64,
               assinaturaEntregaClienteData: nowIso,
-              // Mantém também no campo global se não preenchido
               assinaturaClienteUrl: o.assinaturaClienteUrl || signatureBase64,
               assinaturaClienteData: o.assinaturaClienteData || nowIso,
             } : {
@@ -124,9 +186,10 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
   };
 
   const total = (currentOS.itens || []).reduce((s, i) => s + (i.quantidade || 1) * (i.valorUnitario || 0), 0);
+  const observacoesTexto = currentOS.observacoesSaida || currentOS.observacoes || 'Veículo conferido e entregue em perfeitas condições de uso, sem ressalvas.';
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto space-y-4">
       {/* Modal de Assinatura Interativa na Tela */}
       <SignaturePadModal
         isOpen={signatureModal.open}
@@ -137,58 +200,135 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
         signeeRole={signatureModal.role}
       />
 
-      {/* Actions bar (hidden on print) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden">
+      {/* Modal de Edição de Observações da Saída */}
+      {obsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-card w-full max-w-lg rounded-3xl border border-border p-6 shadow-2xl space-y-5 animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-primary/10 text-primary rounded-xl">
+                  <MessageSquare className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-foreground uppercase tracking-tight">
+                    Observações de Saída
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Adicione recomendações, detalhes de garantia e notas de entrega
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setObsModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Sugestões Rápidas */}
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                Atalhos Rápidos (clique para adicionar):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Veículo testado e higienizado',
+                  'Garantia de 90 dias em serviços e peças',
+                  'Retorno recomendado em 5.000 km ou 6 meses',
+                  'Pertences conferidos e devolvidos',
+                  'Sem pendências mecânicas'
+                ].map((sug, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleAppendSuggestion(sug)}
+                    className="px-2.5 py-1 text-[11px] font-medium bg-secondary/70 hover:bg-primary/10 hover:text-primary text-foreground rounded-lg border border-border transition-colors flex items-center gap-1"
+                  >
+                    <Sparkles className="w-2.5 h-2.5 text-primary" />
+                    <span>+ {sug}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Textarea */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-foreground">Texto das Observações:</label>
+              <textarea
+                value={tempObs}
+                onChange={(e) => setTempObs(e.target.value)}
+                placeholder="Escreva aqui as observações para o cliente..."
+                rows={4}
+                className="w-full text-xs p-3 bg-background border border-border focus:border-primary focus:ring-1 focus:ring-primary rounded-xl text-foreground placeholder:text-muted-foreground/60 transition-all resize-y"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setObsModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold border border-border hover:bg-secondary text-foreground"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveObservacoes}
+                className="px-5 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 shadow-md shadow-primary/20"
+              >
+                Salvar Observações
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Barra de Ações Superior (Oculta na Impressão) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden">
         <button onClick={onClose} className="text-sm font-bold text-primary hover:underline flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border">
           <ArrowLeft className="w-4 h-4" /> Voltar
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Botão Assinar Cliente */}
-          <button 
-            onClick={() => setSignatureModal({
-              open: true,
-              type: 'cliente',
-              title: 'Coletar Assinatura do Cliente (Entrega/Retirada)',
-              name: cliente?.nome || 'Cliente',
-              role: 'Cliente / Proprietário'
-            })} 
-            className={`touch-button flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs transition-all ${
-              clienteAssinaturaUrl 
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20' 
-                : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 hover:bg-blue-500/20'
-            }`}
+          {/* Botão Observações */}
+          <button
+            onClick={() => {
+              setTempObs(currentOS.observacoesSaida || currentOS.observacoes || '');
+              setObsModalOpen(true);
+            }}
+            className="touch-button flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 transition-all"
           >
-            {clienteAssinaturaUrl ? <Check className="w-3.5 h-3.5" /> : <Pen className="w-3.5 h-3.5" />}
-            {clienteAssinaturaUrl ? 'Reassinar (Cliente)' : 'Assinar (Cliente)'}
+            <Plus className="w-3.5 h-3.5" />
+            <span>Observações</span>
           </button>
 
-          {/* Botão Assinar Responsável */}
-          <button 
-            onClick={() => setSignatureModal({
-              open: true,
-              type: 'responsavel',
-              title: 'Assinatura do Responsável pela Entrega',
-              name: responsavelEntrega,
-              role: 'Responsável Técnico / Entrega'
-            })} 
-            className={`touch-button flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs transition-all ${
-              responsavelAssinaturaUrl 
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20' 
-                : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 hover:bg-purple-500/20'
-            }`}
+          {/* Copiar / Enviar Link WhatsApp de Assinatura Online */}
+          <button
+            onClick={handleShareWhatsApp}
+            className="touch-button flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-md shadow-emerald-600/20 transition-all"
+            title="Enviar link para o cliente assinar no celular via WhatsApp"
           >
-            {responsavelAssinaturaUrl ? <Check className="w-3.5 h-3.5" /> : <Pen className="w-3.5 h-3.5" />}
-            {responsavelAssinaturaUrl ? 'Reassinar (Responsável)' : 'Assinar (Responsável)'}
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>Link WhatsApp</span>
           </button>
 
-          <button onClick={handlePrint} className="touch-button flex items-center gap-2 px-5 py-2 bg-primary text-primary-foreground rounded-xl font-bold text-xs shadow-md shadow-primary/20 hover:bg-primary/90 transition-all">
+          <button
+            onClick={handleCopyLink}
+            className="touch-button flex items-center gap-1.5 px-3 py-2 border border-border text-foreground hover:bg-secondary rounded-xl font-bold text-xs transition-all"
+            title="Copiar Link"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Copiar Link</span>
+          </button>
+
+          <button onClick={handlePrint} className="touch-button flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl font-bold text-xs shadow-md shadow-primary/20 hover:bg-primary/90 transition-all">
             <Printer className="w-4 h-4" /> Imprimir Termo
           </button>
         </div>
       </div>
 
-      {/* Document */}
+      {/* Documento Formal Limpo */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-md print:border-0 print:rounded-none print:shadow-none print:bg-white print:text-black">
         {/* Header */}
         <div className="p-8 border-b border-border text-center bg-secondary/30 print:bg-transparent">
@@ -264,11 +404,13 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             </div>
           </div>
 
-          {/* Observações Finais */}
+          {/* Observações de Saída (Exclusivamente Texto Limpo no Documento) */}
           <div className="space-y-2">
-            <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Observações de Saída</h4>
-            <div className="min-h-[50px] p-3 border border-border rounded-lg border-dashed text-xs text-muted-foreground">
-              {currentOS.observacoes || 'Veículo entregue sem ressalvas adicionais.'}
+            <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-primary" /> Observações de Saída e Recomendações
+            </h4>
+            <div className="min-h-[48px] p-3.5 bg-secondary/30 border border-border rounded-xl text-xs text-foreground leading-relaxed">
+              {observacoesTexto}
             </div>
           </div>
 

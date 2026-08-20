@@ -17,6 +17,7 @@ import { CometNewAgendamentoModal } from '@/components/comet-race/CometNewAgenda
 import { ServiceTaskOverlay } from '@/components/kanban/ServiceTaskOverlay';
 import { toast } from 'sonner';
 import { cometAudio } from '@/utils/cometAudio';
+import { generateNextOSNumber } from '@/utils/osNumber';
 
 import { 
   INITIAL_BOXES, 
@@ -234,9 +235,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
     mecanicoNome?: string;
     mecanicoId?: string;
   }) => {
-    const nextNum = data.ordensServico.length > 0 
-      ? Math.max(...data.ordensServico.map(o => o.numero)) + 1 
-      : 8850;
+    const nextNum = generateNextOSNumber(data.ordensServico);
 
     const existingCliente = newVehData.clienteId 
       ? data.clientes.find(c => c.id === newVehData.clienteId)

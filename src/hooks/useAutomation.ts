@@ -3,6 +3,7 @@
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
 import type { MecanicaFlowData, OrdemServico, Oportunidade, Lead, TipoTempoAudit } from '@/types/mecanicaflow';
+import { generateNextOSNumber } from '@/utils/osNumber';
 
 export function useAutomation() {
   const processAutomation = (currentState: MecanicaFlowData, event: string, payload: { osId?: string; stageId?: string; optId?: string }): MecanicaFlowData => {
@@ -92,7 +93,7 @@ export function useAutomation() {
           );
         } else {
           // 2. CRIAÇÃO AUTOMÁTICA DE OS (Se o Lead veio do CRM e não tem OS ainda)
-          const novoNumero = newState.contadorOS + 1;
+          const novoNumero = generateNextOSNumber(newState.ordensServico);
           const novaOSId = crypto.randomUUID();
           
           const novaOS: OrdemServico = {

@@ -30,6 +30,7 @@ import type {
   Produto,
   ItemOS
 } from '@/types/mecanicaflow';
+import { generateNextOSNumber } from '@/utils/osNumber';
 import { toast } from 'sonner';
 
 interface Message {
@@ -284,7 +285,7 @@ export function CarlosWidget() {
 
       // Se for Serviço / Diagnóstico -> entra no fluxo da oficina, pátio e race circuit
       if (isServicoOuDiagnostico) {
-        novoContadorOS = prev.contadorOS + 1;
+        novoContadorOS = generateNextOSNumber(prev.ordensServico);
         const targetStage = tipo === 'Diagnóstico' ? 'wf_diagnostico' : 'wf_agendamento';
         const novaOS: OrdemServico = {
           id: crypto.randomUUID(),
@@ -407,7 +408,7 @@ export function CarlosWidget() {
         updatedCarros = [newCar, ...updatedCarros];
       }
 
-      const nextNum = Math.max(1000, ...(prev.ordensServico || []).map(o => o.numero || 0)) + 1;
+      const nextNum = generateNextOSNumber(prev.ordensServico);
 
       const newOS: OrdemServico = {
         id: 'os_' + Date.now(),
@@ -526,7 +527,7 @@ export function CarlosWidget() {
         });
       });
 
-      const nextNum = (prev.contadorOS || 1000) + 1;
+      const nextNum = generateNextOSNumber(prev.ordensServico);
       const novaOS: OrdemServico = {
         id: crypto.randomUUID(),
         numero: nextNum,

@@ -9,6 +9,7 @@ import { playNotificationChime } from '@/lib/soundUtils';
 import { sendSystemNotification } from '@/lib/systemNotifications';
 import { useDriveAutoSync } from '@/hooks/useDriveAutoSync';
 import { ensureYearlyRecurrences } from '@/utils/financialDates';
+import { sanitizeAndMigrateOSNumbers, formatOSNumber } from '@/utils/osNumber';
 import { toast } from 'sonner';
 import { differenceInMinutes, parseISO } from 'date-fns';
 
@@ -35,6 +36,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (stored) {
       try {
         const parsed = JSON.parse(stored);
+        const rawOSList = Array.isArray(parsed.ordensServico) ? parsed.ordensServico : (sampleData.ordensServico || []);
+        const sanitizedOSList = sanitizeAndMigrateOSNumbers(rawOSList);
+
         return {
           ...sampleData,
           ...parsed,
@@ -45,7 +49,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           planoContas: Array.isArray(parsed.planoContas) ? parsed.planoContas : (sampleData.planoContas || []),
           produtos: Array.isArray(parsed.produtos) ? parsed.produtos : (sampleData.produtos || []),
           servicos: Array.isArray(parsed.servicos) ? parsed.servicos : (sampleData.servicos || []),
-          ordensServico: Array.isArray(parsed.ordensServico) ? parsed.ordensServico : (sampleData.ordensServico || []),
+          ordensServico: sanitizedOSList,
           clientes: Array.isArray(parsed.clientes) ? parsed.clientes : (sampleData.clientes || []),
           veiculos: Array.isArray(parsed.veiculos) ? parsed.veiculos : (sampleData.veiculos || []),
           fornecedores: Array.isArray(parsed.fornecedores) ? parsed.fornecedores : (sampleData.fornecedores || []),
@@ -220,12 +224,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const update = { ...os };
 
           if (stats.status === 'atencao' && !os.notificado70) {
-            toast.warning(`SLA 70%: OS #${String(os.numero).padStart(4, '0')} próxima do prazo!`, {
+            const formattedOS = formatOSNumber(os.numero);
+            toast.warning(`SLA 70%: OS #${formattedOS} próxima do prazo!`, {
               description: `Faltam ${stats.minutosRestantes} min.`,
               duration: 8000,
             });
             sendSystemNotification({
-              title: `⚠️ SLA CRÍTICO: OS #${String(os.numero).padStart(4, '0')}`,
+              title: `⚠️ SLA CRÍTICO: OS #${formattedOS}`,
               body: `Faltam apenas ${stats.minutosRestantes} minutos para o término do prazo!`,
               tag: `sla-70-${os.id}`,
               dataUrl: `/checkin?os=${os.id}`
@@ -235,12 +240,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
 
           if (stats.status === 'vencido' && !os.notificado100) {
-            toast.error(`SLA VENCIDO: OS #${String(os.numero).padStart(4, '0')} está atrasada!`, {
+            const formattedOS = formatOSNumber(os.numero);
+            toast.error(`SLA VENCIDO: OS #${formattedOS} está atrasada!`, {
               duration: 10000,
             });
             sendSystemNotification({
-              title: `🚨 SLA VENCIDO: OS #${String(os.numero).padStart(4, '0')}`,
-              body: `O prazo de entrega da OS #${String(os.numero).padStart(4, '0')} expirou!`,
+              title: `🚨 SLA VENCIDO: OS #${formattedOS}`,
+              body: `O prazo de entrega da OS #${formattedOS} expirou!`,
               tag: `sla-100-${os.id}`,
               dataUrl: `/checkin?os=${os.id}`
             });

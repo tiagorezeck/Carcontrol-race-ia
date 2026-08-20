@@ -14,6 +14,7 @@ import { ptBR } from 'date-fns/locale';
 import { CadastroModal } from '@/components/cadastros/CadastroModal';
 import { Calendar } from '@/components/ui/calendar';
 import { getOverdueTasksAndParts, OverdueTaskItem } from '@/lib/overdueTaskManager';
+import { generateNextOSNumber, formatOSNumber } from '@/utils/osNumber';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import type { ComponentType } from 'react';
@@ -113,7 +114,7 @@ export default function AgendaPage() {
       .filter(os => os.dataAgendamento || os.dataPrevistaInicio)
       .map(os => ({
         id: os.id,
-        titulo: `OS #${String(os.numero).padStart(4, '0')}`,
+        titulo: `OS #${formatOSNumber(os.numero)}`,
         dataHora: os.dataAgendamento || os.dataPrevistaInicio!,
         tipo: os.statusId === 'wf_diagnostico' ? 'Diagnóstico' : 'Serviço',
         status: (os.statusId === 'wf_finalizado' || os.statusId === 'st6') ? 'atendido' : 'agendado',
@@ -240,7 +241,7 @@ export default function AgendaPage() {
       }
 
       if (tipo === 'Diagnóstico' || tipo === 'Serviço') {
-        const novoNumero = prev.contadorOS + 1;
+        const novoNumero = generateNextOSNumber(prev.ordensServico);
         const targetStage = tipo === 'Diagnóstico' ? 'wf_diagnostico' : 'wf_agendamento';
         const novaOS: OrdemServico = {
           id: crypto.randomUUID(),
@@ -279,7 +280,7 @@ export default function AgendaPage() {
 
         const novoComp: Compromisso = {
           id: crypto.randomUUID(),
-          titulo: String(values.titulo || `${tipo} #${String(novoNumero).padStart(4, '0')}`),
+          titulo: String(values.titulo || `${tipo} #${formatOSNumber(novoNumero)}`),
           descricao: String(values.descricao || ''),
           dataHora,
           tipo,
@@ -946,7 +947,7 @@ export default function AgendaPage() {
                             {sub.label}
                           </p>
                           <p className="text-[10px] text-muted-foreground font-semibold">
-                            OS #{String(sub.osNumero).padStart(4, '0')} • {sub.veiculoNome}
+                            OS #{formatOSNumber(sub.osNumero)} • {sub.veiculoNome}
                           </p>
                         </div>
                       </div>

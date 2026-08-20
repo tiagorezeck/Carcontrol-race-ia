@@ -3,8 +3,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { KanbanColumn } from './KanbanColumn';
-import { OSTableListView } from './OSTableListView';
-import { Wrench, Settings2, LayoutGrid, List, Calendar } from 'lucide-react';
+import { OSTableListView, OSScopeFilter } from './OSTableListView';
+import { Wrench, Settings2, LayoutGrid, List, Calendar, Ban, Archive, CheckCircle2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { toast } from 'sonner';
@@ -19,6 +19,7 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
   const navigate = useNavigate();
 
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
+  const [tableScope, setTableScope] = useState<OSScopeFilter>('producao');
   const [showPeriodFilter, setShowPeriodFilter] = useState(false);
 
   const [pendingMove, setPendingMove] = useState<{ osId: string; stageId: string; rule: AutomationRule } | null>(null);
@@ -26,17 +27,46 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
   const [taskOS, setTaskOS] = useState<OrdemServico | null>(null);
   const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({});
 
-  const stages = useMemo(() => {
+  // Etapas exibidas no quadro Kanban (apenas etapas ativas de produção, sem 'wf_cancelado')
+  const productionStages = useMemo(() => {
+    return [...data.workflowStages]
+      .filter(s => s.id !== 'wf_cancelado')
+      .sort((a, b) => a.order - b.order);
+  }, [data.workflowStages]);
+
+  const allStages = useMemo(() => {
     return [...data.workflowStages].sort((a, b) => a.order - b.order);
   }, [data.workflowStages]);
+
+  // Contadores para métricas no topo
+  const scopeCounts = useMemo(() => {
+    let producao = 0;
+    let finalizadas = 0;
+    let canceladas = 0;
+    let excluidas = 0;
+
+    data.ordensServico.forEach(os => {
+      if (os.excluida) {
+        excluidas++;
+      } else if (os.cancelada || os.statusId === 'wf_cancelado') {
+        canceladas++;
+      } else if (os.statusId === 'wf_finalizado' || os.statusId === 'st6') {
+        finalizadas++;
+      } else {
+        producao++;
+      }
+    });
+
+    return { producao, finalizadas, canceladas, excluidas };
+  }, [data.ordensServico]);
 
   useEffect(() => {
     setCollapsedStages(prev => {
       let changed = false;
       const next = { ...prev };
-      data.workflowStages.forEach(stage => {
+      productionStages.forEach(stage => {
         if (next[stage.id] === undefined) {
-          const count = data.ordensServico.filter(os => os.statusId === stage.id).length;
+          const count = data.ordensServico.filter(os => !os.excluida && !os.cancelada && os.statusId === stage.id).length;
           if (count === 0) {
             next[stage.id] = true;
             changed = true;
@@ -45,17 +75,66 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
       });
       return changed ? next : prev;
     });
-  }, [data.workflowStages, data.ordensServico]);
+  }, [productionStages, data.ordensServico]);
 
   const toggleCollapse = (stageId: string) => {
     setCollapsedStages(prev => ({ ...prev, [stageId]: !prev[stageId] }));
   };
 
-  const handleDeleteOS = (id: string) => {
+  // Arquivar como excluída
+  const handleArchiveDeleteOS = (id: string, motivo?: string) => {
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => o.id === id ? {
+        ...o,
+        excluida: true,
+        dataExclusao: new Date().toISOString(),
+        motivoExclusao: motivo || 'Excluída pelo usuário'
+      } : o)
+    }));
+    toast.success('Ordem de Serviço arquivada como excluída.');
+  };
+
+  // Excluir definitivamente
+  const handlePermanentDeleteOS = (id: string) => {
     setData(prev => ({
       ...prev,
       ordensServico: prev.ordensServico.filter(o => o.id !== id)
     }));
+    toast.info('Ordem de Serviço excluída permanentemente.');
+  };
+
+  // Cancelar OS
+  const handleCancelOS = (id: string, motivo?: string) => {
+    const now = new Date().toISOString();
+    updateOSStatus(id, 'wf_cancelado', motivo || 'Cancelada pelo usuário');
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => o.id === id ? {
+        ...o,
+        statusId: 'wf_cancelado',
+        cancelada: true,
+        dataCancelamento: now,
+        motivoCancelamento: motivo || 'Cancelada pelo usuário'
+      } : o)
+    }));
+    toast.warning('Ordem de Serviço cancelada e retirada do quadro de produção.');
+  };
+
+  // Restaurar OS (de cancelada ou excluída para ativa)
+  const handleRestoreOS = (id: string) => {
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => o.id === id ? {
+        ...o,
+        statusId: 'wf_checkin',
+        cancelada: false,
+        excluida: false,
+        dataCancelamento: undefined,
+        dataExclusao: undefined
+      } : o)
+    }));
+    toast.success('Ordem de Serviço restaurada para a produção!');
   };
 
   const handleDragEnd = (result: DropResult) => {
@@ -127,44 +206,80 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
 
       {/* CABEÇALHO DO PAINEL DE ORDENS DE SERVIÇO */}
       {!isGestaoAVista && (
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-4 px-1 flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3 px-1 flex-shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-primary/10 rounded-xl glow-orange"><Wrench className="w-6 h-6 text-primary" /></div>
             <div>
               <h1 className="text-xl font-black text-foreground">Ordens de Serviço</h1>
-              <p className="text-xs text-muted-foreground">Gestão em lista e Kanban da oficina</p>
+              <p className="text-xs text-muted-foreground">Gestão de produção, finalizações e arquivo</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Atalhos de Status (Clicáveis para ir direto para a Tabela com o filtro certo) */}
+            <div className="hidden lg:flex items-center gap-1.5 bg-secondary/50 p-1 rounded-xl border border-border">
+              <button
+                onClick={() => { setViewMode('table'); setTableScope('producao'); }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold hover:bg-secondary flex items-center gap-1.5 text-foreground"
+                title="Ver OSs ativas na produção"
+              >
+                <span className="w-2 h-2 rounded-full bg-primary" />
+                <span>Produção: <strong>{scopeCounts.producao}</strong></span>
+              </button>
+              <button
+                onClick={() => { setViewMode('table'); setTableScope('finalizadas'); }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold hover:bg-secondary flex items-center gap-1.5 text-teal-600 dark:text-teal-400"
+                title="Ver OSs finalizadas"
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                <span>Finalizadas: <strong>{scopeCounts.finalizadas}</strong></span>
+              </button>
+              <button
+                onClick={() => { setViewMode('table'); setTableScope('canceladas'); }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold hover:bg-secondary flex items-center gap-1.5 text-rose-600 dark:text-rose-400"
+                title="Ver OSs canceladas"
+              >
+                <Ban className="w-3 h-3" />
+                <span>Canceladas: <strong>{scopeCounts.canceladas}</strong></span>
+              </button>
+              <button
+                onClick={() => { setViewMode('table'); setTableScope('excluidas'); }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold hover:bg-secondary flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400"
+                title="Ver OSs arquivadas / excluídas"
+              >
+                <Archive className="w-3 h-3" />
+                <span>Arquivo: <strong>{scopeCounts.excluidas}</strong></span>
+              </button>
+            </div>
+
             {/* Botão de Exibir/Ocultar Filtro por Período */}
             <button
               onClick={() => setShowPeriodFilter(!showPeriodFilter)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-primary/90 text-white text-xs font-black rounded-xl hover:bg-primary transition-all shadow-sm active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-2 bg-secondary hover:bg-secondary/80 text-foreground text-xs font-bold rounded-xl transition-all border border-border active:scale-95"
             >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>{showPeriodFilter ? 'Ocultar Filtro por Período' : 'Exibir Filtro por Período'}</span>
+              <Calendar className="w-3.5 h-3.5 text-primary" />
+              <span className="hidden sm:inline">{showPeriodFilter ? 'Ocultar Período' : 'Filtrar Período'}</span>
             </button>
 
             {/* Alternar entre Modo Tabela e Modo Kanban */}
             <button
               onClick={() => setViewMode(prev => prev === 'kanban' ? 'table' : 'kanban')}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-xs font-black hover:opacity-90 transition-all shadow-md active:scale-95"
+              className="flex items-center gap-2 px-3.5 py-2 bg-primary text-white rounded-xl text-xs font-black hover:opacity-90 transition-all shadow-md active:scale-95"
             >
               {viewMode === 'table' ? (
                 <>
                   <LayoutGrid className="w-4 h-4" />
-                  <span>Visualizar como Kanban</span>
+                  <span>Quadro Kanban</span>
                 </>
               ) : (
                 <>
                   <List className="w-4 h-4" />
-                  <span>Visualizar como Tabela</span>
+                  <span>Visualizar Lista / Tabela</span>
                 </>
               )}
             </button>
 
-            <button onClick={() => navigate('/configuracoes')} className="p-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground border border-border">
+            <button onClick={() => navigate('/configuracoes')} className="p-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground border border-border" title="Configurações">
               <Settings2 className="w-4 h-4" />
             </button>
           </div>
@@ -176,9 +291,10 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
         {viewMode === 'table' ? (
           <OSTableListView
             ordensServico={data.ordensServico}
-            stages={stages}
+            stages={allStages}
             clientes={data.clientes}
             carros={data.carros}
+            initialScope={tableScope}
             onOpenOS={(id) => {
               const os = data.ordensServico.find(o => o.id === id);
               if (os) {
@@ -186,7 +302,10 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
                 else navigate(`/checkin?os=${id}`);
               }
             }}
-            onDeleteOS={handleDeleteOS}
+            onDeleteOS={handleArchiveDeleteOS}
+            onPermanentDeleteOS={handlePermanentDeleteOS}
+            onCancelOS={handleCancelOS}
+            onRestoreOS={handleRestoreOS}
             onUpdateStatus={(id, statusId) => updateOSStatus(id, statusId)}
             showPeriodFilter={showPeriodFilter}
             onTogglePeriodFilter={() => setShowPeriodFilter(!showPeriodFilter)}
@@ -194,15 +313,20 @@ export function KanbanBoard({ isGestaoAVista = false }: KanbanBoardProps) {
         ) : (
           <DragDropContext onDragEnd={handleDragEnd}>
             <div className="flex gap-2.5 items-start h-full min-w-max px-1">
-              {stages.map(stage => {
+              {productionStages.map(stage => {
                 const isLocked = data.automationRules.some(r => r.active && r.isLocked && r.action === 'move_workflow_card' && r.targetValue === stage.id);
+                // Ordens ordenadas em ordem decrescente (mais recente / maior número primeiro)
+                const ordersInColumn = data.ordensServico
+                  .filter(os => !os.excluida && !os.cancelada && os.statusId !== 'wf_cancelado' && os.statusId === stage.id)
+                  .sort((a, b) => (b.numero || 0) - (a.numero || 0));
+
                 return (
                   <KanbanColumn
                     key={stage.id}
                     statusKey={stage.id}
                     label={stage.label}
                     colorClass={stage.color}
-                    orders={data.ordensServico.filter(os => os.statusId === stage.id)}
+                    orders={ordersInColumn}
                     onOpenOS={(id) => {
                       const os = data.ordensServico.find(o => o.id === id);
                       if (os) {

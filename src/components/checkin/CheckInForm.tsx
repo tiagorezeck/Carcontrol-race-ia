@@ -9,6 +9,7 @@ import { BelongingsChecklist } from './BelongingsChecklist';
 import { CameraViewfinder } from './CameraViewfinder';
 import { ClienteModal } from '@/components/cadastros/ClienteModal';
 import type { Cliente, Carro, DanoExistente, CategoriaProblema, CheckIn, OrdemServico } from '@/types/mecanicaflow';
+import { generateNextOSNumber, formatOSNumber } from '@/utils/osNumber';
 import { ClipboardCheck, ChevronLeft, ChevronRight, Fuel, Gauge, Save, Camera, Image as ImageIcon, X, Upload, UserCheck, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -136,7 +137,7 @@ export function CheckInForm({ onComplete, initialSellerId }: CheckInFormProps) {
       fotos: fotos.length > 0 ? fotos : undefined,
     };
 
-    const novoNumero = data.contadorOS + 1;
+    const novoNumero = generateNextOSNumber(data.ordensServico);
     setData(prev => ({
       ...prev,
       checkIns: [...prev.checkIns, checkIn],
@@ -164,7 +165,7 @@ export function CheckInForm({ onComplete, initialSellerId }: CheckInFormProps) {
       ],
     }));
 
-    toast.success(`Check-in registrado! OS #${String(novoNumero).padStart(4, '0')} criada.`);
+    toast.success(`Check-in registrado! OS #${formatOSNumber(novoNumero)} criada.`);
     if (onComplete) onComplete();
   };
 

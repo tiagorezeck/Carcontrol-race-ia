@@ -180,14 +180,22 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     window.print();
   };
 
-  // Enviar Proposta via WhatsApp
-  const handleSendWhatsApp = () => {
-    if (!cliente?.telefone) {
-      toast.error('Cliente sem telefone cadastrado.');
-      return;
-    }
+  // Link Público para Assinatura no Celular
+  const getPublicLink = () => {
+    return `${window.location.origin}/assinar/proposta/${os.id}`;
+  };
 
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(getPublicLink());
+    toast.success('Link para assinatura da proposta no celular copiado!');
+  };
+
+  // Enviar Proposta via WhatsApp com Link de Assinatura Online
+  const handleSendWhatsApp = () => {
     const numOS = String(os.numero || os.id.slice(0, 4)).padStart(4, '0');
+    const link = getPublicLink();
+    const isAssinado = !!os.assinaturaClienteUrl;
+
     let msg = `*Ordem de Serviço nº ${numOS}* - ${config.nome || 'Oficina'}\n`;
     msg += `------------------------------------\n`;
     msg += `👤 *Cliente:* ${cliente?.nome || 'Prezado(a)'}\n`;
@@ -218,10 +226,21 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
 
     msg += `💰 *VALOR TOTAL: R$ ${formatBRL(totalGeralFinal)}*\n`;
     msg += `------------------------------------\n`;
-    msg += `Olá ${cliente.nome.split(' ')[0]}! Aqui está o orçamento detalhado do seu veículo. Pode nos confirmar a aprovação dos serviços? Obrigado!`;
 
-    const phone = cliente.telefone.replace(/\D/g, '');
-    window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    if (isAssinado) {
+      msg += `✅ *Orçamento Aprovado e Assinado Digitalmente!*\n`;
+      msg += `Acesse a via completa com o comprovante assinado:\n${link}`;
+    } else {
+      msg += `Olá ${cliente?.nome ? cliente.nome.split(' ')[0] : 'Cliente'}! Segue o link para conferir seu orçamento detalhado e realizar a assinatura de aprovação diretamente pelo seu celular:\n`;
+      msg += `${link}`;
+    }
+
+    if (cliente?.telefone) {
+      const phone = cliente.telefone.replace(/\D/g, '');
+      window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    }
   };
 
   const numeroOSFormatado = String(os.numero || os.id.slice(0, 4)).padStart(4, '0');
@@ -253,42 +272,24 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Assinatura do Cliente */}
-          <button
-            onClick={() => setSignatureModal({
-              open: true,
-              type: 'cliente',
-              title: 'Coletar Assinatura do Cliente',
-              name: cliente?.nome || 'Cliente Consumidor',
-              role: 'Cliente'
-            })}
-            className="px-3.5 py-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-xs font-bold flex items-center gap-1.5 hover:bg-blue-500/20 transition-all"
-          >
-            <Pen className="w-3.5 h-3.5" />
-            {os.assinaturaClienteUrl ? 'Reassinar (Cliente)' : 'Assinar (Cliente)'}
-          </button>
-
-          {/* Assinatura do Responsável */}
-          <button
-            onClick={() => setSignatureModal({
-              open: true,
-              type: 'responsavel',
-              title: 'Assinatura do Responsável Comercial',
-              name: responsavelComercial,
-              role: 'Comercial / Atendimento'
-            })}
-            className="px-3.5 py-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-xs font-bold flex items-center gap-1.5 hover:bg-purple-500/20 transition-all"
-          >
-            <Pen className="w-3.5 h-3.5" />
-            {os.assinaturaResponsavelUrl ? 'Reassinar (Responsável)' : 'Assinar (Responsável)'}
-          </button>
-
-          {/* WhatsApp */}
+          {/* WhatsApp com Link de Assinatura */}
           <button
             onClick={handleSendWhatsApp}
             className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all"
+            title="Enviar link para o cliente assinar via WhatsApp"
           >
-            <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>Link WhatsApp</span>
+          </button>
+
+          {/* Copiar Link */}
+          <button
+            onClick={handleCopyLink}
+            className="px-3 py-2 border border-border text-foreground hover:bg-secondary rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+            title="Copiar link de assinatura"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Copiar Link</span>
           </button>
 
           {/* Imprimir */}
@@ -296,7 +297,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
             onClick={handlePrint}
             className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-md shadow-primary/20 transition-all"
           >
-            <Printer className="w-4 h-4" /> Imprimir / PDF
+            <Printer className="w-4 h-4" /> Imprimir Proposta
           </button>
         </div>
       </div>

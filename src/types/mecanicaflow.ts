@@ -171,6 +171,7 @@ export interface OrdemServico {
   notificado100?: boolean;
   prioridade?: PrioridadeOS;
   observacoes?: string;
+  observacoesSaida?: string;
   descricaoDiagnostico?: string;
   historicoStatus?: StatusHistoryEntry[];
   boxSlot?: string;
@@ -212,6 +213,12 @@ export interface OrdemServico {
   assinaturaEntregaResponsavelUrl?: string;
   assinaturaEntregaResponsavelData?: string;
   responsavelEntregaNome?: string;
+  cancelada?: boolean;
+  motivoCancelamento?: string;
+  dataCancelamento?: string;
+  excluida?: boolean;
+  motivoExclusao?: string;
+  dataExclusao?: string;
 }
 
 export type ClassificacaoChecklist = 'ok' | 'atencao' | 'recomendar' | 'critico' | 'na' | 'nao_verificado';
