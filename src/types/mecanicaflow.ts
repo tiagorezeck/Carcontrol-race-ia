@@ -144,6 +144,17 @@ export interface StatusHistoryEntry {
   tempoPermanenciaMinutos?: number;
 }
 
+export interface AvaliacaoSatisfacao {
+  atendimento: number;
+  profissionais: number;
+  qualidade: number;
+  preco: number;
+  prazo: number;
+  mediaGeral?: number;
+  dataAvaliacao?: string;
+  origemLink?: boolean;
+}
+
 export interface OrdemServico {
   id: string;
   numero: number;
@@ -178,6 +189,7 @@ export interface OrdemServico {
   
   tipoOS?: TipoOS;
   nps?: number; 
+  avaliacaoSatisfacao?: AvaliacaoSatisfacao;
   feedbackCliente?: string;
   origemLead?: string;
   origemGarantiaOSId?: string; 

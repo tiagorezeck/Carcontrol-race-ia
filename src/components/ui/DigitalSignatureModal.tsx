@@ -172,14 +172,25 @@ export function DigitalSignatureModal({ osId, initialType = 'proposta', isOpen, 
     const timestamp = new Date().toISOString();
     const formattedDate = new Date().toLocaleString('pt-BR');
 
-    updateOrdemServico(os.id, {
-      assinaturaClienteDataUrl: dataUrl,
-      assinaturaClienteNome: signatoryName || cliente?.nome || 'Cliente',
-      assinaturaClienteDoc: signatoryDoc || cliente?.cpfCnpj || '',
-      assinaturaDataHora: timestamp,
-      termoAssinado: true,
+    const updatePayload: Record<string, string | boolean> = {
       observacoes: `${os.observacoes || ''} | Documento (${docType.toUpperCase()}) Assinado Digitalmente por ${signatoryName || 'Cliente'} em ${formattedDate}`.trim()
-    });
+    };
+
+    if (docType === 'termo') {
+      updatePayload.assinaturaEntregaClienteUrl = dataUrl;
+      updatePayload.assinaturaEntregaClienteData = timestamp;
+      updatePayload.termoAssinado = true;
+    } else {
+      updatePayload.assinaturaClienteUrl = dataUrl;
+      updatePayload.assinaturaClienteDataUrl = dataUrl;
+      updatePayload.assinaturaClienteNome = signatoryName || cliente?.nome || 'Cliente';
+      updatePayload.assinaturaClienteDoc = signatoryDoc || cliente?.cpfCnpj || '';
+      updatePayload.assinaturaClienteData = timestamp;
+      updatePayload.assinaturaDataHora = timestamp;
+      updatePayload.aprovadoPeloCliente = true;
+    }
+
+    updateOrdemServico(os.id, updatePayload);
 
     toast.success(`Digitalmente assinado por ${signatoryName || 'Cliente'} com sucesso!`, {
       description: `Comprovação gravada no histórico da ${os.numeroOS || 'OS'}.`

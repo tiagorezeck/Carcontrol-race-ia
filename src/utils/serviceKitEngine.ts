@@ -10,6 +10,8 @@ export interface KitPecaItem {
   precoCustoEstimado?: number;
   selecionado: boolean;
   isCustom?: boolean;
+  isParDividido?: boolean;
+  precoOriginalPar?: number;
 }
 
 /**

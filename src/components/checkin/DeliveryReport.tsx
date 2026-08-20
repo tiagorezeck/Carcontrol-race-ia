@@ -48,11 +48,12 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
   const currentOS = data.ordensServico.find(o => o.id === os.id) || os;
   const responsavelEntrega = currentOS.responsavelEntregaNome || user?.nome || mecanico?.nome || currentOS.responsavelComercialNome || config.nome || 'Responsável';
 
-  const clienteAssinaturaUrl = currentOS.assinaturaEntregaClienteUrl || currentOS.assinaturaClienteUrl;
-  const clienteAssinaturaData = currentOS.assinaturaEntregaClienteData || currentOS.assinaturaClienteData;
+  // Apenas assinaturas de ENTREGA/FINALIZAÇÃO (não misturar com a proposta)
+  const clienteAssinaturaUrl = currentOS.assinaturaEntregaClienteUrl;
+  const clienteAssinaturaData = currentOS.assinaturaEntregaClienteData;
 
-  const responsavelAssinaturaUrl = currentOS.assinaturaEntregaResponsavelUrl || currentOS.assinaturaResponsavelUrl;
-  const responsavelAssinaturaData = currentOS.assinaturaEntregaResponsavelData || currentOS.assinaturaResponsavelData;
+  const responsavelAssinaturaUrl = currentOS.assinaturaEntregaResponsavelUrl;
+  const responsavelAssinaturaData = currentOS.assinaturaEntregaResponsavelData;
 
   // Estado local para o modal de observações
   const [tempObs, setTempObs] = useState<string>(currentOS.observacoesSaida || currentOS.observacoes || '');
@@ -125,14 +126,10 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             ...(isCliente ? {
               assinaturaEntregaClienteUrl: signatureBase64,
               assinaturaEntregaClienteData: nowIso,
-              assinaturaClienteUrl: o.assinaturaClienteUrl || signatureBase64,
-              assinaturaClienteData: o.assinaturaClienteData || nowIso,
             } : {
               assinaturaEntregaResponsavelUrl: signatureBase64,
               assinaturaEntregaResponsavelData: nowIso,
               responsavelEntregaNome: responsavelEntrega,
-              assinaturaResponsavelUrl: o.assinaturaResponsavelUrl || signatureBase64,
-              assinaturaResponsavelData: o.assinaturaResponsavelData || nowIso,
             })
           };
         }
@@ -155,12 +152,18 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
               ...o,
               assinaturaEntregaClienteUrl: undefined,
               assinaturaEntregaClienteData: undefined,
+              assinaturaClienteUrl: undefined,
+              assinaturaClienteDataUrl: undefined,
+              assinaturaClienteData: undefined,
             };
           } else {
             return {
               ...o,
               assinaturaEntregaResponsavelUrl: undefined,
               assinaturaEntregaResponsavelData: undefined,
+              assinaturaResponsavelUrl: undefined,
+              assinaturaResponsavelDataUrl: undefined,
+              assinaturaResponsavelData: undefined,
             };
           }
         }

@@ -1,6 +1,7 @@
 import { 
   ArrowLeft, RefreshCcw, LayoutDashboard, FileText, 
-  ShieldCheck, Hammer, Wrench, User, UserCheck
+  ShieldCheck, Hammer, Wrench, User, UserCheck,
+  ClipboardCheck, Stethoscope, Calculator, FileCheck, Clock, CheckCircle2
 } from 'lucide-react';
 import type { OrdemServico, Cliente, Carro, WorkflowStage, TipoOS } from '@/types/mecanicaflow';
 import { OSProcessStepper } from '@/components/checkin/OSProcessStepper';
@@ -17,6 +18,8 @@ interface OSHeaderDetailsProps {
   onReabrirOS: () => void;
   onNavigateDashboard: () => void;
   handleUpdateOS: (id: string, updates: Partial<OrdemServico>) => void;
+  osTab?: string;
+  onTabChange?: (tab: string) => void;
 }
 
 export function OSHeaderDetails({
@@ -30,6 +33,8 @@ export function OSHeaderDetails({
   onReabrirOS,
   onNavigateDashboard,
   handleUpdateOS,
+  osTab,
+  onTabChange,
 }: OSHeaderDetailsProps) {
   const { data } = useApp();
 
@@ -48,20 +53,66 @@ export function OSHeaderDetails({
   const mecanicoAtual = usuarios.find(u => u.id === selectedOS.mecanicoId);
   const vendedorAtual = usuarios.find(u => u.id === selectedOS.vendedorId || u.nome === selectedOS.responsavelComercialNome);
 
+  const tabs = [
+    { id: 'resumo', label: 'CHECK-IN (ENTRADA)', icon: ClipboardCheck }, 
+    { id: 'diagnostico', label: 'DIAGNÓSTICO', icon: Stethoscope }, 
+    { id: 'cotacao', label: 'COTAÇÃO', icon: Calculator }, 
+    { id: 'proposta', label: 'PROPOSTA', icon: FileCheck }, 
+    { id: 'planejamento', label: 'AUDITORIA DE TEMPO', icon: Clock }, 
+    { id: 'entrega', label: 'FINALIZAÇÃO', icon: CheckCircle2 }
+  ];
+
   return (
     <>
-      <div className="flex items-center justify-between mb-4">
-        <button onClick={onNavigateBack} className="text-primary hover:underline text-sm font-bold flex items-center gap-1">
-          <ArrowLeft className="w-4 h-4" /> Voltar
+      {/* BARRA SUPERIOR FIXA / STICKY COM OS BOTÕES DE NAVEGAÇÃO DA OS */}
+      <div className="sticky top-2 z-30 bg-card/95 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-border/80 shadow-md mb-5 flex flex-wrap items-center justify-between gap-2 transition-all">
+        {/* Lado Esquerdo: Botão Voltar */}
+        <button 
+          onClick={onNavigateBack} 
+          className="px-3.5 py-2 bg-secondary hover:bg-secondary/80 text-foreground font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all border border-border/60 hover:border-border shadow-2xs cursor-pointer shrink-0"
+        >
+          <ArrowLeft className="w-4 h-4 text-primary" /> Voltar
         </button>
-        <div className="flex gap-2">
+
+        {/* Centro: ABAS FIXAS DA OS COM ÍCONES E DESIGN MODERNO */}
+        {onTabChange && (
+          <div className="flex-1 flex items-center justify-center bg-muted/60 p-1 rounded-xl overflow-x-auto scrollbar-none max-w-4xl mx-auto gap-1">
+            {tabs.map(tab => {
+              const isActive = osTab === tab.id;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => onTabChange(tab.id)}
+                  className={`flex-1 py-2 px-3 rounded-lg text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+                    isActive 
+                      ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20 scale-[1.02] border border-primary/30' 
+                      : 'text-muted-foreground hover:text-foreground hover:bg-background/80'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-primary-foreground' : 'text-primary'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Lado Direito: Reabrir OS (se finalizada) e Painel */}
+        <div className="flex items-center gap-2 shrink-0">
           {isFinalizada && (
-            <button onClick={onReabrirOS} className="text-status-warning hover:bg-status-warning/10 text-xs font-black uppercase flex items-center gap-2 px-3 py-1.5 bg-card rounded-lg border border-status-warning/30 shadow-sm transition-all">
+            <button 
+              onClick={onReabrirOS} 
+              className="text-status-warning hover:bg-status-warning/10 text-xs font-black uppercase flex items-center gap-1.5 px-3 py-2 bg-card rounded-xl border border-status-warning/30 shadow-2xs transition-all cursor-pointer"
+            >
               <RefreshCcw className="w-3.5 h-3.5" /> Reabrir OS
             </button>
           )}
-          <button onClick={onNavigateDashboard} className="text-muted-foreground hover:text-primary text-xs font-black uppercase flex items-center gap-2 px-3 py-1.5 bg-secondary/50 rounded-lg border border-border">
-            <LayoutDashboard className="w-3.5 h-3.5" /> Painel
+          <button 
+            onClick={onNavigateDashboard} 
+            className="px-3.5 py-2 bg-secondary hover:bg-secondary/80 text-foreground border border-border rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+          >
+            <LayoutDashboard className="w-3.5 h-3.5 text-primary" /> Painel
           </button>
         </div>
       </div>

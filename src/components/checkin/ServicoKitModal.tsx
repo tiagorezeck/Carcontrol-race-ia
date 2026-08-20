@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { 
   X, Check, Plus, Trash2, Package, Wrench, Sparkles, 
-  DollarSign, CheckCircle2, AlertCircle, ShoppingCart 
+  DollarSign, CheckCircle2, AlertCircle, ShoppingCart, Scissors, Pencil 
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
@@ -81,6 +81,101 @@ export function ServicoKitModal({
     setNovaPecaNome(prod.nome);
     setNovaPecaPrecoVenda(prod.precoVenda || 100);
     setNovaPecaPrecoCusto(prod.precoCusto || 65);
+  };
+
+  const handleUpdateNome = (id: string, novoNome: string) => {
+    setKitPecas(prev => prev.map(p => 
+      p.id === id ? { ...p, nome: novoNome } : p
+    ));
+  };
+
+  const handleSplitPar = (id: string) => {
+    setKitPecas(prev => prev.map(p => {
+      if (p.id !== id) return p;
+
+      if (p.isParDividido && p.precoOriginalPar !== undefined) {
+        // Reverter divisão do Par
+        let novoNome = p.nome.replace(/\s*\((dois lados|2 lados|par dividido|1 lado)\)/gi, '').trim();
+        if (!novoNome.toLowerCase().startsWith('par') && !novoNome.toLowerCase().includes('par de')) {
+          if (novoNome.toLowerCase().includes('amortecedor')) {
+            novoNome = 'Par de Amortecedores';
+          } else if (novoNome.toLowerCase().includes('disco')) {
+            novoNome = 'Par de Discos de Freio';
+          }
+        }
+        return {
+          ...p,
+          precoUnitarioEstimado: p.precoOriginalPar,
+          precoCustoEstimado: p.precoCustoEstimado ? p.precoCustoEstimado * 2 : undefined,
+          nome: novoNome,
+          isParDividido: false,
+          precoOriginalPar: undefined
+        };
+      } else {
+        // Dividir valor do Par no meio (50%) e indicar (dois lados)
+        const precoOriginal = p.precoUnitarioEstimado;
+        const meioPreco = Math.round((precoOriginal / 2) * 100) / 100;
+        const meioCusto = p.precoCustoEstimado ? Math.round((p.precoCustoEstimado / 2) * 100) / 100 : undefined;
+
+        let novoNome = p.nome;
+        if (novoNome.toLowerCase().startsWith('par de ')) {
+          novoNome = 'Amortecedor Dianteiro Direito';
+          if (servicoNome.toLowerCase().includes('esquerdo')) {
+            novoNome = 'Amortecedor Dianteiro Esquerdo';
+          }
+        } else if (novoNome.toLowerCase().startsWith('par ')) {
+          novoNome = novoNome.substring(4);
+        }
+
+        if (!novoNome.toLowerCase().includes('dois lados') && !novoNome.toLowerCase().includes('2 lados')) {
+          novoNome = `${novoNome} (dois lados)`;
+        }
+
+        return {
+          ...p,
+          precoUnitarioEstimado: meioPreco,
+          precoCustoEstimado: meioCusto,
+          nome: novoNome,
+          isParDividido: true,
+          precoOriginalPar: precoOriginal
+        };
+      }
+    }));
+  };
+
+  const handleSplitAllPares = () => {
+    setKitPecas(prev => prev.map(p => {
+      const isPar = p.nome.toLowerCase().includes('par');
+      if (!isPar || p.isParDividido) return p;
+
+      const precoOriginal = p.precoUnitarioEstimado;
+      const meioPreco = Math.round((precoOriginal / 2) * 100) / 100;
+      const meioCusto = p.precoCustoEstimado ? Math.round((p.precoCustoEstimado / 2) * 100) / 100 : undefined;
+
+      let novoNome = p.nome;
+      if (novoNome.toLowerCase().startsWith('par de ')) {
+        novoNome = 'Amortecedor Dianteiro Direito';
+        if (servicoNome.toLowerCase().includes('esquerdo')) {
+          novoNome = 'Amortecedor Dianteiro Esquerdo';
+        }
+      } else if (novoNome.toLowerCase().startsWith('par ')) {
+        novoNome = novoNome.substring(4);
+      }
+
+      if (!novoNome.toLowerCase().includes('dois lados') && !novoNome.toLowerCase().includes('2 lados')) {
+        novoNome = `${novoNome} (dois lados)`;
+      }
+
+      return {
+        ...p,
+        precoUnitarioEstimado: meioPreco,
+        precoCustoEstimado: meioCusto,
+        nome: novoNome,
+        isParDividido: true,
+        precoOriginalPar: precoOriginal
+      };
+    }));
+    toast.success('Valores das peças do Par divididos ao meio com indicação (dois lados)!');
   };
 
   const handleTogglePeca = (id: string) => {
@@ -319,6 +414,25 @@ export function ServicoKitModal({
             </div>
           )}
 
+          {/* Banner de Alerta para Kits com Par */}
+          {kitPecas.some(p => p.nome.toLowerCase().includes('par') && !p.isParDividido) && (
+            <div className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs">
+              <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+                <Scissors className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  Este kit possui peças descritas em <strong>Par</strong>. Quer dividir o valor ao meio (50%) para 1 lado indicando <strong>(dois lados)</strong>?
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSplitAllPares}
+                className="px-3 py-1.5 bg-amber-500 text-amber-950 font-black rounded-xl hover:bg-amber-400 transition-colors shrink-0 text-xs shadow-sm"
+              >
+                ✂️ Dividir Par ao Meio (50%)
+              </button>
+            </div>
+          )}
+
           {/* Lista de Peças do Kit */}
           {kitPecas.length === 0 ? (
             <div className="p-6 text-center bg-secondary/20 border border-dashed border-border rounded-2xl space-y-2">
@@ -348,23 +462,49 @@ export function ServicoKitModal({
                   >
                     <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
                       
-                      {/* Checkbox + Nome da Peça */}
-                      <div className="flex items-center gap-3 flex-1 min-w-[200px]">
+                      {/* Checkbox + Nome da Peça Editável + Ação Dividir Par */}
+                      <div className="flex items-start sm:items-center gap-3 flex-1 min-w-[220px]">
                         <input
                           type="checkbox"
                           checked={peca.selecionado}
                           onChange={() => handleTogglePeca(peca.id)}
-                          className="w-4 h-4 rounded accent-primary cursor-pointer shrink-0"
+                          className="w-4 h-4 rounded accent-primary cursor-pointer shrink-0 mt-1 sm:mt-0"
                         />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-black text-foreground truncate">
-                            {peca.nome}
-                          </p>
-                          {hist.hasHistoricalData && (
-                            <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                              <span>💡 {hist.summaryText}</span>
-                            </p>
-                          )}
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          {/* Campo Editável do Nome da Peça */}
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={peca.nome}
+                              onChange={e => handleUpdateNome(peca.id, e.target.value)}
+                              placeholder="Nome / descrição da peça..."
+                              className="w-full px-2.5 py-1 bg-background border border-border/80 focus:border-primary rounded-xl text-xs font-black text-foreground outline-none transition-colors"
+                              title="Clique para editar o nome/descrição da peça"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {/* Botão de Dividir Par / 50% */}
+                            <button
+                              type="button"
+                              onClick={() => handleSplitPar(peca.id)}
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition-all ${
+                                peca.isParDividido
+                                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                                  : 'bg-secondary hover:bg-secondary/80 text-muted-foreground border-border'
+                              }`}
+                              title="Dividir o valor do par em 50% e marcar como (dois lados) para não repetir na cotação"
+                            >
+                              <Scissors className="w-3 h-3" />
+                              {peca.isParDividido ? 'Par Dividido (50% R$ • dois lados)' : 'Dividir Par (50%)'}
+                            </button>
+
+                            {hist.hasHistoricalData && (
+                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                                💡 {hist.summaryText}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 

@@ -344,6 +344,39 @@ export function NotificationBell() {
       });
     }
 
+    // --- 5. COTAÇÃO VERIFICADA E APROVADA PELO GESTOR ---
+    const cotacoesAprovadas = data.ordensServico.filter(os => os.cotacaoAprovadaGestor);
+    cotacoesAprovadas.forEach(os => {
+      const cliente = data.clientes.find(c => c.id === os.clienteId);
+      const carro = data.carros.find(c => c.id === os.carroId);
+      const veiculoInfo = carro ? `${carro.modelo} (${carro.placa})` : 'Veículo';
+
+      const title = `✅ COTAÇÃO VERIFICADA: OS #${String(os.numero).padStart(4, '0')}`;
+      const description = `A cotação foi aprovada pelo gestor. Pronta para mandar para o cliente!`;
+      const carlosInsight = `🤖 Carlos IA: "A cotação da OS #${String(os.numero).padStart(4, '0')} foi verificada e aprovada pelo gestor (${os.cotacaoEstrategia || 'Rateio'}). A proposta comercial já pode ser enviada ao cliente!"`;
+
+      const whatsappMsg = `🤖 *CARLOS IA - COTAÇÃO APROVADA PELO GESTOR*\n\n` +
+        `✅ *OS:* #${String(os.numero).padStart(4, '0')}\n` +
+        `🚗 *Veículo:* ${veiculoInfo}\n` +
+        `👤 *Cliente:* ${cliente?.nome || 'Cliente'}\n` +
+        `📋 *Estratégia:* ${os.cotacaoEstrategia === 'rateio' ? 'Rateio Inteligente' : os.cotacaoEstrategia === 'melhor_total' ? 'Melhor Pacote Único' : 'Seleção Manual'}\n\n` +
+        `💡 *Status:* Cotação verificada e liberada. Pronta para enviar a proposta ao cliente!`;
+
+      notifs.push({
+        id: `cotacao-aprovada-${os.id}`,
+        type: 'cotacao',
+        title,
+        description,
+        carlosInsight,
+        whatsappMsg,
+        clienteNome: cliente?.nome,
+        clienteTelefone: cliente?.telefone,
+        icon: <CheckCircle2 className="w-4 h-4 text-emerald-500" />,
+        color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
+        action: () => { navigate(`/checkin?os=${os.id}`); setOpen(false); },
+      });
+    });
+
     return notifs.filter(n => !dismissedIds.includes(n.id));
   }, [data, overdueItems, navigate, dismissedIds]);
 

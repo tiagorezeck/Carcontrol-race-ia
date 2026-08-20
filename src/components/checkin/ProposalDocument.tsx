@@ -139,40 +139,79 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     }
   };
 
+  // Reactivity to central store state
+  const currentOS = useMemo(() => {
+    return data.ordensServico?.find(o => o.id === os.id) || os;
+  }, [data.ordensServico, os]);
+
+  // Apenas assinaturas de PROPOSTA (não misturar com entrega)
+  const clienteAssinaturaUrl = currentOS.assinaturaClienteUrl || currentOS.assinaturaClienteDataUrl;
+  const clienteAssinaturaData = currentOS.assinaturaClienteData || currentOS.assinaturaDataHora;
+
+  const responsavelAssinaturaUrl = currentOS.assinaturaResponsavelUrl || currentOS.assinaturaResponsavelDataUrl;
+  const responsavelAssinaturaData = currentOS.assinaturaResponsavelData;
+
   // Salvar Assinatura Digital na OS
   const handleSaveSignature = (base64Url: string) => {
-    const updatedOS = { ...os };
     const nowIso = new Date().toISOString();
+    const isCliente = signatureModal.type === 'cliente';
 
-    if (signatureModal.type === 'cliente') {
-      updatedOS.assinaturaClienteUrl = base64Url;
-      updatedOS.assinaturaClienteData = nowIso;
-      updatedOS.aprovadoPeloCliente = true;
-      toast.success('Assinatura do cliente registrada com sucesso!');
-    } else {
-      updatedOS.assinaturaResponsavelUrl = base64Url;
-      updatedOS.assinaturaResponsavelData = nowIso;
-      updatedOS.responsavelComercialNome = responsavelComercial;
-      toast.success('Assinatura do responsável registrada com sucesso!');
-    }
+    const novasOSs = (data.ordensServico || []).map(o => {
+      if (o.id === os.id) {
+        if (isCliente) {
+          return {
+            ...o,
+            assinaturaClienteUrl: base64Url,
+            assinaturaClienteDataUrl: base64Url,
+            assinaturaClienteData: nowIso,
+            assinaturaDataHora: nowIso,
+            aprovadoPeloCliente: true,
+            statusId: o.statusId === 'wf_orcamento' ? 'wf_aprovado' : o.statusId,
+          };
+        } else {
+          return {
+            ...o,
+            assinaturaResponsavelUrl: base64Url,
+            assinaturaResponsavelDataUrl: base64Url,
+            assinaturaResponsavelData: nowIso,
+            responsavelComercialNome: responsavelComercial,
+          };
+        }
+      }
+      return o;
+    });
 
-    const novasOSs = (data.ordensServico || []).map(o => o.id === os.id ? updatedOS : o);
     updateData({ ordensServico: novasOSs });
+    setSignatureModal(prev => ({ ...prev, open: false }));
+    toast.success(`Assinatura do ${isCliente ? 'cliente' : 'responsável'} registrada com sucesso!`);
   };
 
   // Limpar Assinatura
   const handleClearSignature = (type: 'cliente' | 'responsavel') => {
-    const updatedOS = { ...os };
-    if (type === 'cliente') {
-      updatedOS.assinaturaClienteUrl = undefined;
-      updatedOS.assinaturaClienteData = undefined;
-    } else {
-      updatedOS.assinaturaResponsavelUrl = undefined;
-      updatedOS.assinaturaResponsavelData = undefined;
-    }
-    const novasOSs = (data.ordensServico || []).map(o => o.id === os.id ? updatedOS : o);
+    const novasOSs = (data.ordensServico || []).map(o => {
+      if (o.id === os.id) {
+        if (type === 'cliente') {
+          return {
+            ...o,
+            assinaturaClienteUrl: undefined,
+            assinaturaClienteDataUrl: undefined,
+            assinaturaClienteData: undefined,
+            aprovadoPeloCliente: false,
+          };
+        } else {
+          return {
+            ...o,
+            assinaturaResponsavelUrl: undefined,
+            assinaturaResponsavelDataUrl: undefined,
+            assinaturaResponsavelData: undefined,
+          };
+        }
+      }
+      return o;
+    });
+
     updateData({ ordensServico: novasOSs });
-    toast.info(`Assinatura do ${type} removida.`);
+    toast.info(`Assinatura do ${type === 'cliente' ? 'cliente' : 'responsável'} removida.`);
   };
 
   // Impressão direta
@@ -574,10 +613,10 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           {/* Assinatura do Cliente */}
           <div className="flex flex-col items-center text-center space-y-2">
             <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
-              {os.assinaturaClienteUrl ? (
+              {clienteAssinaturaUrl ? (
                 <div className="relative group">
                   <img 
-                    src={os.assinaturaClienteUrl} 
+                    src={clienteAssinaturaUrl} 
                     alt="Assinatura Cliente" 
                     className="max-h-16 max-w-full object-contain"
                   />
@@ -612,16 +651,16 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                 Assinatura do Cliente
               </p>
               <p className="text-xs font-bold text-slate-800">
-                {cliente?.nome || 'Claudey Mariano'}
+                {cliente?.nome || 'Cliente Consumidor'}
               </p>
               {cliente?.cpfCnpj && (
                 <p className="text-[10px] text-slate-600 font-mono">
                   CPF/CNPJ: {cliente.cpfCnpj}
                 </p>
               )}
-              {os.assinaturaClienteData && (
+              {clienteAssinaturaData && (
                 <p className="text-[9px] text-emerald-600 font-bold">
-                  Assinado digitalmente em {formatDateTime(os.assinaturaClienteData)}
+                  Assinado digitalmente em {formatDateTime(clienteAssinaturaData)}
                 </p>
               )}
             </div>
@@ -630,10 +669,10 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           {/* Assinatura do Responsável Comercial */}
           <div className="flex flex-col items-center text-center space-y-2">
             <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
-              {os.assinaturaResponsavelUrl ? (
+              {responsavelAssinaturaUrl ? (
                 <div className="relative group">
                   <img 
-                    src={os.assinaturaResponsavelUrl} 
+                    src={responsavelAssinaturaUrl} 
                     alt="Assinatura Responsável" 
                     className="max-h-16 max-w-full object-contain"
                   />
@@ -673,9 +712,9 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
               <p className="text-[10px] text-slate-600">
                 Comercial / Atendimento
               </p>
-              {os.assinaturaResponsavelData && (
+              {responsavelAssinaturaData && (
                 <p className="text-[9px] text-purple-600 font-bold">
-                  Assinado digitalmente em {formatDateTime(os.assinaturaResponsavelData)}
+                  Assinado digitalmente em {formatDateTime(responsavelAssinaturaData)}
                 </p>
               )}
             </div>

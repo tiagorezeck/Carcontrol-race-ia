@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, ScanBarcode, Plus, Minus, Database, Wrench, 
   Trash2, CheckCircle2, ArrowRight, Percent, Calendar, FileText, X,
   ShieldCheck, Package, Eye, Edit, Pencil, Printer, Sliders, MessageCircle,
   CreditCard, FileCode, Check, DollarSign, Image as ImageIcon, Send,
-  Trophy, Bot, Sparkles, Zap, TrendingDown, FileSpreadsheet
+  Trophy, Bot, Sparkles, Zap, TrendingDown, FileSpreadsheet, Upload, MousePointer, UserPlus
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
@@ -15,6 +15,7 @@ import { ProposalDocument } from '@/components/checkin/ProposalDocument';
 import { ServicoKitModal } from '@/components/checkin/ServicoKitModal';
 import { findHistoricalPrice, estimateMarketPriceWithCarlos, type MarketEstimateResult } from '@/utils/pricingEngine';
 import { getKitPecasParaServico } from '@/utils/serviceKitEngine';
+import { formatOSNumber } from '@/utils/osNumber';
 
 export interface ItemSugestao {
   id?: string;
@@ -51,6 +52,41 @@ export function getGroupDiscountInReais(
     return Math.max(0, (baseValue * val) / 100);
   }
   return Math.max(0, val);
+}
+
+export interface CotacaoItemFornecedor {
+  precoCusto: number;
+  desconto: number;
+  tipoDesconto: 'valor' | 'porcentagem';
+  qualidade: string;
+}
+
+export function getCotacaoCell(
+  matriz: Record<string, Record<string, CotacaoItemFornecedor>>,
+  itemId: string,
+  fornId: string,
+  defaultCusto = 0,
+  defaultQualidade = '1ª Linha'
+): CotacaoItemFornecedor {
+  const cell = matriz[itemId]?.[fornId];
+  if (!cell) {
+    return {
+      precoCusto: defaultCusto,
+      desconto: 0,
+      tipoDesconto: 'valor',
+      qualidade: defaultQualidade || '1ª Linha',
+    };
+  }
+  return cell;
+}
+
+export function getCustoLiquidoCell(cell: CotacaoItemFornecedor): number {
+  const preco = Number(cell.precoCusto) || 0;
+  const desc = Number(cell.desconto) || 0;
+  if (cell.tipoDesconto === 'porcentagem') {
+    return Math.max(0, preco - (preco * desc) / 100);
+  }
+  return Math.max(0, preco - desc);
 }
 
 interface OSCotacaoTabProps {
@@ -93,6 +129,15 @@ export function OSCotacaoTab({
   // Estados dos Modais e Opções da Barra de Ações
   const [showMaisOpcoes, setShowMaisOpcoes] = useState(false);
   const [showEnviarCotacaoModal, setShowEnviarCotacaoModal] = useState(false);
+  const [showSendCotacaoChoiceModal, setShowSendCotacaoChoiceModal] = useState(false);
+  const [showUploadDocModal, setShowUploadDocModal] = useState(false);
+  const [supplierDocs, setSupplierDocs] = useState<{ id: string; nome: string; fornecedorNome: string; url?: string; data: string }[]>([]);
+  const [customSuppliers, setCustomSuppliers] = useState<{ id: string; nome: string; fone?: string }[]>([]);
+  const [showAddCustomSupplierModal, setShowAddCustomSupplierModal] = useState(false);
+  const [customFornNome, setCustomFornNome] = useState('');
+  const [customFornFone, setCustomFornFone] = useState('');
+  const [estrategiaCotacao, setEstrategiaCotacao] = useState<'rateio' | 'melhor_total' | 'manual'>('rateio');
+  const [selecaoManualFornecedores, setSelecaoManualFornecedores] = useState<Record<string, string>>({});
   const [showFormaPgtoModal, setShowFormaPgtoModal] = useState(false);
   const [showConteudoModal, setShowConteudoModal] = useState(false);
   const [showImagensModal, setShowImagensModal] = useState(false);
@@ -204,23 +249,37 @@ export function OSCotacaoTab({
     return (selectedOS.itens || []).filter(i => i.tipo === 'peca');
   }, [selectedOS.itens]);
 
-  // Estado Local da Matriz de Cotação dos Fornecedores por Peça: [pecaId][fornecedorId] -> valorCusto
-  const [cotacoesMatriz, setCotacoesMatriz] = useState<Record<string, Record<string, number>>>(() => {
-    const initial: Record<string, Record<string, number>> = {};
+  // Estado Local da Matriz de Cotação dos Fornecedores por Peça: [pecaId][fornecedorId] -> CotacaoItemFornecedor
+  const [cotacoesMatriz, setCotacoesMatriz] = useState<Record<string, Record<string, CotacaoItemFornecedor>>>(() => {
+    const initial: Record<string, Record<string, CotacaoItemFornecedor>> = {};
     if (selectedOS.cotacoesFornecedores && selectedOS.cotacoesFornecedores.length > 0) {
       selectedOS.cotacoesFornecedores.forEach(c => {
         if (!initial[c.itemOSId]) initial[c.itemOSId] = {};
-        initial[c.itemOSId][c.fornecedorId] = c.precoCusto;
+        initial[c.itemOSId][c.fornecedorId] = {
+          precoCusto: c.precoCusto,
+          desconto: (c as any).desconto || 0,
+          tipoDesconto: (c as any).tipoDesconto || 'valor',
+          qualidade: c.qualidade || '1ª Linha',
+        };
       });
     }
     return initial;
   });
 
-  // Autopeças dinâmicas da O.S. (apenas para quem foi enviado)
+  // Autopeças dinâmicas da O.S. (com fallback para as principais cadastradas + fornecedores avulsos)
   const fornecedoresCotação = useMemo(() => {
     const list: { id: string; nome: string; fone?: string }[] = [];
     const idsVistos = new Set<string>();
 
+    // 1. Fornecedores avulsos adicionados manualmente nesta O.S.
+    customSuppliers.forEach(cs => {
+      if (!idsVistos.has(cs.id)) {
+        idsVistos.add(cs.id);
+        list.push(cs);
+      }
+    });
+
+    // 2. Fornecedores com cotações já registradas na O.S.
     if (selectedOS.cotacoesFornecedores && selectedOS.cotacoesFornecedores.length > 0) {
       selectedOS.cotacoesFornecedores.forEach(c => {
         if (!idsVistos.has(c.fornecedorId)) {
@@ -234,13 +293,25 @@ export function OSCotacaoTab({
         }
       });
     }
+
+    // 3. Se nenhum fornecedor específico for encontrado, usa lista padrão
+    if (list.length === 0 && listaAutopeças.length > 0) {
+      listaAutopeças.slice(0, 4).forEach(f => {
+        list.push({
+          id: f.id,
+          nome: f.nome,
+          fone: f.telefone || f.fone
+        });
+      });
+    }
+
     return list;
-  }, [selectedOS.cotacoesFornecedores, listaAutopeças]);
+  }, [selectedOS.cotacoesFornecedores, listaAutopeças, customSuppliers]);
 
   // Cálculo e Análise da Matriz Comparativa pelo Carlos IA
   const analiseMatriz = useMemo(() => {
     const pecasAtivas = pecaItens.filter(p => !p.desmarcado);
-    if (pecasAtivas.length === 0) {
+    if (pecasAtivas.length === 0 || fornecedoresCotação.length === 0) {
       return {
         totaisPorFornecedor: {},
         campeaoGeral: null,
@@ -254,8 +325,9 @@ export function OSCotacaoTab({
     const totaisPorFornecedor: Record<string, number> = {};
     fornecedoresCotação.forEach(f => {
       totaisPorFornecedor[f.id] = pecasAtivas.reduce((acc, p) => {
-        const val = cotacoesMatriz[p.id]?.[f.id] ?? (p.valorCusto || 0);
-        return acc + (val * p.quantidade);
+        const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, p.valorCusto || 0, p.qualidade || '1ª Linha');
+        const liq = getCustoLiquidoCell(cell);
+        return acc + (liq * p.quantidade);
       }, 0);
     });
 
@@ -269,21 +341,22 @@ export function OSCotacaoTab({
       }
     });
 
-    const menorPrecoPorItem: Record<string, { fornId: string; fornNome: string; preco: number }> = {};
+    const menorPrecoPorItem: Record<string, { fornId: string; fornNome: string; precoLiquido: number; cell: CotacaoItemFornecedor }> = {};
     let totalRateio = 0;
 
     pecasAtivas.forEach(p => {
-      let menor: { fornId: string; fornNome: string; preco: number } | null = null;
+      let menor: { fornId: string; fornNome: string; precoLiquido: number; cell: CotacaoItemFornecedor } | null = null;
       fornecedoresCotação.forEach(f => {
-        const val = cotacoesMatriz[p.id]?.[f.id] ?? (p.valorCusto || 0);
-        if (!menor || val < menor.preco) {
-          menor = { fornId: f.id, fornNome: f.nome, preco: val };
+        const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, p.valorCusto || 0, p.qualidade || '1ª Linha');
+        const liq = getCustoLiquidoCell(cell);
+        if (!menor || liq < menor.precoLiquido) {
+          menor = { fornId: f.id, fornNome: f.nome, precoLiquido: liq, cell };
         }
       });
 
       if (menor) {
         menorPrecoPorItem[p.id] = menor;
-        totalRateio += (menor.preco * p.quantidade);
+        totalRateio += (menor.precoLiquido * p.quantidade);
       }
     });
 
@@ -301,96 +374,174 @@ export function OSCotacaoTab({
     };
   }, [pecaItens, cotacoesMatriz, fornecedoresCotação]);
 
-  const handleUpdateMatrizPrice = (itemId: string, fornId: string, val: number) => {
-    const safeVal = Math.max(0, val);
-    
-    // 1. Atualizar estado local
-    setCotacoesMatriz(prev => ({
-      ...prev,
-      [itemId]: {
-        ...(prev[itemId] || {}),
-        [fornId]: safeVal
-      }
-    }));
+  // Atualizar Célula da Matriz (Preço, Desconto, Qualidade)
+  const handleUpdateMatrizCell = (itemId: string, fornId: string, updates: Partial<CotacaoItemFornecedor>) => {
+    setCotacoesMatriz(prev => {
+      const itemPrev = prev[itemId] || {};
+      const cellPrev = itemPrev[fornId] || {
+        precoCusto: 0,
+        desconto: 0,
+        tipoDesconto: 'valor' as const,
+        qualidade: '1ª Linha'
+      };
 
-    // 2. Persistir no banco/estado da Ordem de Serviço
-    const currentCotacoes = selectedOS.cotacoesFornecedores || [];
-    const filtered = currentCotacoes.filter(c => !(c.itemOSId === itemId && c.fornecedorId === fornId));
-    const fornObj = listaAutopeças.find(f => f.id === fornId);
-    
-    const updatedCotacoes = [
-      ...filtered,
-      {
-        id: crypto.randomUUID(),
-        itemOSId: itemId,
-        fornecedorId: fornId,
-        fornecedorNome: fornObj ? fornObj.nome : 'Fornecedor',
-        precoCusto: safeVal
-      }
-    ];
+      const newCell: CotacaoItemFornecedor = {
+        ...cellPrev,
+        ...updates
+      };
 
-    handleUpdateOS(selectedOS.id, { cotacoesFornecedores: updatedCotacoes });
+      const nextMatriz = {
+        ...prev,
+        [itemId]: {
+          ...itemPrev,
+          [fornId]: newCell
+        }
+      };
+
+      const currentCotacoes = selectedOS.cotacoesFornecedores || [];
+      const filtered = currentCotacoes.filter(c => !(c.itemOSId === itemId && c.fornecedorId === fornId));
+      const fornObj = listaAutopeças.find(f => f.id === fornId) || customSuppliers.find(f => f.id === fornId);
+
+      const updatedCotacoes = [
+        ...filtered,
+        {
+          id: crypto.randomUUID(),
+          itemOSId: itemId,
+          fornecedorId: fornId,
+          fornecedorNome: fornObj ? fornObj.nome : 'Fornecedor',
+          precoCusto: newCell.precoCusto,
+          desconto: newCell.desconto,
+          tipoDesconto: newCell.tipoDesconto,
+          qualidade: newCell.qualidade
+        }
+      ];
+
+      handleUpdateOS(selectedOS.id, { cotacoesFornecedores: updatedCotacoes as any });
+
+      return nextMatriz;
+    });
   };
 
-  const handleAplicarRateioNaOS = () => {
+  const handleSelectManualSupplierCell = (itemId: string, fornId: string) => {
+    setSelecaoManualFornecedores(prev => ({ ...prev, [itemId]: fornId }));
+    setEstrategiaCotacao('manual');
+  };
+
+  const getWinningFornecedorForItem = (itemId: string) => {
+    if (fornecedoresCotação.length === 0) return null;
+
+    if (estrategiaCotacao === 'manual') {
+      const fornId = selecaoManualFornecedores[itemId];
+      if (fornId) {
+        const forn = fornecedoresCotação.find(f => f.id === fornId);
+        if (forn) {
+          const itemOS = pecaItens.find(i => i.id === itemId);
+          const cell = getCotacaoCell(cotacoesMatriz, itemId, forn.id, itemOS?.valorCusto || 0, itemOS?.qualidade || '1ª Linha');
+          return { fornId: forn.id, fornNome: forn.nome, cell };
+        }
+      }
+    }
+
+    if (estrategiaCotacao === 'melhor_total' && analiseMatriz.campeaoGeral) {
+      const fornId = analiseMatriz.campeaoGeral.id;
+      const forn = fornecedoresCotação.find(f => f.id === fornId);
+      if (forn) {
+        const itemOS = pecaItens.find(i => i.id === itemId);
+        const cell = getCotacaoCell(cotacoesMatriz, itemId, forn.id, itemOS?.valorCusto || 0, itemOS?.qualidade || '1ª Linha');
+        return { fornId: forn.id, fornNome: forn.nome, cell };
+      }
+    }
+
+    // Default: Rateio
+    const menor = analiseMatriz.menorPrecoPorItem[itemId];
+    if (menor) {
+      return { fornId: menor.fornId, fornNome: menor.fornNome, cell: menor.cell };
+    }
+
+    // Fallback
+    const firstForn = fornecedoresCotação[0];
+    if (firstForn) {
+      const itemOS = pecaItens.find(i => i.id === itemId);
+      const cell = getCotacaoCell(cotacoesMatriz, itemId, firstForn.id, itemOS?.valorCusto || 0, itemOS?.qualidade || '1ª Linha');
+      return { fornId: firstForn.id, fornNome: firstForn.nome, cell };
+    }
+
+    return null;
+  };
+
+  const handleAplicarCotacaoSelecionadaNoOrcamento = () => {
     const pecasAtivas = pecaItens.filter(p => !p.desmarcado);
     if (pecasAtivas.length === 0) {
-      toast.warning("Nenhuma peça para aplicar o rateio.");
+      toast.warning("Nenhuma peça na OS para atualizar o orçamento.");
       return;
     }
 
+    if (fornecedoresCotação.length === 0) {
+      toast.warning("Nenhum fornecedor de autopeças selecionado.");
+      return;
+    }
+
+    let alterados = 0;
+
     const novosItens = selectedOS.itens.map(item => {
-      if (item.tipo === 'peca' && !item.desmarcado) {
-        const melhor = analiseMatriz.menorPrecoPorItem[item.id];
-        if (melhor) {
-          const margem = item.margemLucro !== undefined ? item.margemLucro : 30;
-          const novoValorVenda = melhor.preco * (1 + margem / 100);
-          return {
-            ...item,
-            valorCusto: melhor.preco,
-            valorUnitario: Number(novoValorVenda.toFixed(2))
-          };
-        }
-      }
-      return item;
+      if (item.tipo !== 'peca' || item.desmarcado) return item;
+
+      const winner = getWinningFornecedorForItem(item.id);
+      if (!winner) return item;
+
+      const cell = winner.cell;
+      const custoLiquido = getCustoLiquidoCell(cell);
+
+      if (custoLiquido <= 0 && cell.precoCusto <= 0) return item;
+
+      const margem = item.margemLucro !== undefined ? item.margemLucro : (data.oficinaConfig?.percentualGanhoPeca || 30);
+      const novoValorVenda = custoLiquido > 0 ? custoLiquido * (1 + margem / 100) : item.valorUnitario;
+
+      alterados++;
+
+      return {
+        ...item,
+        valorCusto: Number(custoLiquido.toFixed(2)),
+        valorUnitario: Number(novoValorVenda.toFixed(2)),
+        qualidade: cell.qualidade || item.qualidade || '1ª Linha',
+      };
     });
 
     handleUpdateOS(selectedOS.id, { itens: novosItens });
-    toast.success(`⚡ Menores custos do rateio de cotações aplicados na OS! Economia de R$ ${analiseMatriz.economiaRateio.toFixed(2)}.`);
+
+    const descEstrategia = estrategiaCotacao === 'rateio'
+      ? 'Rateio Inteligente (Menor Preço por Item)'
+      : estrategiaCotacao === 'melhor_total'
+      ? 'Melhor Cotação Total (Pacote Único)'
+      : 'Seleção Manual por Item';
+
+    toast.success(`⚡ Orçamento do Cliente atualizado para ${alterados} peça(s) com base na estratégia "${descEstrategia}"!`);
+  };
+
+  const handleFileUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const newDoc = {
+        id: crypto.randomUUID(),
+        nome: file.name,
+        fornecedorNome: 'Orçamento do Fornecedor',
+        url: reader.result as string,
+        data: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      };
+      setSupplierDocs(prev => [...prev, newDoc]);
+      toast.success(`📄 Orçamento "${file.name}" anexado com sucesso!`);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleEnviarRelatorioCotacaoWhatsApp = () => {
     const gestorFone = (data.oficinaConfig?.whatsapp || '24999890127').replace(/\D/g, '');
-    const pecasAtivas = pecaItens.filter(p => !p.desmarcado);
-
-    let msg = `🤖 *ANÁLISE DE COTAÇÃO DE AUTOPEÇAS - CARLOS IA*\n`;
-    msg += `*Oficina:* ${data.oficinaConfig?.nome || 'MAZINHO CAR SERVICE'}\n`;
-    msg += `*OS:* #${String(selectedOS.numero).padStart(4, '0')} | *Veículo:* ${carro?.modelo || 'N/I'} (${carro?.placa || ''})\n\n`;
-
-    msg += `📊 *MATRIZ DE COTAÇÕES DOS FORNECEDORES:*\n`;
-    pecasAtivas.forEach(p => {
-      msg += `\n🔹 *${p.descricao}* (${p.quantidade}x)\n`;
-      fornecedoresCotação.forEach(f => {
-        const val = cotacoesMatriz[p.id]?.[f.id] ?? (p.valorCusto || 0);
-        const isMenor = analiseMatriz.menorPrecoPorItem[p.id]?.fornId === f.id;
-        msg += `   • ${f.nome}: R$ ${val.toFixed(2)} ${isMenor ? '⭐ (Menor)' : ''}\n`;
-      });
-    });
-
-    msg += `\n🏆 *CAMPEÃO EM COMPRA CONCENTRADA (PACOTE ÚNICO):*\n`;
-    if (analiseMatriz.campeaoGeral) {
-      msg += `• *${analiseMatriz.campeaoGeral.nome}*: R$ ${analiseMatriz.campeaoGeral.total.toFixed(2)}\n`;
-    }
-
-    msg += `\n⚡ *ESTRATÉGIA DE RATEIO INTELIGENTE (MENOR PREÇO POR ITEM):*\n`;
-    msg += `• *Custo Total Fracionado:* R$ ${analiseMatriz.totalRateio.toFixed(2)}\n`;
-    msg += `• *Economia Líquida com Rateio:* R$ ${analiseMatriz.economiaRateio.toFixed(2)} (${analiseMatriz.porcentagemEconomia.toFixed(1)}% de economia)\n\n`;
-
-    msg += `💡 *Parecer do Carlos IA:*\n"Recomendo efetuar a compra fracionada pelo rateio para economizar R$ ${analiseMatriz.economiaRateio.toFixed(2)} e garantir a maior margem na OS."\n\n`;
-    msg += `_Relatório gerado pelo Painel Mazinho Car Service_`;
+    const link = `${window.location.origin}/public/cotacao/${selectedOS.id}`;
+    const osCode = `OS-${String(selectedOS.numero).padStart(4, '0')}`;
+    const msg = `Aprove a cotação da ${osCode} pelo link ${link}`;
 
     window.open(`https://wa.me/55${gestorFone}?text=${encodeURIComponent(msg)}`, '_blank');
-    toast.success("Abrindo WhatsApp para enviar a análise de cotações do Carlos IA ao Gestor!");
+    toast.success("Abrindo WhatsApp com o link de aprovação para o Gestor!");
   };
 
   // Filtro de Mecânicos
@@ -998,136 +1149,6 @@ export function OSCotacaoTab({
 
   return (
     <div className="space-y-8">
-      {/* ===== BARRA DE AÇÕES SUPERIOR (EXATA ÀS IMAGENS DO USUÁRIO) ===== */}
-      <div className="bg-card border border-border rounded-[2rem] p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onGenerateProposal}
-            className="bg-[#6c757d] hover:bg-[#5a6268] text-white font-black text-xs px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-          >
-            Voltar
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toast.info("Edição ativada! Você pode ajustar valores, quantidades e % de ganho nas tabelas abaixo.")}
-            className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-          >
-            <Edit className="w-3.5 h-3.5" /> Editar
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowEnviarCotacaoModal(true)}
-            className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-          >
-            <MessageCircle className="w-4 h-4 text-emerald-300 fill-emerald-300/20" /> Enviar Cotação
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowPrintCotacaoModal(true)}
-            className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-          >
-            <Printer className="w-3.5 h-3.5" /> Imprimir Cotação
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSendOrcamentoWhatsApp}
-            className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-          >
-            <MessageCircle className="w-4 h-4 text-emerald-300 fill-emerald-300/20" /> Enviar Orçamento
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowMaisOpcoes(!showMaisOpcoes)}
-            className="bg-[#d9531e] hover:bg-[#bf4415] text-white font-black text-xs px-5 py-2.5 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-          >
-            {showMaisOpcoes ? (
-              <>
-                <X className="w-3.5 h-3.5" /> Fechar Opções
-              </>
-            ) : (
-              <>
-                <Sliders className="w-3.5 h-3.5" /> Mais Opções
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* LINHA SECUNDÁRIA EXPANDIDA DE BOTÕES (EXATA À SEGUNDA IMAGEM DO USUÁRIO) */}
-        {showMaisOpcoes && (
-          <div className="bg-secondary/40 border border-border rounded-2xl p-3 flex flex-wrap items-center justify-start gap-2.5 shadow-inner animate-in fade-in slide-in-from-top-2">
-            <button
-              type="button"
-              onClick={handleExcluirOS}
-              className="bg-[#e04859] hover:bg-[#c93646] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Excluir
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowFormaPgtoModal(true)}
-              className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <CreditCard className="w-3.5 h-3.5" /> Forma de Pgto / NF
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowConteudoModal(true)}
-              className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <Database className="w-3.5 h-3.5" /> Conteúdo
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowImagensModal(true)}
-              className="bg-[#5fa8a8] hover:bg-[#4b9292] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <Eye className="w-3.5 h-3.5" /> Imagens
-            </button>
-
-            <button
-              type="button"
-              onClick={handleConcluirServico}
-              className="bg-[#5fa8a8] hover:bg-[#4b9292] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Serviço Concluído
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowPrintOrcamentoModal(true)}
-              className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" /> Imprimir Orçamento
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowPrintOSModal(true)}
-              className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" /> Imprimir OS
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportarXML}
-              className="bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs px-4 py-2 rounded-full transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <FileCode className="w-3.5 h-3.5" /> Exportar XML
-            </button>
-          </div>
-        )}
-      </div>
-
       {/* BARRA DE BUSCA RÁPIDA NO CATÁLOGO */}
       <div className="bg-card border border-border rounded-[2rem] p-5 shadow-md">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-4">
@@ -1969,10 +1990,20 @@ export function OSCotacaoTab({
             <span className="text-xs font-black uppercase text-foreground">Valor Final da OS:</span>
             <span className="text-2xl font-black font-mono text-emerald-600">R$ {totalGeralOSCalculado.toFixed(2)}</span>
           </div>
+
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setShowSendCotacaoChoiceModal(true)}
+              className="w-full px-5 py-3 bg-[#008b8b] hover:bg-[#007373] text-white font-black text-xs uppercase rounded-xl transition-all shadow-md flex items-center justify-center gap-2 active:scale-95"
+            >
+              <Send className="w-4 h-4 text-emerald-300" /> Enviar Cotação
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* ===== SEÇÃO 5: PLANILHA DE COMPARAÇÃO DE COTAÇÕES DE AUTOPEÇAS / FORNECEDORES (ABAIXO DOS VALORES) ===== */}
+      {/* ===== SEÇÃO 5: PLANILHA DE COMPARAÇÃO DE COTAÇÕES DE AUTOPEÇAS / FORNECEDORES ===== */}
       <div className="bg-card border-2 border-primary/20 rounded-[2.5rem] p-6 shadow-lg space-y-6">
         {/* Header da Planilha */}
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-border">
@@ -1981,35 +2012,40 @@ export function OSCotacaoTab({
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-black uppercase text-foreground tracking-wide">
-                  Planilha de Comparação de Cotações dos Fornecedores
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-primary/10 text-primary border border-primary/20 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Exclusivo Carlos IA
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Matriz de comparação em tempo real entre autopeças parceiras com destaque para o <span className="font-bold text-amber-500">Campeão Geral 🏆</span> e <span className="font-bold text-emerald-500">Rateio de Menor Preço ⚡</span>
-              </p>
+              <h3 className="text-base font-black uppercase text-foreground tracking-wide leading-tight">
+                Comparativo<br />de cotações
+              </h3>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="flex flex-wrap md:flex-nowrap items-center gap-2 w-full md:w-auto">
             <button
               type="button"
-              onClick={handleAplicarRateioNaOS}
-              className="flex-1 md:flex-none px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase shadow-md transition-all flex items-center justify-center gap-1.5 active:scale-95"
-              title="Aplica os menores custos obtidos no rateio direto na OS"
+              onClick={() => {
+                setCustomFornNome('');
+                setCustomFornFone('');
+                setShowAddCustomSupplierModal(true);
+              }}
+              className="flex-1 md:flex-none px-3.5 py-2.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 rounded-xl text-xs font-black uppercase transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
+              title="Pesquisar fornecedores cadastrados ou inserir um novo fornecedor"
             >
-              <Zap className="w-4 h-4" /> Aplicar Custo do Rateio na OS
+              <UserPlus className="w-4 h-4" /> + Fornecedor
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowUploadDocModal(true)}
+              className="flex-1 md:flex-none px-3.5 py-2.5 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 rounded-xl text-xs font-black uppercase transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
+              title="Anexar ou arrastar documentos e PDFs de orçamento de fornecedores"
+            >
+              <Upload className="w-4 h-4" /> Anexar Orçamento
             </button>
 
             <button
               type="button"
               onClick={handleEnviarRelatorioCotacaoWhatsApp}
-              className="flex-1 md:flex-none px-4 py-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-black uppercase transition-all flex items-center justify-center gap-1.5"
-              title="Envia a matriz de cotação e o parecer do Carlos IA via WhatsApp para o Gestor"
+              className="flex-1 md:flex-none px-3.5 py-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-black uppercase transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
+              title="Envia a planilha de cotação para aprovação do Gestor da oficina via WhatsApp"
             >
               <MessageCircle className="w-4 h-4" /> Enviar p/ Gestor
             </button>
@@ -2017,13 +2053,42 @@ export function OSCotacaoTab({
             <button
               type="button"
               onClick={() => setShowPrintMatrizModal(true)}
-              className="px-3.5 py-2.5 bg-secondary hover:bg-secondary/80 text-foreground border border-border rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+              className="flex-1 md:flex-none px-3.5 py-2.5 bg-secondary hover:bg-secondary/80 text-foreground border border-border rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
               title="Imprimir ou salvar PDF da Planilha Comparativa"
             >
               <Printer className="w-4 h-4" /> Imprimir / PDF
             </button>
           </div>
         </div>
+
+        {/* LISTA DE DOCUMENTOS DE FORNECEDORES ANEXADOS */}
+        {supplierDocs.length > 0 && (
+          <div className="p-4 bg-secondary/30 rounded-2xl border border-border space-y-2">
+            <span className="text-xs font-black uppercase text-foreground flex items-center gap-2">
+              <FileText className="w-4 h-4 text-primary" /> Documentos e PDFs de Orçamentos Anexados ({supplierDocs.length})
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+              {supplierDocs.map(doc => (
+                <div key={doc.id} className="p-2.5 bg-card border border-border rounded-xl flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 overflow-hidden">
+                    <FileCode className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <div className="truncate">
+                      <p className="font-bold truncate text-foreground text-[11px]">{doc.nome}</p>
+                      <p className="text-[9px] text-muted-foreground">{doc.data}</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setSupplierDocs(prev => prev.filter(d => d.id !== doc.id))}
+                    className="p-1 text-rose-500 hover:bg-rose-500/10 rounded-md"
+                    title="Remover documento"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Parecer Executivo do Carlos IA */}
         <div className="p-4 rounded-2xl bg-gradient-to-r from-primary/10 via-primary/5 to-secondary/30 border border-primary/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -2041,18 +2106,80 @@ export function OSCotacaoTab({
 
               {analiseMatriz.campeaoGeral ? (
                 <p className="text-xs text-foreground font-medium leading-relaxed">
-                  "O fornecedor <strong className="text-amber-600">{analiseMatriz.campeaoGeral.nome}</strong> é o <span className="font-bold underline">Campeão Geral de Compra Única</span> com total de <strong>R$ {analiseMatriz.campeaoGeral.total.toFixed(2)}</strong>. Porém, efetuando o <span className="text-emerald-600 font-black">Rateio Inteligente de Menor Preço por Peça</span>, o custo total cai para <strong>R$ {analiseMatriz.totalRateio.toFixed(2)}</strong> — gerando uma <span className="bg-emerald-500 text-white font-black px-1.5 py-0.5 rounded text-[11px]">Economia Direta de R$ {analiseMatriz.economiaRateio.toFixed(2)} ({analiseMatriz.porcentagemEconomia.toFixed(1)}%)</span>!"
+                  "O fornecedor <strong className="text-amber-600">{analiseMatriz.campeaoGeral.nome}</strong> é a <span className="font-bold underline">Melhor Cotação Total</span> com total de <strong>R$ {analiseMatriz.campeaoGeral.total.toFixed(2)}</strong>. Com o <span className="text-emerald-600 font-black">Rateio de Menor Preço por Item</span>, o custo total cai para <strong>R$ {analiseMatriz.totalRateio.toFixed(2)}</strong> (Economia de <strong>R$ {analiseMatriz.economiaRateio.toFixed(2)}</strong>)!"
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground italic">
-                  Adicione peças e valores para que o Carlos IA efetue os cálculos comparativos automaticamente.
+                  Preencha os valores de ao menos um fornecedor para que o Carlos IA efetue os cálculos comparativos automaticamente.
                 </p>
               )}
             </div>
           </div>
         </div>
 
-        {/* ALERTA / RESUMO DE PEÇAS EM ESTOQUE PRÓPRIO (ISENTAS DE COTAÇÃO EXTERNA) */}
+        {/* ESTRATÉGIA DE COMPRA DE PEÇAS / RATEIO OU SELEÇÃO MANUAL */}
+        <div className="bg-secondary/40 border border-border rounded-2xl p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-xs font-black uppercase text-foreground flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-primary" /> Escolha a Estratégia de Compra das Peças:
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              Define qual fornecedor será atribuído para cada peça
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setEstrategiaCotacao('rateio')}
+              className={`p-3 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
+                estrategiaCotacao === 'rateio'
+                  ? 'bg-emerald-500/15 border-emerald-500 ring-2 ring-emerald-500/30 text-foreground'
+                  : 'bg-card border-border hover:border-primary/50 text-muted-foreground'
+              }`}
+            >
+              <Zap className={`w-4 h-4 mt-0.5 shrink-0 ${estrategiaCotacao === 'rateio' ? 'text-emerald-600' : ''}`} />
+              <div>
+                <p className="font-black text-xs uppercase text-foreground">1. Rateio (Menor Preço por Item)</p>
+                <p className="text-[10px] mt-0.5 text-muted-foreground">Seleciona automaticamente o menor valor de cada peça entre os fornecedores.</p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEstrategiaCotacao('melhor_total')}
+              className={`p-3 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
+                estrategiaCotacao === 'melhor_total'
+                  ? 'bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/30 text-foreground'
+                  : 'bg-card border-border hover:border-primary/50 text-muted-foreground'
+              }`}
+            >
+              <Trophy className={`w-4 h-4 mt-0.5 shrink-0 ${estrategiaCotacao === 'melhor_total' ? 'text-amber-600' : ''}`} />
+              <div>
+                <p className="font-black text-xs uppercase text-foreground">2. Melhor Cotação Total</p>
+                <p className="text-[10px] mt-0.5 text-muted-foreground">Compra todo o lote com a empresa que apresentou o menor valor total somado.</p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEstrategiaCotacao('manual')}
+              className={`p-3 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
+                estrategiaCotacao === 'manual'
+                  ? 'bg-blue-500/15 border-blue-500 ring-2 ring-blue-500/30 text-foreground'
+                  : 'bg-card border-border hover:border-primary/50 text-muted-foreground'
+              }`}
+            >
+              <MousePointer className={`w-4 h-4 mt-0.5 shrink-0 ${estrategiaCotacao === 'manual' ? 'text-blue-600' : ''}`} />
+              <div>
+                <p className="font-black text-xs uppercase text-foreground">3. Seleção Manual por Item</p>
+                <p className="text-[10px] mt-0.5 text-muted-foreground">Clique direto na célula da tabela para escolher de qual fornecedor comprar cada item.</p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* ALERTA / RESUMO DE PEÇAS EM ESTOQUE PRÓPRIO */}
         {pecaItens.filter(p => p.desmarcado || p.statusPeca === 'estoque').length > 0 && (
           <div className="p-4 bg-blue-500/10 border border-blue-500/20 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
             <div className="flex items-start gap-3">
@@ -2061,10 +2188,10 @@ export function OSCotacaoTab({
               </div>
               <div>
                 <span className="font-black uppercase text-blue-600 tracking-wide text-xs block">
-                  📦 Peças Atendidas pelo Estoque Próprio da Oficina ({pecaItens.filter(p => p.desmarcado || p.statusPeca === 'estoque').length})
+                  📦 Peças Atendidas pelo Estoque Próprio ({pecaItens.filter(p => p.desmarcado || p.statusPeca === 'estoque').length})
                 </span>
                 <p className="text-muted-foreground text-[11px] mt-0.5">
-                  Estes itens possuem saldo disponível no seu estoque e foram removidos da cotação externa com fornecedores de autopeças.
+                  Estes itens possuem saldo disponível no estoque da oficina e foram removidos da cotação externa.
                 </p>
               </div>
             </div>
@@ -2080,28 +2207,43 @@ export function OSCotacaoTab({
 
         {/* Matriz Comparativa de Tabela */}
         {fornecedoresCotação.length === 0 ? (
-          <div className="bg-secondary/20 rounded-[2rem] p-10 border border-dashed border-border flex flex-col items-center justify-center text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-secondary/20 rounded-[2rem] p-10 border border-dashed border-border flex flex-col items-center justify-center text-center space-y-4">
             <div className="p-4 bg-amber-500/10 text-amber-500 rounded-full">
               <FileSpreadsheet className="w-10 h-10" />
             </div>
             <div className="max-w-md space-y-1">
-              <h4 className="text-sm font-black text-foreground uppercase tracking-wide">Nenhuma autopeças ativa na planilha</h4>
+              <h4 className="text-sm font-black text-foreground uppercase tracking-wide">Nenhuma autopeças na planilha</h4>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                A sua planilha de comparação está limpa! Para preenchê-la, clique em <strong className="text-amber-500 font-bold">"Enviar Cotação"</strong> no topo para selecionar as autopeças parceiras (quantas você quiser) e enviar os itens via WhatsApp. Elas aparecerão instantaneamente aqui como colunas, prontas para você digitar os preços retornados!
+                Adicione peças na OS para habilitar a comparação entre fornecedores.
               </p>
             </div>
           </div>
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full text-xs min-w-[800px]">
+            <table className="w-full text-xs min-w-[950px]">
               <thead>
-                <tr className="bg-secondary/60 text-muted-foreground text-left border-b border-border">
-                  <th className="p-3.5 font-black uppercase text-[10px] tracking-wider">Peça / Componente</th>
-                  <th className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider w-20">Qtd</th>
+                <tr className="bg-secondary/70 text-muted-foreground text-left border-b border-border">
+                  <th className="p-3.5 font-black uppercase text-[10px] tracking-wider w-48">Peça / Componente</th>
+                  <th className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider w-16">Qtd</th>
                   {fornecedoresCotação.map(f => (
-                    <th key={f.id} className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider w-36 bg-secondary/30">
+                    <th key={f.id} className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider bg-secondary/40 min-w-[200px] relative group">
                       <div className="flex flex-col items-center justify-center">
-                        <span>{f.nome}</span>
+                        <div className="flex items-center gap-1">
+                          <span className="text-foreground font-black">{f.nome}</span>
+                          {customSuppliers.some(cs => cs.id === f.id) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCustomSuppliers(prev => prev.filter(cs => cs.id !== f.id));
+                                toast.info(`Fornecedor avulso "${f.nome}" removido.`);
+                              }}
+                              className="text-rose-500 hover:text-rose-700 p-0.5 rounded transition-all"
+                              title="Remover fornecedor avulso da tabela"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                         {f.fone && (
                           <span className="text-[9px] font-mono text-muted-foreground font-normal">Tel: {f.fone}</span>
                         )}
@@ -2109,18 +2251,32 @@ export function OSCotacaoTab({
                     </th>
                   ))}
                   <th className="p-3.5 text-right font-black uppercase text-[10px] tracking-wider w-40 bg-emerald-500/10 text-emerald-600">
-                    Melhor Preço (Rateio)
+                    Fornecedor Selecionado
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {pecaItens.filter(p => !p.desmarcado).map(p => {
-                  const melhor = analiseMatriz.menorPrecoPorItem[p.id];
+                  const winner = getWinningFornecedorForItem(p.id);
+
+                  // Cálculos de comparação de preços do item entre fornecedores
+                  const itemQuotes = fornecedoresCotação.map(f => {
+                    const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, p.valorCusto || 0, p.qualidade || '1ª Linha');
+                    const liq = getCustoLiquidoCell(cell);
+                    const bruto = Number(cell.precoCusto) || 0;
+                    return { fornId: f.id, cell, liq, bruto };
+                  });
+
+                  const validPrices = itemQuotes.filter(q => q.bruto > 0 && q.liq > 0).map(q => q.liq);
+                  const maxPrice = validPrices.length > 1 ? Math.max(...validPrices) : -1;
 
                   return (
                     <tr key={p.id} className="hover:bg-secondary/20 transition-colors">
                       <td className="p-3.5 font-bold text-foreground uppercase">
-                        {p.descricao}
+                        <div>{p.descricao}</div>
+                        <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
+                          Tipo atual: <span className="font-semibold text-primary">{p.qualidade || '1ª Linha'}</span>
+                        </div>
                       </td>
 
                       <td className="p-3.5 text-center font-mono font-bold">
@@ -2128,37 +2284,119 @@ export function OSCotacaoTab({
                       </td>
 
                       {fornecedoresCotação.map(f => {
-                        const val = cotacoesMatriz[p.id]?.[f.id] ?? (p.valorCusto || 0);
-                        const isMenor = melhor?.fornId === f.id;
+                        const q = itemQuotes.find(item => item.fornId === f.id)!;
+                        const cell = q.cell;
+                        const custoLiq = q.liq;
+                        const isWinner = winner?.fornId === f.id;
+                        const isZerado = q.bruto === 0 || custoLiq === 0;
+                        const isMaisCaro = !isZerado && !isWinner && validPrices.length > 1 && custoLiq === maxPrice;
+
+                        // Estilos de Cor Conforme Especificado:
+                        // 1. SELECIONADO = VERDE
+                        // 2. ZERADO = VERMELHO
+                        // 3. MAIS CARO = AMARELO
+                        // 4. RESTO = PRETO / NEUTRO
+                        let cellClass = "bg-card border border-border/80 text-foreground hover:border-primary/50";
+                        let btnClass = "bg-secondary/80 text-foreground border-border/80 hover:bg-primary/10";
+                        let statusBadgeText = `R$ ${custoLiq.toFixed(2)}`;
+
+                        if (isWinner) {
+                          cellClass = "bg-emerald-500/15 border-2 border-emerald-500 text-emerald-950 dark:text-emerald-200 shadow-xs";
+                          btnClass = "bg-emerald-600 text-white border-emerald-600 font-black shadow-xs";
+                          statusBadgeText = `✓ R$ ${custoLiq.toFixed(2)}`;
+                        } else if (isZerado) {
+                          cellClass = "bg-rose-500/10 border-2 border-rose-500/60 text-rose-800 dark:text-rose-300";
+                          btnClass = "bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 font-bold";
+                          statusBadgeText = "R$ 0,00";
+                        } else if (isMaisCaro) {
+                          cellClass = "bg-amber-500/15 border-2 border-amber-500/80 text-amber-950 dark:text-amber-200 font-bold";
+                          btnClass = "bg-amber-500/25 text-amber-800 dark:text-amber-200 border-amber-500/50 font-bold";
+                          statusBadgeText = `R$ ${custoLiq.toFixed(2)}`;
+                        }
 
                         return (
-                          <td key={f.id} className={`p-3 text-center transition-all ${isMenor ? 'bg-emerald-500/10 font-black' : ''}`}>
-                            <div className="relative inline-block w-28">
-                              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={val || ''}
-                                onChange={e => handleUpdateMatrizPrice(p.id, f.id, Number(e.target.value))}
-                                className={`w-full border rounded-lg pl-6 pr-2 py-1.5 text-center font-mono font-bold text-xs outline-none focus:ring-2 transition-all ${
-                                  isMenor 
-                                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300 ring-emerald-500/30' 
-                                    : 'bg-secondary/50 border-border text-foreground focus:border-primary'
-                                }`}
-                              />
-                              {isMenor && (
-                                <span className="absolute -top-2 -right-1 text-[10px]" title="Menor Preço desta Peça">⭐</span>
-                              )}
+                          <td
+                            key={f.id}
+                            onClick={() => handleSelectManualSupplierCell(p.id, f.id)}
+                            className={`p-2 text-center transition-all cursor-pointer rounded-xl ${cellClass}`}
+                          >
+                            <div className="space-y-1.5 min-w-[215px]" onClick={e => e.stopPropagation()}>
+                              {/* LINHA 1: VALOR E DESCONTO (CAIXA MENOR) LADO A LADO */}
+                              <div className="flex items-center gap-1.5">
+                                {/* Valor */}
+                                <div className="relative flex-1 min-w-0">
+                                  <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground select-none">R$</span>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    value={cell.precoCusto || ''}
+                                    onChange={e => handleUpdateMatrizCell(p.id, f.id, { precoCusto: Number(e.target.value) })}
+                                    placeholder="0,00"
+                                    title="Valor de Custo"
+                                    className="w-full bg-card border border-border/80 rounded-lg pl-5 pr-1 py-1 text-center font-mono font-bold text-xs text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
+                                  />
+                                </div>
+
+                                {/* Desconto (caixa menor) */}
+                                <div className="flex items-center gap-0.5 w-20 shrink-0">
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    value={cell.desconto || ''}
+                                    onChange={e => handleUpdateMatrizCell(p.id, f.id, { desconto: Number(e.target.value) })}
+                                    placeholder="Desc"
+                                    title="Desconto"
+                                    className="w-full bg-card border border-border/80 rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] text-foreground outline-none focus:border-primary transition-all"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateMatrizCell(p.id, f.id, {
+                                      tipoDesconto: cell.tipoDesconto === 'valor' ? 'porcentagem' : 'valor'
+                                    })}
+                                    className="px-1 py-1 text-[9px] font-black rounded-lg bg-secondary border border-border/80 text-foreground hover:bg-primary/20 shrink-0"
+                                    title="Alternar entre R$ e %"
+                                  >
+                                    {cell.tipoDesconto === 'porcentagem' ? '%' : 'R$'}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* LINHA 2: TIPO (LARGURA DO MAIOR TEXTO "RECONDICIONADO") E LÍQUIDO / SELECIONADO */}
+                              <div className="flex items-center gap-1.5">
+                                {/* Tipo (Dropdown ajustado no tamanho do maior texto) */}
+                                <select
+                                  value={cell.qualidade || '1ª Linha'}
+                                  onChange={e => handleUpdateMatrizCell(p.id, f.id, { qualidade: e.target.value })}
+                                  className="w-[125px] shrink-0 bg-card border border-border/80 rounded-lg px-1.5 py-1 text-[10px] font-bold text-foreground outline-none focus:border-primary transition-all"
+                                >
+                                  <option value="1ª Linha">1ª Linha</option>
+                                  <option value="Original">Original</option>
+                                  <option value="Paralelo">Paralelo</option>
+                                  <option value="2ª Linha">2ª Linha</option>
+                                  <option value="Recondicionado">Recondicionado</option>
+                                  <option value="Usado">Usado</option>
+                                </select>
+
+                                {/* Botão Selecionado / Indicador de Custo Líquido */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectManualSupplierCell(p.id, f.id)}
+                                  className={`flex-1 px-1.5 py-1 rounded-lg border text-center transition-all flex items-center justify-center gap-1 text-[10px] font-black uppercase ${btnClass}`}
+                                >
+                                  <span className="truncate">{statusBadgeText}</span>
+                                </button>
+                              </div>
                             </div>
                           </td>
                         );
                       })}
 
                       <td className="p-3.5 text-right font-mono font-bold bg-emerald-500/10 text-emerald-600">
-                        {melhor ? (
-                          <div className="flex flex-col items-end">
-                            <span className="text-xs text-emerald-600 font-black">R$ {melhor.preco.toFixed(2)}</span>
-                            <span className="text-[9px] text-emerald-500 font-bold uppercase">({melhor.fornNome})</span>
+                        {winner ? (
+                          <div className="flex flex-col items-end space-y-0.5">
+                            <span className="text-xs text-emerald-600 font-black">R$ {getCustoLiquidoCell(winner.cell).toFixed(2)}</span>
+                            <span className="text-[9px] text-emerald-600 font-bold uppercase">({winner.fornNome})</span>
+                            <span className="text-[9px] text-muted-foreground font-medium">{winner.cell.qualidade || '1ª Linha'}</span>
                           </div>
                         ) : (
                           <span>-</span>
@@ -2171,7 +2409,7 @@ export function OSCotacaoTab({
                 {/* LINHA DE TOTAIS DA MATRIZ */}
                 <tr className="bg-secondary/80 font-bold text-foreground border-t-2 border-border">
                   <td colSpan={2} className="p-4 font-black uppercase text-xs">
-                    TOTAL COMPRA CONCENTRADA (PACOTE ÚNICO)
+                    TOTAL DA COTAÇÃO
                   </td>
 
                   {fornecedoresCotação.map(f => {
@@ -2184,7 +2422,7 @@ export function OSCotacaoTab({
                           <span>R$ {totalF.toFixed(2)}</span>
                           {isCampeao && (
                             <span className="mt-0.5 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                              <Trophy className="w-2.5 h-2.5" /> Campeão
+                              <Trophy className="w-2.5 h-2.5" /> Campeão Total
                             </span>
                           )}
                         </div>
@@ -2206,29 +2444,25 @@ export function OSCotacaoTab({
           </div>
         )}
 
-        {/* Banner de Economia do Rateio */}
-        {analiseMatriz.economiaRateio > 0 && (
-          <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-emerald-600 dark:text-emerald-400">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-emerald-500/20 rounded-xl">
-                <TrendingDown className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="text-xs font-black uppercase">Economia Direta no Custo de Aquisição das Peças</h4>
-                <p className="text-[11px] opacity-90 mt-0.5">
-                  Comprando com o rateio dos menores fornecedores em vez de concentrar tudo em um único lugar, a oficina economiza <strong className="font-mono text-xs">R$ {analiseMatriz.economiaRateio.toFixed(2)}</strong>.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={handleAplicarRateioNaOS}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase shadow-md transition-all active:scale-95 shrink-0"
-            >
-              Aplicar na OS Agora
-            </button>
+        {/* RODAPÉ DO CARD DA MATRIZ - BOTÃO DE APLICAR NO ORÇAMENTO DO CLIENTE */}
+        <div className="pt-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <span className="text-xs font-black uppercase text-foreground block">
+              Estratégia Escolhida: <span className="text-primary underline">{estrategiaCotacao === 'rateio' ? 'Rateio por Menor Preço' : estrategiaCotacao === 'melhor_total' ? 'Melhor Cotação Total' : 'Seleção Manual por Item'}</span>
+            </span>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Ao aplicar, os valores das peças na proposta do cliente serão atualizados e o histórico de preços será atualizado.
+            </p>
           </div>
-        )}
+
+          <button
+            type="button"
+            onClick={handleAplicarCotacaoSelecionadaNoOrcamento}
+            className="w-full sm:w-auto px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase rounded-xl transition-all shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 active:scale-95 shrink-0"
+          >
+            <Zap className="w-4 h-4" /> aplicar no orçamento do cliente
+          </button>
+        </div>
       </div>
 
       {/* BARRAS DE AÇÃO INFERIORES */}
@@ -2247,6 +2481,161 @@ export function OSCotacaoTab({
           <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
         </button>
       </div>
+
+      {/* MODAL: Adicionar Fornecedor (+ Cadastrado ou Novo) */}
+      {showAddCustomSupplierModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-card text-foreground rounded-2xl p-6 shadow-2xl w-full max-w-lg border border-border space-y-4 animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-blue-500/10 text-blue-600 rounded-xl">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black uppercase text-foreground">
+                    Adicionar Fornecedor ao Comparativo
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Pesquise entre os cadastrados ou insira um fornecedor novo.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddCustomSupplierModal(false)}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {/* Campo de Busca / Nome */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
+                  Buscar Cadastrado ou Digitar Nome do Fornecedor *
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  value={customFornNome}
+                  onChange={e => setCustomFornNome(e.target.value)}
+                  placeholder="Digite o nome (ex: VR BRUNO ou Auto Peças Modelo)..."
+                  className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-bold text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              {/* Lista de Fornecedores Cadastrados Encontrados */}
+              {listaAutopeças.length > 0 && (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  <span className="text-[10px] font-black uppercase text-muted-foreground tracking-wider">
+                    Fornecedores Cadastrados
+                  </span>
+                  <div className="space-y-1">
+                    {listaAutopeças
+                      .filter(f => !customFornNome.trim() || f.nome.toLowerCase().includes(customFornNome.toLowerCase()) || (f.telefone && f.telefone.includes(customFornNome)))
+                      .slice(0, 5)
+                      .map(f => {
+                        const jaEstaNaTabela = fornecedoresCotação.some(fc => fc.id === f.id);
+                        return (
+                          <div
+                            key={f.id}
+                            className="p-2.5 bg-secondary/30 hover:bg-secondary/60 rounded-xl border border-border/60 flex items-center justify-between transition-all"
+                          >
+                            <div>
+                              <span className="text-xs font-bold text-foreground block">{f.nome}</span>
+                              {f.telefone && (
+                                <span className="text-[10px] text-muted-foreground font-mono">Tel: {f.telefone}</span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={jaEstaNaTabela}
+                              onClick={() => {
+                                const newForn = { id: f.id, nome: f.nome, fone: f.telefone };
+                                setCustomSuppliers(prev => [...prev.filter(p => p.id !== f.id), newForn]);
+                                setShowAddCustomSupplierModal(false);
+                                setCustomFornNome('');
+                                setCustomFornFone('');
+                                toast.success(`Fornecedor "${f.nome}" adicionado à tabela!`);
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1 ${
+                                jaEstaNaTabela
+                                  ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 cursor-default'
+                                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
+                              }`}
+                            >
+                              {jaEstaNaTabela ? (
+                                <>
+                                  <Check className="w-3 h-3" /> Na Tabela
+                                </>
+                              ) : (
+                                <>
+                                  <UserPlus className="w-3 h-3" /> + Inserir
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              {/* Seção para cadastrar novo avulso caso queira */}
+              <div className="pt-2 border-t border-border space-y-3">
+                <span className="text-[10px] font-black uppercase text-muted-foreground tracking-wider block">
+                  Ou Adicionar Fornecedor Não Cadastrado
+                </span>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-muted-foreground">
+                    Telefone / WhatsApp (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={customFornFone}
+                    onChange={e => setCustomFornFone(e.target.value)}
+                    placeholder="Ex: (24) 99999-8888"
+                    className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCustomSupplierModal(false)}
+                    className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-foreground font-bold text-xs rounded-xl uppercase transition-all"
+                  >
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!customFornNome.trim()}
+                    onClick={() => {
+                      if (!customFornNome.trim()) return;
+                      const newForn = {
+                        id: `custom_forn_${Date.now()}`,
+                        nome: customFornNome.trim(),
+                        fone: customFornFone.trim() || undefined
+                      };
+                      setCustomSuppliers(prev => [...prev, newForn]);
+                      setCustomFornNome('');
+                      setCustomFornFone('');
+                      setShowAddCustomSupplierModal(false);
+                      toast.success(`Fornecedor "${newForn.nome}" adicionado ao comparativo!`);
+                    }}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-black text-xs rounded-xl uppercase flex items-center gap-1.5 transition-all shadow-md shadow-blue-600/20 disabled:opacity-40"
+                  >
+                    <UserPlus className="w-4 h-4" /> Inserir Novo "{customFornNome.trim() || 'Fornecedor'}"
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* MODAL 1: "Escolha para qual autopeças deseja enviar a cotação." (EXATO DA IMAGEM 1) */}
@@ -2493,51 +2882,77 @@ export function OSCotacaoTab({
         </div>
       )}
 
-      {/* IMPRESSÃO DE COTAÇÃO (PARA AUTOPEÇAS) */}
+      {/* IMPRESSÃO / PDF DE COTAÇÃO (APENAS PEÇAS E DADOS DO CARRO) */}
       {showPrintCotacaoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-          <div className="bg-white text-slate-900 rounded-2xl p-8 shadow-2xl w-full max-w-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs print:p-0 print:bg-white print:fixed print:inset-0">
+          <div className="bg-white text-slate-900 rounded-2xl p-8 shadow-2xl w-full max-w-2xl space-y-6 max-h-[90vh] overflow-y-auto print:max-h-none print:shadow-none print:p-0 print:w-full print:border-0">
             <div className="flex justify-between items-start border-b border-slate-200 pb-4">
               <div>
-                <h2 className="text-lg font-black text-slate-900 uppercase">Solicitação de Cotação de Peças</h2>
+                <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight">Solicitação de Cotação de Peças</h2>
                 <p className="text-xs text-slate-500 font-bold">CARCONTROL Elite Service</p>
               </div>
               <div className="text-right">
-                <p className="text-xs font-mono font-bold text-slate-700">O.S. #{selectedOS.numero || selectedOS.id.slice(0, 6)}</p>
+                <p className="text-xs font-mono font-bold text-slate-700">O.S. #{formatOSNumber(selectedOS.numero)}</p>
                 <p className="text-[10px] text-slate-500">{new Date().toLocaleDateString('pt-BR')}</p>
               </div>
             </div>
 
+            {/* Informações do Veículo e Cliente */}
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-1">
-              <p><strong>Veículo:</strong> {carro?.marca} {carro?.modelo} ({carro?.anoFabricacao || ''})</p>
-              <p><strong>Placa:</strong> {carro?.placa || 'Sem placa'}</p>
+              <p className="font-bold text-slate-800">
+                <span>Veículo: </span> 
+                <span className="font-extrabold">{carro?.marca} {carro?.modelo} ({carro?.anoFabricacao || 'Ano N/I'})</span>
+              </p>
+              <p className="font-bold text-slate-800">
+                <span>Placa: </span>
+                <span className="font-mono font-extrabold">{carro?.placa || 'Sem placa'}</span>
+              </p>
+              {cliente?.nome && (
+                <p className="font-bold text-slate-800">
+                  <span>Cliente: </span>
+                  <span>{cliente.nome}</span>
+                </p>
+              )}
             </div>
 
-            <table className="w-full text-xs text-left border border-slate-200 rounded-xl overflow-hidden">
-              <thead className="bg-slate-100 border-b border-slate-200 font-bold">
-                <tr>
-                  <th className="p-3">Item</th>
-                  <th className="p-3 text-center">Qtd</th>
-                  <th className="p-3">Qualidade</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {pecaItens.filter(p => !p.desmarcado).map((p, idx) => (
-                  <tr key={p.id}>
-                    <td className="p-3 font-bold uppercase">{p.descricao}</td>
-                    <td className="p-3 text-center font-mono font-bold">{p.quantidade} un.</td>
-                    <td className="p-3 font-bold">{p.qualidade ? p.qualidade.replace('_', ' ').toUpperCase() : 'NOVA'}</td>
+            {/* Lista de Peças Solicitadas para Cotação (Apenas Peças) */}
+            <div>
+              <h3 className="text-xs font-black uppercase text-slate-600 mb-2">Peças Solicitadas para Cotação</h3>
+              <table className="w-full text-xs text-left border border-slate-200 rounded-xl overflow-hidden">
+                <thead className="bg-slate-100 border-b border-slate-200 font-bold">
+                  <tr>
+                    <th className="p-3 w-10 text-center">#</th>
+                    <th className="p-3">Peça / Item</th>
+                    <th className="p-3 text-center">Qtd</th>
+                    <th className="p-3">Qualidade / Linha</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {pecaItens.filter(p => !p.desmarcado).map((p, idx) => (
+                    <tr key={p.id}>
+                      <td className="p-3 text-center font-mono text-slate-400 font-bold">{idx + 1}</td>
+                      <td className="p-3 font-bold uppercase text-slate-900">{p.descricao}</td>
+                      <td className="p-3 text-center font-mono font-bold text-slate-900">{p.quantidade} un.</td>
+                      <td className="p-3 font-bold text-slate-700">{p.qualidade ? p.qualidade.replace('_', ' ').toUpperCase() : 'NOVA / 1ª LINHA'}</td>
+                    </tr>
+                  ))}
+                  {pecaItens.filter(p => !p.desmarcado).length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="p-6 text-center text-slate-500 italic font-medium">
+                        Nenhuma peça cadastrada para cotação nesta O.S.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
 
-            <div className="flex gap-3 justify-end pt-4 border-t border-slate-200">
-              <button onClick={() => setShowPrintCotacaoModal(false)} className="px-6 py-2.5 bg-slate-200 text-slate-700 rounded-xl font-bold text-xs uppercase">
+            <div className="flex gap-3 justify-end pt-4 border-t border-slate-200 print:hidden">
+              <button onClick={() => setShowPrintCotacaoModal(false)} className="px-6 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-bold text-xs uppercase transition-colors">
                 Fechar
               </button>
-              <button onClick={() => window.print()} className="px-6 py-2.5 bg-amber-600 text-white rounded-xl font-black text-xs uppercase shadow-md flex items-center gap-2">
-                <Printer className="w-4 h-4" /> Imprimir Documento
+              <button onClick={() => window.print()} className="px-6 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-black text-xs uppercase shadow-md flex items-center gap-2 transition-colors">
+                <Printer className="w-4 h-4" /> Baixar PDF / Imprimir Cotação
               </button>
             </div>
           </div>
@@ -3034,6 +3449,150 @@ export function OSCotacaoTab({
             toast.success('Item atualizado com sucesso!');
           }}
         />
+      )}
+
+      {/* MODAL DE ESCOLHA DE ENVIO DA COTAÇÃO (WHATSAPP COM PDF OU BAIXAR/IMPRIMIR PDF) */}
+      {showSendCotacaoChoiceModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-card w-full max-w-lg rounded-3xl border border-border shadow-2xl overflow-hidden p-6 space-y-6">
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-[#008b8b]/10 text-[#008b8b] rounded-2xl border border-[#008b8b]/20">
+                  <Send className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-black text-base uppercase text-foreground">Enviar Cotação de Peças</h3>
+                  <p className="text-xs text-muted-foreground">Escolha como deseja transmitir a cotação das peças</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowSendCotacaoChoiceModal(false)}
+                className="p-2 rounded-xl text-muted-foreground hover:bg-secondary"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSendCotacaoChoiceModal(false);
+                  setShowEnviarCotacaoModal(true);
+                }}
+                className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-left transition-all flex items-center gap-4 group"
+              >
+                <div className="p-3 bg-emerald-600 text-white rounded-xl shadow-md group-hover:scale-105 transition-transform">
+                  <MessageCircle className="w-6 h-6" />
+                </div>
+                <div className="flex-1">
+                  <span className="font-black text-sm uppercase text-emerald-600 dark:text-emerald-400 block">
+                    Enviar via WhatsApp (Anexando PDF)
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Abre o seletor de autopeças e envia a lista de peças formatada com link do PDF da cotação.
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSendCotacaoChoiceModal(false);
+                  setShowPrintCotacaoModal(true);
+                }}
+                className="p-4 rounded-2xl border border-border bg-secondary/50 hover:bg-secondary text-left transition-all flex items-center gap-4 group"
+              >
+                <div className="p-3 bg-primary text-white rounded-xl shadow-md group-hover:scale-105 transition-transform">
+                  <FileText className="w-6 h-6" />
+                </div>
+                <div className="flex-1">
+                  <span className="font-black text-sm uppercase text-foreground block">
+                    Baixar / Imprimir PDF da Cotação
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Gera o documento limpo com dados do veículo e lista de peças para impressão ou envio direto.
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={() => setShowSendCotacaoChoiceModal(false)}
+                className="px-5 py-2.5 bg-secondary text-foreground hover:bg-secondary/80 rounded-xl text-xs font-bold uppercase"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE UPLOAD / DRAG AND DROP DE ORÇAMENTOS DE FORNECEDORES */}
+      {showUploadDocModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl overflow-hidden p-6 space-y-6">
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-primary/10 text-primary rounded-2xl border border-primary/20">
+                  <Upload className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-black text-base uppercase text-foreground">Anexar Orçamento do Fornecedor</h3>
+                  <p className="text-xs text-muted-foreground">Arraste ou selecione o arquivo PDF/Imagem</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowUploadDocModal(false)}
+                className="p-2 rounded-xl text-muted-foreground hover:bg-secondary"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => {
+                e.preventDefault();
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                  handleFileUpload(e.dataTransfer.files[0]);
+                  setShowUploadDocModal(false);
+                }
+              }}
+              className="border-2 border-dashed border-primary/40 hover:border-primary bg-primary/5 rounded-2xl p-8 text-center space-y-3 cursor-pointer transition-all"
+              onClick={() => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'application/pdf,image/*';
+                input.onchange = (e: any) => {
+                  if (e.target.files && e.target.files[0]) {
+                    handleFileUpload(e.target.files[0]);
+                    setShowUploadDocModal(false);
+                  }
+                };
+                input.click();
+              }}
+            >
+              <div className="p-4 bg-primary/10 text-primary rounded-full inline-block">
+                <Upload className="w-8 h-8" />
+              </div>
+              <div>
+                <p className="font-black text-xs uppercase text-foreground">Clique para escolher ou arraste o arquivo aqui</p>
+                <p className="text-[11px] text-muted-foreground mt-1">Suporta arquivos PDF, JPG ou PNG de propostas de fornecedores</p>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={() => setShowUploadDocModal(false)}
+                className="px-5 py-2.5 bg-secondary text-foreground hover:bg-secondary/80 rounded-xl text-xs font-bold uppercase"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

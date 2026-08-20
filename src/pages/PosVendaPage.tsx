@@ -240,6 +240,26 @@ const PosVendaPage = () => {
                     <Car className="w-3 h-3" /> {item.carro.marca} {item.carro.modelo} — <span className="font-mono">{item.carro.placa}</span>
                   </p>
                 )}
+
+                {item.os?.avaliacaoSatisfacao && (
+                  <div className="mt-2.5 bg-secondary/60 p-2.5 rounded-xl border border-border/60 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between font-bold text-amber-500">
+                      <span>Média da Avaliação: {item.os.avaliacaoSatisfacao.mediaGeral || 5} ⭐</span>
+                      {item.os.avaliacaoSatisfacao.origemLink && (
+                        <span className="text-[9px] bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                          Resposta do Cliente
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px] text-muted-foreground font-medium pt-1">
+                      <div>Atendimento: <strong className="text-foreground">{item.os.avaliacaoSatisfacao.atendimento}⭐</strong></div>
+                      <div>Profissionais: <strong className="text-foreground">{item.os.avaliacaoSatisfacao.profissionais}⭐</strong></div>
+                      <div>Qualidade: <strong className="text-foreground">{item.os.avaliacaoSatisfacao.qualidade}⭐</strong></div>
+                      <div>Preço: <strong className="text-foreground">{item.os.avaliacaoSatisfacao.preco}⭐</strong></div>
+                      <div>Prazo: <strong className="text-foreground">{item.os.avaliacaoSatisfacao.prazo}⭐</strong></div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="text-left sm:text-right flex-shrink-0">

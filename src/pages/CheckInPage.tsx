@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { CheckInForm } from '@/components/checkin/CheckInForm';
 import { DiagnosisForm } from '@/components/checkin/DiagnosisForm';
 import { DeliveryReport } from '@/components/checkin/DeliveryReport';
+import { OSSatisfactionCard } from '@/components/checkin/OSSatisfactionCard';
 import { ProposalDocument } from '@/components/checkin/ProposalDocument';
 import { BarcodeScanner } from '@/components/ui/BarcodeScanner';
 import { OSChecklistModal } from '@/components/checklist/OSChecklistModal';
@@ -228,20 +229,9 @@ const CheckInPage = () => {
           onReabrirOS={handleReabrirOS}
           onNavigateDashboard={() => navigate('/')}
           handleUpdateOS={handleUpdateOS}
+          osTab={osTab}
+          onTabChange={(tab) => setOsTab(tab as OsTab)}
         />
-
-        <div className="flex bg-muted/50 rounded-xl p-1 mb-8 overflow-x-auto scrollbar-thin">
-          {[
-            { id: 'resumo', label: 'Check-in (Entrada)' }, 
-            { id: 'diagnostico', label: 'Diagnóstico' }, 
-            { id: 'cotacao', label: 'Cotação' }, 
-            { id: 'proposta', label: 'Proposta' }, 
-            { id: 'planejamento', label: 'Auditoria de Tempo' }, 
-            { id: 'entrega', label: 'Finalização' }
-          ].map(k => (
-            <button key={k.id} onClick={() => setOsTab(k.id as OsTab)} className={`flex-1 py-2.5 px-4 rounded-lg text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap ${osTab === k.id ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{k.label}</button>
-          ))}
-        </div>
 
         <div className="animate-in fade-in duration-300">
           {osTab === 'resumo' && (
@@ -364,22 +354,7 @@ const CheckInPage = () => {
 
           {osTab === 'entrega' && (
             <div className="space-y-6">
-              <div className="bg-card border border-border rounded-[2.5rem] p-8 shadow-sm flex flex-col items-center gap-6 py-4">
-                <h3 className="text-sm font-black text-foreground uppercase flex items-center gap-2">
-                  <HeartHandshake className="w-5 h-5 text-primary" /> Satisfação
-                </h3>
-                <div className="flex gap-4">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button 
-                      key={star} 
-                      onClick={() => handleUpdateOS(selectedOS.id, { nps: star })} 
-                      className={`p-5 rounded-[1.5rem] border-2 transition-all ${ (selectedOS.nps || 0) >= star ? 'bg-amber-500 border-amber-500 text-white' : 'bg-secondary'}`}
-                    >
-                      <Star className={`w-8 h-8 ${ (selectedOS.nps || 0) >= star ? 'fill-current' : '' }`} />
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <OSSatisfactionCard os={selectedOS} onUpdateOS={handleUpdateOS} />
               <DeliveryReport 
                 os={selectedOS} 
                 cliente={cliente} 

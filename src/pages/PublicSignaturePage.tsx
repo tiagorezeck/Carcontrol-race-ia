@@ -9,6 +9,8 @@ import {
   Smartphone, ArrowLeft, Pen, Check, Wrench 
 } from 'lucide-react';
 import { SignaturePadModal } from '@/components/common/SignaturePadModal';
+import { QuickSatisfactionSurveyModal } from '@/components/common/QuickSatisfactionSurveyModal';
+import type { AvaliacaoSatisfacao } from '@/types/mecanicaflow';
 import { toast } from 'sonner';
 
 interface PublicSignaturePageProps {
@@ -25,6 +27,7 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
   const osId = params.osId;
 
   // Modal de Assinatura
+  const [showSurveyModal, setShowSurveyModal] = useState(false);
   const [signatureModal, setSignatureModal] = useState<{
     open: boolean;
     target: 'cliente' | 'responsavel';
@@ -87,8 +90,8 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
   }
 
   const isProposta = type === 'proposta';
-  const clienteAssinado = isProposta ? !!os.assinaturaClienteUrl : !!(os.assinaturaEntregaClienteUrl || os.assinaturaClienteUrl);
-  const responsavelAssinado = isProposta ? !!os.assinaturaResponsavelUrl : !!(os.assinaturaEntregaResponsavelUrl || os.assinaturaResponsavelUrl);
+  const clienteAssinado = isProposta ? !!os.assinaturaClienteUrl : !!os.assinaturaEntregaClienteUrl;
+  const responsavelAssinado = isProposta ? !!os.assinaturaResponsavelUrl : !!os.assinaturaEntregaResponsavelUrl;
 
   // Salvar assinatura
   const handleSaveSignature = (signatureBase64: string) => {
@@ -119,8 +122,6 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
               ...(isCliente ? {
                 assinaturaEntregaClienteUrl: signatureBase64,
                 assinaturaEntregaClienteData: nowIso,
-                assinaturaClienteUrl: o.assinaturaClienteUrl || signatureBase64,
-                assinaturaClienteData: o.assinaturaClienteData || nowIso,
               } : {
                 assinaturaEntregaResponsavelUrl: signatureBase64,
                 assinaturaEntregaResponsavelData: nowIso,
@@ -135,6 +136,30 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
 
     setSignatureModal(prev => ({ ...prev, open: false }));
     toast.success(`Assinatura de ${signatureModal.name} salva com sucesso no sistema!`);
+
+    if (isCliente) {
+      setTimeout(() => {
+        setShowSurveyModal(true);
+      }, 350);
+    }
+  };
+
+  const handleSaveSurvey = (surveyData: AvaliacaoSatisfacao) => {
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => {
+        if (o.id === os.id) {
+          return {
+            ...o,
+            avaliacaoSatisfacao: surveyData,
+            nps: Math.round(surveyData.mediaGeral || 5)
+          };
+        }
+        return o;
+      })
+    }));
+    setShowSurveyModal(false);
+    toast.success('Sua avaliação de satisfação foi registrada com sucesso na Ordem de Serviço! Obrigado!');
   };
 
   const handleShareWhatsApp = () => {
@@ -256,6 +281,17 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
           </div>
 
           <div className="flex items-center gap-2">
+            {clienteAssinado && (
+              <button
+                type="button"
+                onClick={() => setShowSurveyModal(true)}
+                className="px-3.5 py-2.5 bg-amber-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-md hover:bg-amber-600 transition-all cursor-pointer"
+                title="Avaliar Atendimento, Profissionais, Qualidade, Preço e Prazo"
+              >
+                <span>⭐ Avaliar Experiência</span>
+              </button>
+            )}
+
             <button
               onClick={() => setSignatureModal({
                 open: true,
@@ -276,6 +312,13 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
           </div>
         </div>
       </div>
+
+      <QuickSatisfactionSurveyModal
+        isOpen={showSurveyModal}
+        onClose={() => setShowSurveyModal(false)}
+        onSave={handleSaveSurvey}
+        initialData={os.avaliacaoSatisfacao}
+      />
 
       {/* Renderização do Documento Completo */}
       <main className="max-w-5xl mx-auto px-4 pt-6">
