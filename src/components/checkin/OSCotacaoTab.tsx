@@ -10,8 +10,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
-import type { OrdemServico, ItemOS, TipoItem, Fornecedor, Produto, StatusPeca } from '@/types/mecanicaflow';
+import type { OrdemServico, ItemOS, TipoItem, Fornecedor, Produto, StatusPeca, Servico } from '@/types/mecanicaflow';
 import { ProposalDocument } from '@/components/checkin/ProposalDocument';
+import { ServicoKitModal } from '@/components/checkin/ServicoKitModal';
+import { findHistoricalPrice, estimateMarketPriceWithCarlos, type MarketEstimateResult } from '@/utils/pricingEngine';
+import { getKitPecasParaServico } from '@/utils/serviceKitEngine';
 
 export interface ItemSugestao {
   id?: string;
@@ -161,6 +164,19 @@ export function OSCotacaoTab({
 
   // Modal de Impressão da Planilha Comparativa de Cotações (Matriz Autopeças)
   const [showPrintMatrizModal, setShowPrintMatrizModal] = useState(false);
+
+  // Modal de Kit Inteligente de Peças para Serviços
+  const [showServicoKitModal, setShowServicoKitModal] = useState(false);
+  const [servicoParaKit, setServicoParaKit] = useState<{
+    nome: string;
+    preco: number;
+    quantidade: number;
+    mecanicoId?: string;
+  } | null>(null);
+
+  // Estimativa de Mercado com Carlos IA
+  const [estimativaMercado, setEstimativaMercado] = useState<MarketEstimateResult | null>(null);
+  const [isEstimatingMarket, setIsEstimatingMarket] = useState(false);
 
   // Relacionamentos do veículo e cliente
   const cliente = useMemo(() => data.clientes.find(c => c.id === selectedOS.clienteId), [data.clientes, selectedOS.clienteId]);
@@ -780,12 +796,31 @@ export function OSCotacaoTab({
     toast.success("Arquivo XML exportado com sucesso!");
   };
 
-  // Confirmar Serviço Avulso
+  // Confirmar Serviço Avulso ou Abrir Kit de Peças
   const handleConfirmAddServico = () => {
     if (!novoServicoNome.trim()) {
       toast.error("Informe o nome do serviço.");
       return;
     }
+
+    const servCad = (data.servicos || []).find((s: Servico) => 
+      s.nome.toLowerCase() === novoServicoNome.trim().toLowerCase()
+    );
+    const kit = getKitPecasParaServico(novoServicoNome.trim(), servCad, data, carro);
+
+    // Se o serviço tiver kit de peças sugerido ou cadastrado, abre o modal de kit
+    if (kit.length > 0) {
+      setServicoParaKit({
+        nome: novoServicoNome.trim(),
+        preco: novoServicoPreco,
+        quantidade: novoServicoQtd,
+        mecanicoId: novoServicoMecanicoId || undefined
+      });
+      setShowAddServicoModal(false);
+      setShowServicoKitModal(true);
+      return;
+    }
+
     const novo: ItemOS = {
       id: crypto.randomUUID(),
       descricao: novoServicoNome.trim(),
@@ -802,6 +837,78 @@ export function OSCotacaoTab({
     setNovoServicoQtd(1);
     setShowAddServicoModal(false);
     toast.success("Serviço adicionado!");
+  };
+
+  // Confirmação do Kit Inteligente de Peças
+  const handleConfirmKitModal = (payload: {
+    servico: { nome: string; preco: number; quantidade: number; mecanicoId?: string };
+    pecas: Array<{ nome: string; quantidade: number; precoUnitario: number; precoCusto?: number }>;
+  }) => {
+    const novosItens: ItemOS[] = [];
+
+    // Mão de Obra
+    novosItens.push({
+      id: crypto.randomUUID(),
+      descricao: payload.servico.nome,
+      tipo: 'mao_de_obra',
+      quantidade: payload.servico.quantidade,
+      valorUnitario: payload.servico.preco,
+      mecanicoId: payload.servico.mecanicoId,
+      desmarcado: false
+    });
+
+    // Peças vinculadas
+    payload.pecas.forEach(p => {
+      const stockProd = findProdutoInStock(p.nome);
+      const temEstoque = stockProd && stockProd.estoque >= p.quantidade;
+      const custo = p.precoCusto || (p.precoUnitario * 0.65);
+      const margem = custo > 0 ? ((p.precoUnitario - custo) / custo) * 100 : 30;
+
+      novosItens.push({
+        id: crypto.randomUUID(),
+        produtoId: stockProd?.id,
+        descricao: p.nome,
+        tipo: 'peca',
+        quantidade: p.quantidade,
+        valorCusto: Number(custo.toFixed(2)),
+        margemLucro: Number(margem.toFixed(1)),
+        valorUnitario: Number(p.precoUnitario.toFixed(2)),
+        qualidade: 'primeira_linha',
+        desmarcado: temEstoque,
+        statusPeca: temEstoque ? 'estoque' : 'a_comprar'
+      });
+    });
+
+    handleUpdateOS(selectedOS.id, {
+      itens: [...selectedOS.itens, ...novosItens]
+    });
+
+    setNovoServicoNome('');
+    setNovoServicoPreco(100);
+    setNovoServicoQtd(1);
+    setServicoParaKit(null);
+    setShowServicoKitModal(false);
+  };
+
+  // Executar Estimativa de Mercado com Carlos IA
+  const handleEstimarMercadoCarlos = async (pecaNome: string) => {
+    if (!pecaNome.trim()) {
+      toast.error("Digite o nome da peça para estimar.");
+      return;
+    }
+
+    setIsEstimatingMarket(true);
+    try {
+      const vehDesc = carro ? `${carro.marca || ''} ${carro.modelo || ''} ${carro.ano || ''}`.trim() : 'Veículo';
+      const result = await estimateMarketPriceWithCarlos(pecaNome, vehDesc, novaPecaMargem);
+      setEstimativaMercado(result);
+      setNovaPecaPrecoCusto(result.avgCost);
+      toast.success("Estimativa de mercado (1ª Linha) calculada com sucesso!");
+    } catch {
+      toast.error("Não foi possível calcular a estimativa de mercado no momento.");
+    } finally {
+      setIsEstimatingMarket(false);
+    }
   };
 
   // Confirmar Peça Avulsa
@@ -2445,7 +2552,7 @@ export function OSCotacaoTab({
           <div className="bg-card border border-border rounded-[2rem] p-6 shadow-2xl w-full max-w-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-black text-foreground uppercase flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-amber-500" /> Adicionar Serviço Avulso
+                <Wrench className="w-4 h-4 text-amber-500" /> Adicionar Serviço
               </h3>
               <button onClick={() => setShowAddServicoModal(false)} className="p-1 text-muted-foreground hover:text-foreground">
                 <X className="w-5 h-5" />
@@ -2465,7 +2572,7 @@ export function OSCotacaoTab({
                     }}
                     onFocus={() => setShowServicoSuggestions(true)}
                     onBlur={() => setShowServicoSuggestions(false)}
-                    placeholder="Ex: Troca de Correia, Alinhamento..."
+                    placeholder="Ex: Troca de Correia Dentada, Revisão de Freios..."
                     className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary"
                   />
                   {showServicoSuggestions && filteredServicosCadastrados.length > 0 && (
@@ -2497,6 +2604,33 @@ export function OSCotacaoTab({
                 </div>
               </div>
 
+              {/* Sugestão Inteligente Histórica para o Serviço */}
+              {(() => {
+                const histServ = findHistoricalPrice(data, {
+                  itemName: novoServicoNome,
+                  tipo: 'mao_de_obra',
+                  carro,
+                  cliente
+                });
+                if (!histServ.hasHistoricalData) return null;
+
+                return (
+                  <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-xs flex items-center justify-between gap-2 animate-in fade-in">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black uppercase text-amber-600 block">💡 Sugestão Automática ({histServ.matchLabel})</span>
+                      <p className="text-xs font-bold text-foreground truncate">{histServ.summaryText}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNovoServicoPreco(histServ.lastSalePrice)}
+                      className="px-3 py-1.5 bg-amber-500 text-white rounded-xl font-bold text-[10px] uppercase shadow-sm hover:opacity-90 shrink-0"
+                    >
+                      Aplicar R$ {histServ.lastSalePrice.toFixed(2)}
+                    </button>
+                  </div>
+                );
+              })()}
+
               <div className="space-y-1">
                 <label className="text-[10px] font-black uppercase text-muted-foreground">Mecânico Responsável</label>
                 <select
@@ -2513,7 +2647,7 @@ export function OSCotacaoTab({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black uppercase text-muted-foreground">Valor (R$)</label>
+                  <label className="text-[10px] font-black uppercase text-muted-foreground">Valor Mão de Obra (R$)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -2544,9 +2678,9 @@ export function OSCotacaoTab({
               </button>
               <button
                 onClick={handleConfirmAddServico}
-                className="flex-1 px-4 py-2.5 bg-amber-500 text-white rounded-xl font-black text-xs uppercase shadow-md hover:opacity-90"
+                className="flex-1 px-4 py-2.5 bg-amber-500 text-white rounded-xl font-black text-xs uppercase shadow-md hover:opacity-90 flex items-center justify-center gap-1.5"
               >
-                Incluir
+                <Check className="w-4 h-4" /> Avançar / Kit de Peças
               </button>
             </div>
           </div>
@@ -2555,7 +2689,7 @@ export function OSCotacaoTab({
 
       {showAddPecaModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-card border border-border rounded-[2rem] p-6 shadow-2xl w-full max-w-md space-y-4">
+          <div className="bg-card border border-border rounded-[2rem] p-6 shadow-2xl w-full max-w-md space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-black text-foreground uppercase flex items-center gap-2">
                 <Package className="w-4 h-4 text-blue-500" /> Adicionar Peça / Componente
@@ -2572,9 +2706,78 @@ export function OSCotacaoTab({
                   type="text"
                   value={novaPecaNome}
                   onChange={e => setNovaPecaNome(e.target.value)}
-                  placeholder="Ex: Correia Dentada, Filtro de Óleo..."
+                  placeholder="Ex: Correia Dentada, Filtro de Óleo, Pastilhas..."
                   className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary"
                 />
+              </div>
+
+              {/* Sugestão Inteligente Histórica para a Peça */}
+              {(() => {
+                const histPeca = findHistoricalPrice(data, {
+                  itemName: novaPecaNome,
+                  tipo: 'peca',
+                  carro,
+                  cliente
+                });
+                if (!histPeca.hasHistoricalData) return null;
+
+                return (
+                  <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-2xl text-xs flex items-center justify-between gap-2 animate-in fade-in">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black uppercase text-blue-600 block">💡 Histórico ({histPeca.matchLabel})</span>
+                      <p className="text-xs font-bold text-foreground truncate">{histPeca.summaryText}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (histPeca.lastCostPrice && histPeca.lastCostPrice > 0) {
+                          setNovaPecaPrecoCusto(histPeca.lastCostPrice);
+                        } else {
+                          setNovaPecaPrecoCusto(Number((histPeca.lastSalePrice / (1 + novaPecaMargem / 100)).toFixed(2)));
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-blue-600 text-white rounded-xl font-bold text-[10px] uppercase shadow-sm hover:opacity-90 shrink-0"
+                    >
+                      Aplicar Custo
+                    </button>
+                  </div>
+                );
+              })()}
+
+              {/* Botão de Estimar com Carlos IA */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => handleEstimarMercadoCarlos(novaPecaNome)}
+                  disabled={isEstimatingMarket || !novaPecaNome.trim()}
+                  className="w-full py-2 px-3 bg-secondary/80 hover:bg-secondary text-primary font-bold text-xs rounded-xl border border-primary/20 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+                  {isEstimatingMarket ? 'Consultando Mercado...' : 'Estimar Mercado 1ª Linha (Carlos IA)'}
+                </button>
+
+                {estimativaMercado && (
+                  <div className="mt-2 p-3 bg-secondary/40 border border-border rounded-xl space-y-1.5 text-xs animate-in fade-in">
+                    <div className="flex justify-between font-bold text-foreground">
+                      <span>Custo Médio Sugerido:</span>
+                      <span className="font-mono text-primary">R$ {estimativaMercado.avgCost.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-[10px] text-muted-foreground">
+                      <span>Faixa de Mercado:</span>
+                      <span>R$ {estimativaMercado.minCost} a R$ {estimativaMercado.maxCost}</span>
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">
+                      <strong>Marcas 1ª Linha:</strong> {estimativaMercado.brands.join(', ')}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNovaPecaPrecoCusto(estimativaMercado.avgCost)}
+                      className="w-full mt-1 py-1 bg-primary text-primary-foreground text-[10px] font-bold rounded-lg hover:opacity-90"
+                    >
+                      Usar Custo de R$ {estimativaMercado.avgCost.toFixed(2)}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -2651,6 +2854,22 @@ export function OSCotacaoTab({
             </div>
           </div>
         </div>
+      )}
+
+      {/* MODAL DE KIT INTELIGENTE DE PEÇAS PARA O SERVIÇO */}
+      {showServicoKitModal && servicoParaKit && (
+        <ServicoKitModal
+          servicoNome={servicoParaKit.nome}
+          servicoPreco={servicoParaKit.preco}
+          servicoQtd={servicoParaKit.quantidade}
+          servicoMecanicoId={servicoParaKit.mecanicoId}
+          carro={carro}
+          onConfirm={handleConfirmKitModal}
+          onClose={() => {
+            setShowServicoKitModal(false);
+            setServicoParaKit(null);
+          }}
+        />
       )}
 
       {/* ===== MODAL IMPRESSÃO DA MATRIZ COMPARATIVA DE COTAÇÕES (CARLOS IA) ===== */}

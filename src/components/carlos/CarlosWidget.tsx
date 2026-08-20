@@ -13,6 +13,7 @@ import {
   type CarlosUniversalDraft,
   type AgendamentoDraft,
   type OrdemServicoDraft,
+  type CotacaoDraft,
   type FinanceiroDraft,
   type CadastroProdutoDraft,
   type CadastroClienteDraft,
@@ -26,7 +27,8 @@ import type {
   OrdemServico, 
   Cliente, 
   Carro, 
-  Produto 
+  Produto,
+  ItemOS
 } from '@/types/mecanicaflow';
 import { toast } from 'sonner';
 
@@ -451,6 +453,109 @@ export function CarlosWidget() {
       ...m,
       draft: undefined,
       text: `✅ **Ordem de Serviço Criada com Sucesso!**\n🚗 ${draft.veiculoModelo} — Placa: **${draft.placa}**\n👤 ${draft.clienteNome}\n🔧 ${draft.defeitoRelatado}\nEncaminhado para a fila de diagnóstico no pátio!`
+    } : m));
+
+    setActiveDraft(null);
+    setEditingDraft(null);
+  };
+
+  // 2.1 Executar Criação de Cotação / Orçamento Inteligente
+  const handleConfirmCotacao = (msgId: string, draft: CotacaoDraft) => {
+    let clienteId = data.clientes?.find(c => c.nome.toLowerCase() === draft.clienteNome.toLowerCase())?.id;
+    let carroId = data.carros?.find(c => draft.placa && c.placa.replace(/[-\s]/g, '').toUpperCase() === draft.placa.replace(/[-\s]/g, '').toUpperCase())?.id;
+
+    setData(prev => {
+      let updatedClientes = prev.clientes || [];
+      let updatedCarros = prev.carros || [];
+      let updatedOS = prev.ordensServico || [];
+
+      if (!clienteId) {
+        clienteId = 'cli_' + Date.now();
+        const newClient: Cliente = {
+          id: clienteId,
+          nome: draft.clienteNome,
+          telefone: draft.clienteTelefone || '',
+          email: '',
+          dataCriacao: new Date().toISOString()
+        };
+        updatedClientes = [newClient, ...updatedClientes];
+      }
+
+      if (!carroId) {
+        carroId = 'car_' + Date.now();
+        const newCar: Carro = {
+          id: carroId,
+          clienteId: clienteId!,
+          placa: draft.placa || 'SEM-PLACA',
+          modelo: draft.veiculoModelo || 'Veículo',
+          marca: 'Geral',
+          ano: new Date().getFullYear(),
+          cor: 'Prata',
+          km: 0
+        };
+        updatedCarros = [newCar, ...updatedCarros];
+      }
+
+      // Converte serviços e peças do draft para ItemOS
+      const itensOS: ItemOS[] = [];
+      draft.servicos.forEach(s => {
+        itensOS.push({
+          id: crypto.randomUUID(),
+          descricao: s.nome,
+          tipo: 'mao_de_obra',
+          quantidade: 1,
+          valorUnitario: s.preco,
+          desmarcado: false
+        });
+      });
+
+      draft.pecas.forEach(p => {
+        const stockProd = (prev.produtos || []).find(prod => prod.nome.toLowerCase().includes(p.nome.toLowerCase()));
+        itensOS.push({
+          id: crypto.randomUUID(),
+          produtoId: stockProd?.id,
+          descricao: p.nome,
+          tipo: 'peca',
+          quantidade: p.quantidade,
+          valorCusto: p.precoCusto || (p.precoVenda * 0.7),
+          margemLucro: 30,
+          valorUnitario: p.precoVenda,
+          qualidade: 'primeira_linha',
+          desmarcado: !!p.temEstoque,
+          statusPeca: p.temEstoque ? 'estoque' : 'a_comprar'
+        });
+      });
+
+      const nextNum = (prev.contadorOS || 1000) + 1;
+      const novaOS: OrdemServico = {
+        id: crypto.randomUUID(),
+        numero: nextNum,
+        clienteId: clienteId!,
+        carroId: carroId!,
+        statusId: 'wf_orcamento', // Etapa de Cotação & Orçamento
+        itens: itensOS,
+        dataCriacao: new Date().toISOString(),
+        tempoDecorrido: 0,
+        timerAtivo: false,
+        observacoes: draft.observacoes || 'Cotação gerada via Carlos IA',
+        historicoStatus: [{ statusId: 'wf_orcamento', data: new Date().toISOString(), tipoTempo: 'parado' }]
+      };
+
+      return {
+        ...prev,
+        clientes: updatedClientes,
+        carros: updatedCarros,
+        ordensServico: [novaOS, ...updatedOS],
+        contadorOS: nextNum
+      };
+    });
+
+    toast.success(`Cotação para ${draft.veiculoModelo} criada com sucesso e encaminhada para Cotação & Orçamento!`);
+
+    setMessages(prev => prev.map(m => m.id === msgId ? {
+      ...m,
+      draft: undefined,
+      text: `✅ **Cotação Criada com Sucesso!**\n🚗 **Veículo:** ${draft.veiculoModelo} (${draft.placa})\n👤 **Cliente:** ${draft.clienteNome}\n🔧 **Mão de Obra:** R$ ${draft.valorTotalServicos.toFixed(2)}\n📦 **Peças:** R$ ${draft.valorTotalPecas.toFixed(2)}\n💰 **TOTAL DA COTAÇÃO: R$ ${draft.valorTotalGeral.toFixed(2)}**\n\n*A cotação foi registrada na aba Cotação & Orçamento e está pronta para disparo ou envio de proposta.*`
     } : m));
 
     setActiveDraft(null);
@@ -917,33 +1022,39 @@ export function CarlosWidget() {
             </div>
           )}
 
-          {/* Quick Prompts Chips */}
-          <div className="px-3 py-2 bg-secondary/30 border-b border-border flex items-center gap-1.5 overflow-x-auto scrollbar-none text-[11px]">
-            <button
-              onClick={() => handleSendMessage("Carlos, agenda o Corsa do João para amanhã às 8:00h")}
-              className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
-            >
-              📅 Agendar Corsa
-            </button>
-            <button
-              onClick={() => handleSendMessage("Abre uma O.S pro Onix do Pedro")}
-              className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
-            >
-              🚗 Abrir O.S
-            </button>
-            <button
-              onClick={() => handleSendMessage("Como está o radar gerencial da oficina hoje?")}
-              className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
-            >
-              📊 Radar Geral
-            </button>
-            <button
-              onClick={() => handleSendMessage("Paguei 150 de óleo no AutoPeças hoje")}
-              className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
-            >
-              💸 Lançar Despesa
-            </button>
-          </div>
+            {/* Quick Prompts Chips */}
+            <div className="px-3 py-2 bg-secondary/30 border-b border-border flex items-center gap-1.5 overflow-x-auto scrollbar-none text-[11px]">
+              <button
+                onClick={() => handleSendMessage("Carlos, cotação para o HB20 do Lucas: troca de correia dentada e esticador")}
+                className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-primary/40 text-primary font-bold flex items-center gap-1 transition-colors"
+              >
+                💰 Cotação Kit HB20
+              </button>
+              <button
+                onClick={() => handleSendMessage("Carlos, agenda o Corsa do João para amanhã às 8:00h")}
+                className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
+              >
+                📅 Agendar Corsa
+              </button>
+              <button
+                onClick={() => handleSendMessage("Abre uma O.S pro Onix do Pedro")}
+                className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
+              >
+                🚗 Abrir O.S
+              </button>
+              <button
+                onClick={() => handleSendMessage("Como está o radar gerencial da oficina hoje?")}
+                className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
+              >
+                📊 Radar Geral
+              </button>
+              <button
+                onClick={() => handleSendMessage("Paguei 150 de óleo no AutoPeças hoje")}
+                className="whitespace-nowrap px-2.5 py-1 bg-card hover:bg-card/80 border border-border rounded-lg text-foreground font-semibold flex items-center gap-1 transition-colors"
+              >
+                💸 Lançar Despesa
+              </button>
+            </div>
 
           {/* Lista de Mensagens */}
           <div className="flex-1 p-4 overflow-y-auto space-y-4 text-xs scrollbar-thin">
@@ -1091,6 +1202,87 @@ export function CarlosWidget() {
                             className="col-span-2 py-2.5 bg-amber-600 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md hover:bg-amber-700 transition-all"
                           >
                             <Check className="w-4 h-4" /> Abrir O.S no Pátio
+                          </button>
+                          <button
+                            onClick={() => {
+                              setActiveDraft(null);
+                              setMessages(prev => prev.map(m => m.id === msg.id ? { ...m, draft: undefined } : m));
+                            }}
+                            className="py-2.5 bg-secondary text-foreground rounded-xl font-bold text-xs flex items-center justify-center gap-1 hover:bg-secondary/80"
+                          >
+                            <X className="w-3.5 h-3.5" /> Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 2.1 CARD DE COTAÇÃO INTELIGENTE (SERVIÇOS + PEÇAS) */}
+                    {msg.draft.tipo === 'cotacao' && (
+                      <div>
+                        <div className="flex items-center justify-between border-b border-border pb-2.5 mb-3">
+                          <div className="flex items-center gap-2">
+                            <span className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                              <DollarSign className="w-4 h-4" />
+                            </span>
+                            <div>
+                              <p className="text-[10px] font-black uppercase text-muted-foreground">Orçamento Rápido</p>
+                              <p className="text-xs font-black text-foreground">COTAÇÃO INTELIGENTE CARLOS</p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-mono font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-1 rounded-lg">
+                            R$ {(msg.draft as CotacaoDraft).valorTotalGeral.toFixed(2)}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2 mb-3 text-xs">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Cliente / Veículo:</span>
+                            <span className="font-bold text-foreground text-right">
+                              {(msg.draft as CotacaoDraft).clienteNome} — {(msg.draft as CotacaoDraft).veiculoModelo} ({(msg.draft as CotacaoDraft).placa})
+                            </span>
+                          </div>
+
+                          {/* Lista de Mão de Obra */}
+                          <div className="bg-secondary/40 p-2 rounded-xl space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-muted-foreground block">Mão de Obra (Serviços)</span>
+                            {(msg.draft as CotacaoDraft).servicos.map((s, idx) => (
+                              <div key={idx} className="flex justify-between text-[11px]">
+                                <span className="text-foreground">{s.nome}</span>
+                                <span className="font-mono font-semibold">R$ {s.preco.toFixed(2)}</span>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Lista de Peças */}
+                          {(msg.draft as CotacaoDraft).pecas.length > 0 && (
+                            <div className="bg-secondary/40 p-2 rounded-xl space-y-1">
+                              <span className="text-[10px] font-bold uppercase text-muted-foreground block">Peças do Kit (1ª Linha / OEM)</span>
+                              {(msg.draft as CotacaoDraft).pecas.map((p, idx) => (
+                                <div key={idx} className="flex justify-between text-[11px]">
+                                  <span className="text-foreground flex items-center gap-1">
+                                    {p.nome} ({p.quantidade}x)
+                                    {p.temEstoque && <span className="text-[9px] px-1 py-0.2 bg-emerald-500/20 text-emerald-600 rounded">Estoque</span>}
+                                  </span>
+                                  <span className="font-mono font-semibold">R$ {(p.quantidade * p.precoVenda).toFixed(2)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="flex justify-between border-t border-border pt-1.5 font-bold text-xs">
+                            <span className="text-foreground">Total Geral Estimado:</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-mono text-sm">
+                              R$ {(msg.draft as CotacaoDraft).valorTotalGeral.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            onClick={() => handleConfirmCotacao(msg.id, msg.draft as CotacaoDraft)}
+                            className="col-span-2 py-2.5 bg-emerald-600 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md hover:bg-emerald-700 transition-all"
+                          >
+                            <Check className="w-4 h-4" /> Confirmar Cotação
                           </button>
                           <button
                             onClick={() => {

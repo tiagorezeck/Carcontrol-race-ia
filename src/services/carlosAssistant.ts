@@ -9,8 +9,12 @@ import type {
   Venda, 
   MovimentacaoCaixa,
   Compromisso,
-  Lead
+  Lead,
+  Servico,
+  MecanicaflowData
 } from "@/types/mecanicaflow";
+import { findHistoricalPrice, estimateMarketPriceWithCarlos } from "@/utils/pricingEngine";
+import { getKitPecasParaServico } from "@/utils/serviceKitEngine";
 
 export interface AIConfig {
   activeProvider: 'google' | 'openrouter';
@@ -22,6 +26,7 @@ export interface AIConfig {
 export type CarlosIntentType = 
   | 'agendamento' 
   | 'ordem_servico' 
+  | 'cotacao'
   | 'financeiro_despesa' 
   | 'financeiro_receita' 
   | 'cadastro_cliente' 
@@ -148,9 +153,27 @@ export interface RaceControlAvancoDraft {
   isComplete: boolean;
 }
 
+export interface CotacaoDraft {
+  tipo: 'cotacao';
+  clienteNome: string;
+  clienteTelefone?: string;
+  veiculoModelo: string;
+  placa: string;
+  servicos: Array<{ nome: string; preco: number; mecanico?: string }>;
+  pecas: Array<{ nome: string; quantidade: number; precoCusto?: number; precoVenda: number; qualidade?: string; temEstoque?: boolean }>;
+  valorTotalServicos: number;
+  valorTotalPecas: number;
+  valorTotalGeral: number;
+  observacoes?: string;
+  origemLead?: string;
+  missingFields: string[];
+  isComplete: boolean;
+}
+
 export type CarlosUniversalDraft = 
   | AgendamentoDraft 
   | OrdemServicoDraft 
+  | CotacaoDraft
   | FinanceiroDraft 
   | CadastroClienteDraft 
   | CadastroProdutoDraft 
@@ -1766,6 +1789,174 @@ export async function chatWithCarlos(
         missingFields
       };
     }
+  }
+
+  // CENÁRIO: DETECÇÃO DE COTAÇÃO / ORÇAMENTO DE PEÇAS E SERVIÇOS POR VOZ OU TEXTO
+  const isCotacaoIntent = 
+    lower.includes('cotação') ||
+    lower.includes('cotacao') ||
+    lower.includes('orçamento') ||
+    lower.includes('orcamento') ||
+    lower.includes('cotar') ||
+    lower.includes('orçar') ||
+    lower.includes('orcar') ||
+    lower.includes('quanto fica') ||
+    lower.includes('quanto sai');
+
+  if (isCotacaoIntent) {
+    const plate = extractVehiclePlate(userQuery);
+    const phone = extractPhoneNumber(userQuery);
+
+    let clienteNome = '';
+    const cliMatch = userQuery.match(/(?:do|da|para\s*o|para\s*a|cliente|pro|pra)\s+([A-Za-zÁ-ú]{3,20})/i);
+    if (cliMatch && cliMatch[1]) clienteNome = cliMatch[1].charAt(0).toUpperCase() + cliMatch[1].slice(1);
+
+    let veiculoModelo = '';
+    const carMatch = userQuery.match(/\b(corsa|gol|civic|corolla|onix|hb20|palio|uno|hilux|compass|renegade|fit|city|fiesta|ka|focus|saveiro|strada|sandero|logan|duster|kwid|tracker|cruze|creta|tucson|fox|polo|virtus|jetta)\b/i);
+    if (carMatch && carMatch[1]) veiculoModelo = carMatch[1].charAt(0).toUpperCase() + carMatch[1].slice(1);
+
+    const matchingClient = clientes.find(c => clienteNome && c.nome.toLowerCase().includes(clienteNome.toLowerCase()));
+    let matchingPlate = plate;
+    let matchingPhone = phone;
+
+    let targetCarObj: Carro | undefined = undefined;
+    if (matchingPlate) {
+      targetCarObj = carros.find(c => c.placa.replace(/[-\s]/g, '').toUpperCase() === matchingPlate!.replace(/[-\s]/g, '').toUpperCase());
+    }
+
+    if (matchingClient) {
+      if (!matchingPhone && matchingClient.telefone) matchingPhone = matchingClient.telefone;
+      const clientCars = carros.filter(car => car.clienteId === matchingClient!.id);
+      if (clientCars.length > 0) {
+        const foundCar = clientCars.find(c => veiculoModelo && c.modelo.toLowerCase().includes(veiculoModelo.toLowerCase())) || clientCars[0];
+        if (foundCar) {
+          if (!matchingPlate) matchingPlate = foundCar.placa;
+          if (!veiculoModelo) veiculoModelo = foundCar.modelo;
+          if (!targetCarObj) targetCarObj = foundCar;
+        }
+      }
+    }
+
+    if (!targetCarObj && veiculoModelo) {
+      targetCarObj = carros.find(c => c.modelo.toLowerCase().includes(veiculoModelo.toLowerCase()));
+      if (targetCarObj && !matchingPlate) matchingPlate = targetCarObj.placa;
+    }
+
+    // Identificação de Serviços e Peças falados
+    const servicosList: Array<{ nome: string; preco: number; mecanico?: string }> = [];
+    const pecasList: Array<{ nome: string; quantidade: number; precoCusto?: number; precoVenda: number; qualidade?: string; temEstoque?: boolean }> = [];
+
+    // Detecção de Serviços comuns
+    const servicesDetected: string[] = [];
+    if (lower.includes('correia dentada') || lower.includes('troca de correia') || lower.includes('correia')) {
+      servicesDetected.push('Troca de Correia Dentada e Tensores');
+    }
+    if (lower.includes('freio') || lower.includes('pastilha') || lower.includes('disco')) {
+      servicesDetected.push('Revisão e Substituição de Freios');
+    }
+    if (lower.includes('oleo') || lower.includes('óleo') || lower.includes('filtro de oleo')) {
+      servicesDetected.push('Troca de Óleo e Filtros');
+    }
+    if (lower.includes('suspensao') || lower.includes('suspensão') || lower.includes('amortecedor')) {
+      servicesDetected.push('Revisão de Suspensão');
+    }
+    if (lower.includes('embreagem') || lower.includes('disco de embreagem')) {
+      servicesDetected.push('Troca de Kit de Embreagem');
+    }
+    if (lower.includes('alinhamento') || lower.includes('balanceamento')) {
+      servicesDetected.push('Alinhamento 3D e Balanceamento');
+    }
+    if (lower.includes('vela') || lower.includes('cabo de vela') || lower.includes('ignicao')) {
+      servicesDetected.push('Troca de Velas e Cabos de Ignição');
+    }
+
+    if (servicesDetected.length === 0) {
+      servicesDetected.push('Revisão e Manutenção');
+    }
+
+    // Para cada serviço, buscar preço histórico ou catálogo + kit padrão
+    servicesDetected.forEach(servNome => {
+      const hist = findHistoricalPrice({ ordensServico, produtos, servicos } as unknown as MecanicaflowData, {
+        itemName: servNome,
+        tipo: 'mao_de_obra',
+        carro: targetCarObj,
+        cliente: matchingClient
+      });
+
+      const precoServico = hist.hasHistoricalData ? hist.lastSalePrice : 150;
+      servicosList.push({
+        nome: servNome,
+        preco: precoServico
+      });
+
+      // Extrai kit de peças para o serviço
+      const kitPecas = getKitPecasParaServico(servNome, undefined, { servicos, ordensServico, produtos } as unknown as MecanicaflowData, targetCarObj);
+      kitPecas.forEach(kp => {
+        if (!pecasList.some(p => p.nome.toLowerCase() === kp.nome.toLowerCase())) {
+          const stockProd = (produtos || []).find(prod => prod.nome.toLowerCase().includes(kp.nome.toLowerCase()));
+          const temEstoque = stockProd && (stockProd.estoque || 0) >= (kp.quantidade || 1);
+          
+          pecasList.push({
+            nome: kp.nome,
+            quantidade: kp.quantidade || 1,
+            precoCusto: kp.precoCusto || (stockProd?.precoCusto) || (kp.precoEstimado * 0.7),
+            precoVenda: kp.precoEstimado || (stockProd?.precoVenda) || (kp.precoCusto ? kp.precoCusto * 1.3 : 100),
+            qualidade: '1ª Linha / OEM',
+            temEstoque: !!temEstoque
+          });
+        }
+      });
+    });
+
+    // Calcula totais
+    const valorTotalServicos = servicosList.reduce((s, item) => s + item.preco, 0);
+    const valorTotalPecas = pecasList.reduce((s, item) => s + (item.quantidade * item.precoVenda), 0);
+    const valorTotalGeral = valorTotalServicos + valorTotalPecas;
+
+    const missingFields: string[] = [];
+    if (!matchingPlate && !veiculoModelo) missingFields.push('veiculoModelo');
+
+    const draft: CotacaoDraft = {
+      tipo: 'cotacao',
+      clienteNome: clienteNome || (matchingClient ? matchingClient.nome : 'Cliente Balcão'),
+      clienteTelefone: matchingPhone || undefined,
+      veiculoModelo: veiculoModelo || (targetCarObj ? `${targetCarObj.marca} ${targetCarObj.modelo}` : 'Veículo'),
+      placa: matchingPlate || (targetCarObj ? targetCarObj.placa : '---'),
+      servicos: servicosList,
+      pecas: pecasList,
+      valorTotalServicos,
+      valorTotalPecas,
+      valorTotalGeral,
+      observacoes: `Cotação gerada via Carlos IA por comando de voz/chat.`,
+      missingFields,
+      isComplete: missingFields.length === 0
+    };
+
+    let replyMsg = `Montei a cotação inteligente para o **${draft.veiculoModelo}** (${draft.placa}):\n\n`;
+    replyMsg += `🔧 **Mão de Obra (${servicosList.length}):**\n`;
+    servicosList.forEach(s => {
+      replyMsg += `• ${s.nome} — R$ ${s.preco.toFixed(2)}\n`;
+    });
+
+    if (pecasList.length > 0) {
+      replyMsg += `\n📦 **Peças do Kit (1ª Linha / OEM):**\n`;
+      pecasList.forEach(p => {
+        replyMsg += `• ${p.nome} (${p.quantidade}x) — R$ ${(p.quantidade * p.precoVenda).toFixed(2)} ${p.temEstoque ? '*(Em Estoque)*' : '*(Comprar)*'}\n`;
+      });
+    }
+
+    replyMsg += `\n💰 **Totais Estimados:**\n`;
+    replyMsg += `• Mão de Obra: R$ ${valorTotalServicos.toFixed(2)}\n`;
+    replyMsg += `• Peças: R$ ${valorTotalPecas.toFixed(2)}\n`;
+    replyMsg += `• **VALOR TOTAL: R$ ${valorTotalGeral.toFixed(2)}**\n\n`;
+    replyMsg += `Deseja abrir a cotação na oficina? Clique em **CONFIRMAR COTAÇÃO** ou diga *"Pode confirmar"*!`;
+
+    return {
+      action: 'draft',
+      intent: 'cotacao',
+      reply: replyMsg,
+      draft
+    };
   }
 
   // CENÁRIO 3: DETECÇÃO DE ABERTURA DE ORDEM DE SERVIÇO / CHECK-IN

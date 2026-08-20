@@ -1,0 +1,489 @@
+"use client";
+
+import { useState, useMemo } from 'react';
+import { 
+  X, Check, Plus, Trash2, Package, Wrench, Sparkles, 
+  DollarSign, CheckCircle2, AlertCircle, ShoppingCart 
+} from 'lucide-react';
+import { useApp } from '@/contexts/AppContext';
+import { toast } from 'sonner';
+import type { Carro, Servico } from '@/types/mecanicaflow';
+import { 
+  getKitPecasParaServico, 
+  vincularPecasAoServico, 
+  type KitPecaItem 
+} from '@/utils/serviceKitEngine';
+import { findHistoricalPrice } from '@/utils/pricingEngine';
+
+interface ServicoKitModalProps {
+  servicoNome: string;
+  servicoPreco: number;
+  servicoQtd: number;
+  servicoMecanicoId?: string;
+  carro?: Carro | null;
+  onConfirm: (payload: {
+    servico: {
+      nome: string;
+      preco: number;
+      quantidade: number;
+      mecanicoId?: string;
+    };
+    pecas: Array<{
+      nome: string;
+      quantidade: number;
+      precoUnitario: number;
+      precoCusto?: number;
+    }>;
+  }) => void;
+  onClose: () => void;
+}
+
+export function ServicoKitModal({
+  servicoNome,
+  servicoPreco,
+  servicoQtd,
+  servicoMecanicoId,
+  carro,
+  onConfirm,
+  onClose
+}: ServicoKitModalProps) {
+  const { data, setData } = useApp();
+
+  const servicoCadastrado = useMemo(() => {
+    return (data.servicos || []).find((s: Servico) => 
+      s.nome.toLowerCase() === servicoNome.toLowerCase()
+    );
+  }, [data.servicos, servicoNome]);
+
+  // Lista inicial de peças sugeridas
+  const [kitPecas, setKitPecas] = useState<KitPecaItem[]>(() => {
+    return getKitPecasParaServico(servicoNome, servicoCadastrado, data, carro);
+  });
+
+  // Form para adicionar nova peça ao kit
+  const [novaPecaNome, setNovaPecaNome] = useState('');
+  const [novaPecaQtd, setNovaPecaQtd] = useState(1);
+  const [novaPecaPrecoVenda, setNovaPecaPrecoVenda] = useState(100);
+  const [novaPecaPrecoCusto, setNovaPecaPrecoCusto] = useState(65);
+  const [salvarVinculoPadrao, setSalvarVinculoPadrao] = useState(true);
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  // Sugestões de peças do catálogo ao digitar
+  const sugestoesPecas = useMemo(() => {
+    if (!novaPecaNome.trim()) return [];
+    const term = novaPecaNome.toLowerCase();
+    return (data.produtos || [])
+      .filter(p => p.nome.toLowerCase().includes(term))
+      .slice(0, 5);
+  }, [novaPecaNome, data.produtos]);
+
+  const handleSelectSugestao = (prod: typeof data.produtos[0]) => {
+    setNovaPecaNome(prod.nome);
+    setNovaPecaPrecoVenda(prod.precoVenda || 100);
+    setNovaPecaPrecoCusto(prod.precoCusto || 65);
+  };
+
+  const handleTogglePeca = (id: string) => {
+    setKitPecas(prev => prev.map(p => 
+      p.id === id ? { ...p, selecionado: !p.selecionado } : p
+    ));
+  };
+
+  const handleUpdateQtd = (id: string, delta: number) => {
+    setKitPecas(prev => prev.map(p => {
+      if (p.id === id) {
+        const newQtd = Math.max(1, p.quantidade + delta);
+        return { ...p, quantidade: newQtd };
+      }
+      return p;
+    }));
+  };
+
+  const handleUpdatePreco = (id: string, novoPreco: number) => {
+    setKitPecas(prev => prev.map(p => 
+      p.id === id ? { ...p, precoUnitarioEstimado: Math.max(0, novoPreco) } : p
+    ));
+  };
+
+  const handleRemovePeca = (id: string) => {
+    setKitPecas(prev => prev.filter(p => p.id !== id));
+  };
+
+  const handleAddNewPeca = () => {
+    if (!novaPecaNome.trim()) {
+      toast.error('Digite o nome da peça para adicionar.');
+      return;
+    }
+
+    const newItem: KitPecaItem = {
+      id: crypto.randomUUID(),
+      nome: novaPecaNome.trim(),
+      quantidade: novaPecaQtd,
+      precoUnitarioEstimado: novaPecaPrecoVenda,
+      precoCustoEstimado: novaPecaPrecoCusto,
+      selecionado: true,
+      isCustom: true
+    };
+
+    setKitPecas(prev => [...prev, newItem]);
+    setNovaPecaNome('');
+    setNovaPecaQtd(1);
+    setShowAddForm(false);
+    toast.success('Peça adicionada ao kit!');
+  };
+
+  // Cálculos de totais
+  const totalMaoDeObra = servicoPreco * servicoQtd;
+  const pecasSelecionadas = kitPecas.filter(p => p.selecionado);
+  const totalPecas = pecasSelecionadas.reduce((acc, p) => acc + (p.quantidade * p.precoUnitarioEstimado), 0);
+  const totalGeral = totalMaoDeObra + totalPecas;
+
+  const handleConfirmFull = () => {
+    // Se o usuário marcou para salvar o vínculo das peças padrão no serviço
+    if (salvarVinculoPadrao && pecasSelecionadas.length > 0) {
+      vincularPecasAoServico(
+        servicoCadastrado?.id || servicoNome,
+        pecasSelecionadas.map(p => ({
+          nome: p.nome,
+          quantidade: p.quantidade,
+          precoVenda: p.precoUnitarioEstimado,
+          precoCusto: p.precoCustoEstimado
+        })),
+        data,
+        setData
+      );
+    }
+
+    onConfirm({
+      servico: {
+        nome: servicoNome,
+        preco: servicoPreco,
+        quantidade: servicoQtd,
+        mecanicoId: servicoMecanicoId
+      },
+      pecas: pecasSelecionadas.map(p => ({
+        nome: p.nome,
+        quantidade: p.quantidade,
+        precoUnitario: p.precoUnitarioEstimado,
+        precoCusto: p.precoCustoEstimado
+      }))
+    });
+
+    toast.success(`Serviço e ${pecasSelecionadas.length} peça(s) adicionados à cotação!`);
+    onClose();
+  };
+
+  const handleConfirmOnlyService = () => {
+    onConfirm({
+      servico: {
+        nome: servicoNome,
+        preco: servicoPreco,
+        quantidade: servicoQtd,
+        mecanicoId: servicoMecanicoId
+      },
+      pecas: []
+    });
+    toast.success('Apenas a mão de obra foi adicionada à cotação.');
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
+      
+      <div className="relative bg-card border border-border rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        
+        {/* Cabeçalho */}
+        <div className="flex items-center justify-between p-5 border-b border-border bg-card">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-primary/10 text-primary rounded-2xl">
+              <Package className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-black text-foreground">
+                  Kit de Peças do Serviço
+                </h2>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  Inteligência Automotiva
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Serviço: <strong className="text-foreground">{servicoNome}</strong> (R$ {totalMaoDeObra.toFixed(2)})
+                {carro && (
+                  <span className="ml-2 px-1.5 py-0.5 bg-secondary text-foreground text-[10px] rounded">
+                    🚗 {carro.modelo} ({carro.placa})
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+          <button 
+            onClick={onClose} 
+            className="p-2 rounded-xl hover:bg-secondary text-muted-foreground transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Conteúdo Principal */}
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-primary" />
+              Peças Necessárias / Recomendadas
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAddForm(prev => !prev)}
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {showAddForm ? 'Fechar busca' : 'Incluir mais uma peça'}
+            </button>
+          </div>
+
+          {/* Form para Adicionar Peça Extra ao Kit */}
+          {showAddForm && (
+            <div className="p-3.5 bg-secondary/40 border border-primary/20 rounded-2xl space-y-3 animate-in slide-in-from-top-2">
+              <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Plus className="w-3.5 h-3.5 text-primary" /> Adicionar Peça a este Kit
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-[10px] font-bold text-muted-foreground">Nome da Peça</label>
+                  <input
+                    type="text"
+                    value={novaPecaNome}
+                    onChange={e => setNovaPecaNome(e.target.value)}
+                    placeholder="Ex: Tensor, Correia, Aditivo..."
+                    className="w-full px-3 py-1.5 bg-background border border-border rounded-xl text-xs font-medium text-foreground outline-none focus:border-primary"
+                  />
+                  {sugestoesPecas.length > 0 && (
+                    <div className="mt-1 p-1 bg-card border border-border rounded-xl shadow-lg space-y-1 max-h-28 overflow-y-auto">
+                      {sugestoesPecas.map(s => (
+                        <div
+                          key={s.id}
+                          onClick={() => handleSelectSugestao(s)}
+                          className="px-2 py-1 text-xs hover:bg-secondary cursor-pointer rounded-lg flex items-center justify-between"
+                        >
+                          <span className="font-semibold text-foreground">{s.nome}</span>
+                          <span className="text-[10px] text-muted-foreground">R$ {s.precoVenda?.toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-muted-foreground">Qtd</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={novaPecaQtd}
+                    onChange={e => setNovaPecaQtd(Math.max(1, Number(e.target.value)))}
+                    className="w-full px-3 py-1.5 bg-background border border-border rounded-xl text-xs font-medium text-foreground outline-none focus:border-primary text-center"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-muted-foreground">Preço Venda (R$)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={novaPecaPrecoVenda}
+                    onChange={e => setNovaPecaPrecoVenda(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-1.5 bg-background border border-border rounded-xl text-xs font-medium text-foreground outline-none focus:border-primary text-right"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={salvarVinculoPadrao}
+                    onChange={e => setSalvarVinculoPadrao(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded accent-primary"
+                  />
+                  <span>Salvar como kit padrão para próximas cotações</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAddNewPeca}
+                  className="px-3 py-1.5 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:opacity-90 transition-opacity"
+                >
+                  Adicionar ao Kit
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Lista de Peças do Kit */}
+          {kitPecas.length === 0 ? (
+            <div className="p-6 text-center bg-secondary/20 border border-dashed border-border rounded-2xl space-y-2">
+              <Package className="w-8 h-8 mx-auto text-muted-foreground opacity-40" />
+              <p className="text-xs font-bold text-foreground">Nenhuma peça cadastrada para este serviço ainda.</p>
+              <p className="text-[11px] text-muted-foreground">
+                Você pode adicionar as peças acima para montar o kit agora, ou prosseguir apenas com a mão de obra.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {kitPecas.map(peca => {
+                const hist = findHistoricalPrice(data, {
+                  itemName: peca.nome,
+                  tipo: 'peca',
+                  carro
+                });
+
+                return (
+                  <div
+                    key={peca.id}
+                    className={`p-3 rounded-2xl border transition-all ${
+                      peca.selecionado 
+                        ? 'bg-card border-border shadow-sm' 
+                        : 'bg-secondary/20 border-border/40 opacity-60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      
+                      {/* Checkbox + Nome da Peça */}
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={peca.selecionado}
+                          onChange={() => handleTogglePeca(peca.id)}
+                          className="w-4 h-4 rounded accent-primary cursor-pointer"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-foreground truncate">
+                            {peca.nome}
+                          </p>
+                          {hist.hasHistoricalData && (
+                            <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                              <span>💡 {hist.summaryText}</span>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Quantidade */}
+                      <div className="flex items-center gap-1 bg-secondary/60 rounded-xl p-1">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateQtd(peca.id, -1)}
+                          className="w-5 h-5 flex items-center justify-center rounded-lg hover:bg-background text-xs font-bold text-muted-foreground"
+                        >
+                          -
+                        </button>
+                        <span className="text-xs font-black px-1 min-w-[20px] text-center text-foreground">
+                          {peca.quantidade}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateQtd(peca.id, 1)}
+                          className="w-5 h-5 flex items-center justify-center rounded-lg hover:bg-background text-xs font-bold text-muted-foreground"
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      {/* Valor Unitário */}
+                      <div className="w-24">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={peca.precoUnitarioEstimado}
+                          onChange={e => handleUpdatePreco(peca.id, Number(e.target.value))}
+                          className="w-full px-2 py-1 bg-secondary/40 border border-border rounded-xl text-xs font-bold text-right text-foreground outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      {/* Subtotal */}
+                      <div className="w-20 text-right">
+                        <span className="text-xs font-black text-foreground">
+                          R$ {(peca.quantidade * peca.precoUnitarioEstimado).toFixed(2)}
+                        </span>
+                      </div>
+
+                      {/* Remover Peça */}
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePeca(peca.id)}
+                        className="p-1 text-muted-foreground hover:text-red-500 rounded-lg transition-colors"
+                        title="Remover do kit"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Opção de Salvar Vínculo */}
+          {kitPecas.length > 0 && (
+            <div className="pt-2 flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="salvarVinculoPadrao"
+                checked={salvarVinculoPadrao}
+                onChange={e => setSalvarVinculoPadrao(e.target.checked)}
+                className="w-4 h-4 rounded accent-primary cursor-pointer"
+              />
+              <label htmlFor="salvarVinculoPadrao" className="text-xs text-muted-foreground cursor-pointer">
+                Memorizar este kit de peças para <strong className="text-foreground">{servicoNome}</strong> nas próximas cotações
+              </label>
+            </div>
+          )}
+
+        </div>
+
+        {/* Rodapé com Resumo e Ações */}
+        <div className="p-5 border-t border-border bg-secondary/20 flex flex-col sm:flex-row items-center justify-between gap-4">
+          
+          <div className="flex items-center gap-4 text-xs">
+            <div>
+              <span className="text-muted-foreground">Mão de Obra:</span>
+              <p className="font-bold text-foreground">R$ {totalMaoDeObra.toFixed(2)}</p>
+            </div>
+            <div className="h-6 w-px bg-border" />
+            <div>
+              <span className="text-muted-foreground">Peças ({pecasSelecionadas.length}):</span>
+              <p className="font-bold text-foreground">R$ {totalPecas.toFixed(2)}</p>
+            </div>
+            <div className="h-6 w-px bg-border" />
+            <div>
+              <span className="text-muted-foreground">Total Cotação:</span>
+              <p className="text-sm font-black text-primary">R$ {totalGeral.toFixed(2)}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleConfirmOnlyService}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-border text-xs font-bold text-muted-foreground hover:bg-secondary transition-colors"
+            >
+              Apenas Mão de Obra
+            </button>
+            
+            <button
+              type="button"
+              onClick={handleConfirmFull}
+              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-black shadow-lg shadow-primary/20 hover:opacity-90 transition-all flex items-center justify-center gap-1.5"
+            >
+              <Check className="w-4 h-4" />
+              Adicionar Serviço + {pecasSelecionadas.length} Peça(s)
+            </button>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  );
+}
