@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import type { OrdemServico, Proposta, CheckIn, Cliente, Carro, Usuario } from '@/types/mecanicaflow';
+import type { OrdemServico, Proposta, CheckIn, Cliente, Carro, Usuario, ItemOS } from '@/types/mecanicaflow';
 import { 
   Printer, ArrowLeft, MessageSquare, Pen, CheckCircle2, 
   Trash2, Copy, Share2, Smartphone, Sparkles, Wrench, Package, 
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useOficinaConfig } from '@/pages/ConfiguracoesPage';
 import { SignaturePadModal } from '@/components/common/SignaturePadModal';
+import { getItemDiscountInReais, getItemSubtotal, getGroupDiscountInReais } from '@/components/checkin/OSCotacaoTab';
 import { toast } from 'sonner';
 
 interface Props {
@@ -59,16 +60,67 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     return (os.itens || []).filter(i => i.tipo === 'peca');
   }, [os.itens]);
 
-  // Totais
-  const totalServicos = useMemo(() => {
-    return servicos.reduce((s, i) => s + (i.quantidade * (i.valorUnitario || 0)), 0);
+  // Totais e Cálculos Financeiros
+  const subtotalServicosBruto = useMemo(() => {
+    return servicos.reduce((s, i) => s + ((i.quantidade || 1) * (i.valorUnitario || 0)), 0);
   }, [servicos]);
 
-  const totalPecas = useMemo(() => {
-    return pecas.reduce((s, i) => s + (i.quantidade * (i.valorUnitario || 0)), 0);
+  const subtotalServicosComDescontoItem = useMemo(() => {
+    return servicos.reduce((s, i) => s + getItemSubtotal(i), 0);
+  }, [servicos]);
+
+  const descontoItensServicos = Math.max(0, subtotalServicosBruto - subtotalServicosComDescontoItem);
+
+  const subtotalPecasBruto = useMemo(() => {
+    return pecas.reduce((s, i) => s + ((i.quantidade || 1) * (i.valorUnitario || 0)), 0);
   }, [pecas]);
 
-  const totalGeral = totalServicos + totalPecas;
+  const subtotalPecasComDescontoItem = useMemo(() => {
+    return pecas.reduce((s, i) => s + getItemSubtotal(i), 0);
+  }, [pecas]);
+
+  const descontoItensPecas = Math.max(0, subtotalPecasBruto - subtotalPecasComDescontoItem);
+
+  // Descontos adicionais por categoria
+  const descAdicionalServicosReais = useMemo(() => {
+    return getGroupDiscountInReais(
+      subtotalServicosComDescontoItem,
+      os.descontoAdicionalServicos ?? os.descontoServicos,
+      os.tipoDescontoAdicionalServicos
+    );
+  }, [subtotalServicosComDescontoItem, os.descontoAdicionalServicos, os.descontoServicos, os.tipoDescontoAdicionalServicos]);
+
+  const descAdicionalPecasReais = useMemo(() => {
+    return getGroupDiscountInReais(
+      subtotalPecasComDescontoItem,
+      os.descontoAdicionalPecas ?? os.descontoPecas,
+      os.tipoDescontoAdicionalPecas
+    );
+  }, [subtotalPecasComDescontoItem, os.descontoAdicionalPecas, os.descontoPecas, os.tipoDescontoAdicionalPecas]);
+
+  const totalServicosFinal = Math.max(0, subtotalServicosComDescontoItem - descAdicionalServicosReais);
+  const totalPecasFinal = Math.max(0, subtotalPecasComDescontoItem - descAdicionalPecasReais);
+
+  const subtotalGeralSemDescGeral = totalServicosFinal + totalPecasFinal;
+
+  const descAdicionalGeralReais = useMemo(() => {
+    return getGroupDiscountInReais(
+      subtotalGeralSemDescGeral,
+      os.descontoAdicionalGeral ?? proposta?.desconto,
+      os.tipoDescontoAdicionalGeral
+    );
+  }, [subtotalGeralSemDescGeral, os.descontoAdicionalGeral, os.tipoDescontoAdicionalGeral, proposta?.desconto]);
+
+  const totalGeralFinal = Math.max(0, subtotalGeralSemDescGeral - descAdicionalGeralReais);
+
+  // Total acumulado de descontos concedidos
+  const totalDescontos = (
+    descontoItensServicos + 
+    descontoItensPecas + 
+    descAdicionalServicosReais + 
+    descAdicionalPecasReais + 
+    descAdicionalGeralReais
+  );
 
   // Formatador de Moeda
   const formatBRL = (val: number) => {
@@ -145,20 +197,26 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     if (servicos.length > 0) {
       msg += `*SERVIÇOS:*\n`;
       servicos.forEach(s => {
-        msg += `• ${s.descricao} (${s.quantidade}x) - R$ ${formatBRL(s.quantidade * (s.valorUnitario || 0))}\n`;
+        const sSubtotal = getItemSubtotal(s);
+        msg += `• ${s.descricao} (${s.quantidade}x) - R$ ${formatBRL(sSubtotal)}\n`;
       });
-      msg += `*Total Serviços:* R$ ${formatBRL(totalServicos)}\n\n`;
+      msg += `*Total Serviços:* R$ ${formatBRL(totalServicosFinal)}\n\n`;
     }
 
     if (pecas.length > 0) {
       msg += `*PEÇAS:*\n`;
       pecas.forEach(p => {
-        msg += `• ${p.descricao} (${p.quantidade}x) - R$ ${formatBRL(p.quantidade * (p.valorUnitario || 0))}\n`;
+        const pSubtotal = getItemSubtotal(p);
+        msg += `• ${p.descricao} (${p.quantidade}x) - R$ ${formatBRL(pSubtotal)}\n`;
       });
-      msg += `*Total Peças:* R$ ${formatBRL(totalPecas)}\n\n`;
+      msg += `*Total Peças:* R$ ${formatBRL(totalPecasFinal)}\n\n`;
     }
 
-    msg += `💰 *VALOR TOTAL: R$ ${formatBRL(totalGeral)}*\n`;
+    if (totalDescontos > 0) {
+      msg += `🏷️ *DESCONTOS CONCEDIDOS:* - R$ ${formatBRL(totalDescontos)}\n\n`;
+    }
+
+    msg += `💰 *VALOR TOTAL: R$ ${formatBRL(totalGeralFinal)}*\n`;
     msg += `------------------------------------\n`;
     msg += `Olá ${cliente.nome.split(' ')[0]}! Aqui está o orçamento detalhado do seu veículo. Pode nos confirmar a aprovação dos serviços? Obrigado!`;
 
@@ -394,16 +452,22 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {servicos.map((s, idx) => {
-                  const subTotal = s.quantidade * (s.valorUnitario || 0);
+                  const subTotal = getItemSubtotal(s);
+                  const descItem = getItemDiscountInReais(s);
                   return (
                     <tr key={s.id || idx} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                        <span className="text-slate-600 text-sm">⚙️</span>
+                        <span className="text-slate-600 text-sm">🔧</span>
                         <span>{s.descricao}</span>
                       </td>
                       <td className="py-3 px-3 text-center font-bold text-slate-800">{s.quantidade} un.</td>
                       <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(s.valorUnitario || 0)}</td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
+                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                        {formatBRL(subTotal)}
+                        {descItem > 0 && (
+                          <span className="block text-[10px] font-normal text-rose-600">(-{formatBRL(descItem)})</span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -428,17 +492,25 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {pecas.map((p, idx) => {
-                  const subTotal = p.quantidade * (p.valorUnitario || 0);
+                  const subTotal = getItemSubtotal(p);
+                  const descItem = getItemDiscountInReais(p);
+                  const descUnitario = (p.quantidade && p.quantidade > 0) ? (descItem / p.quantidade) : descItem;
                   return (
                     <tr key={p.id || idx} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                        <span className="text-slate-600 text-sm">🔧</span>
+                        <span className="text-slate-600 text-sm">⚙️</span>
                         <span>{p.descricao}</span>
                       </td>
                       <td className="py-3 px-3 text-slate-500 text-[11px]">—</td>
                       <td className="py-3 px-3 text-center font-bold text-slate-800">{p.quantidade} un.</td>
                       <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(p.valorUnitario || 0)}</td>
-                      <td className="py-3 px-3 text-right font-mono text-slate-500">0,00</td>
+                      <td className="py-3 px-3 text-right font-mono text-slate-500">
+                        {descUnitario > 0 ? (
+                          <span className="text-rose-600 font-bold">{formatBRL(descUnitario)}</span>
+                        ) : (
+                          '0,00'
+                        )}
+                      </td>
                       <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
                     </tr>
                   );
@@ -448,26 +520,41 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           </div>
         )}
 
-        {/* 7. RESUMO DE VALORES E TOTAIS (IDÊNTICO À IMAGEM) */}
-        <div className="mt-8 pt-4 border-t border-b border-dotted border-slate-400 grid grid-cols-1 sm:grid-cols-3 gap-4 pb-4">
-          <div>
+        {/* 7. RESUMO DE VALORES E TOTAIS */}
+        <div 
+          id="proposta-resumo-valores-totais"
+          className={`mt-8 pt-4 border-t border-b border-dotted border-slate-400 grid grid-cols-1 ${
+            totalDescontos > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+          } gap-4 pb-4`}
+        >
+          <div id="bloco-total-servicos">
             <span className="text-xs font-bold text-slate-800 block">Valor Total dos Serviços</span>
             <span className="text-xs font-bold text-slate-900">
-              Valor total: <span className="font-mono">{formatBRL(totalServicos)}</span>
+              Valor total: <span className="font-mono">{formatBRL(totalServicosFinal)}</span>
             </span>
           </div>
 
-          <div>
+          <div id="bloco-total-pecas">
             <span className="text-xs font-bold text-slate-800 block">Valor Total das Peças</span>
             <span className="text-xs font-bold text-slate-900">
-              Valor total: <span className="font-mono">{formatBRL(totalPecas)}</span>
+              Valor total: <span className="font-mono">{formatBRL(totalPecasFinal)}</span>
             </span>
           </div>
 
-          <div>
+          {/* LOCAL DE DESCONTOS CONCEDIDOS: APARECE SOMENTE SE TIVER DESCONTO APLICADO (> 0) */}
+          {totalDescontos > 0 && (
+            <div id="bloco-total-descontos-proposta">
+              <span className="text-xs font-bold text-rose-700 block uppercase">Descontos Concedidos</span>
+              <span className="text-xs font-bold text-rose-700">
+                Valor total: <span className="font-mono">- R$ {formatBRL(totalDescontos)}</span>
+              </span>
+            </div>
+          )}
+
+          <div id="bloco-total-geral">
             <span className="text-xs font-black text-slate-900 block uppercase">Valor Total Serviços + Peças</span>
             <span className="text-sm font-black text-slate-900 font-mono">
-              Valor total: R$ {formatBRL(totalGeral)}
+              Valor total: R$ {formatBRL(totalGeralFinal)}
             </span>
           </div>
         </div>

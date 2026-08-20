@@ -207,6 +207,11 @@ export interface OrdemServico {
   assinaturaResponsavelData?: string;
   responsavelComercialNome?: string;
   responsavelComercialId?: string;
+  assinaturaEntregaClienteUrl?: string;
+  assinaturaEntregaClienteData?: string;
+  assinaturaEntregaResponsavelUrl?: string;
+  assinaturaEntregaResponsavelData?: string;
+  responsavelEntregaNome?: string;
 }
 
 export type ClassificacaoChecklist = 'ok' | 'atencao' | 'recomendar' | 'critico' | 'na' | 'nao_verificado';

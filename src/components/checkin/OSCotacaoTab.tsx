@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { 
   Search, ScanBarcode, Plus, Minus, Database, Wrench, 
   Trash2, CheckCircle2, ArrowRight, Percent, Calendar, FileText, X,
-  ShieldCheck, Package, Eye, Edit, Printer, Sliders, MessageCircle,
+  ShieldCheck, Package, Eye, Edit, Pencil, Printer, Sliders, MessageCircle,
   CreditCard, FileCode, Check, DollarSign, Image as ImageIcon, Send,
   Trophy, Bot, Sparkles, Zap, TrendingDown, FileSpreadsheet
 } from 'lucide-react';
@@ -173,6 +173,9 @@ export function OSCotacaoTab({
     quantidade: number;
     mecanicoId?: string;
   } | null>(null);
+
+  // Modal de Edição Detalhada Item a Item (Lápis)
+  const [itemParaEditar, setItemParaEditar] = useState<ItemOS | null>(null);
 
   // Estimativa de Mercado com Carlos IA
   const [estimativaMercado, setEstimativaMercado] = useState<MarketEstimateResult | null>(null);
@@ -1214,13 +1217,13 @@ export function OSCotacaoTab({
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-secondary/40 text-muted-foreground text-left border-b border-border">
-                <th className="p-4 font-black uppercase text-[10px] tracking-wider">Serviço</th>
-                <th className="p-4 font-black uppercase text-[10px] tracking-wider w-48">Mecânico Responsável</th>
-                <th className="p-4 text-center font-black uppercase text-[10px] tracking-wider w-32">Qtd / Horas</th>
-                <th className="p-4 text-right font-black uppercase text-[10px] tracking-wider w-36">Preço Unitário</th>
-                <th className="p-4 text-right font-black uppercase text-[10px] tracking-wider w-32">Desconto</th>
-                <th className="p-4 text-right font-black uppercase text-[10px] tracking-wider w-36">Preço Total</th>
-                <th className="p-4 w-12"></th>
+                <th className="py-3 px-4 font-black uppercase text-[10px] tracking-wider text-left min-w-[200px]">Serviço</th>
+                <th className="py-3 px-2 font-black uppercase text-[10px] tracking-wider text-left w-40 sm:w-44">Mecânico Responsável</th>
+                <th className="py-3 px-2 text-center font-black uppercase text-[10px] tracking-wider w-24">Qtd / Horas</th>
+                <th className="py-3 px-2 text-right font-black uppercase text-[10px] tracking-wider w-28">Preço Unitário</th>
+                <th className="py-3 px-2 text-right font-black uppercase text-[10px] tracking-wider w-32">Desconto</th>
+                <th className="py-3 px-2 text-right font-black uppercase text-[10px] tracking-wider w-28">Preço Total</th>
+                <th className="py-3 px-3 text-center font-black uppercase text-[10px] tracking-wider w-20">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -1228,16 +1231,17 @@ export function OSCotacaoTab({
                 const subtotalItem = (item.quantidade * item.valorUnitario) - (item.desconto || 0);
                 return (
                   <tr key={item.id} className="hover:bg-secondary/20 transition-colors group">
-                    <td className="p-4">
-                      <input
-                        type="text"
+                    <td className="py-2.5 px-4 align-middle">
+                      <textarea
+                        rows={item.descricao.length > 32 ? 2 : 1}
                         value={item.descricao}
                         onChange={e => updateItemValue(item.id, 'descricao', e.target.value)}
-                        className="w-full bg-transparent font-bold text-foreground uppercase border-b border-transparent hover:border-border focus:border-primary outline-none text-xs"
+                        placeholder="Nome do serviço..."
+                        className="w-full bg-transparent font-bold text-foreground uppercase border-b border-transparent hover:border-border focus:border-primary outline-none text-xs resize-none break-words whitespace-normal leading-snug py-1"
                       />
                     </td>
 
-                    <td className="p-4">
+                    <td className="py-2.5 px-2 align-middle">
                       <select
                         value={item.mecanicoId || ''}
                         onChange={e => updateItemValue(item.id, 'mecanicoId', e.target.value)}
@@ -1250,8 +1254,8 @@ export function OSCotacaoTab({
                       </select>
                     </td>
 
-                    <td className="p-4 text-center">
-                      <div className="flex items-center justify-center bg-secondary/50 rounded-lg border border-border max-w-[100px] mx-auto">
+                    <td className="py-2.5 px-2 text-center align-middle">
+                      <div className="flex items-center justify-center bg-secondary/50 rounded-lg border border-border w-20 mx-auto">
                         <button 
                           type="button"
                           onClick={() => updateItemValue(item.id, 'quantidade', Math.max(1, item.quantidade - 1))}
@@ -1264,7 +1268,7 @@ export function OSCotacaoTab({
                           min="1"
                           value={item.quantidade}
                           onChange={e => updateItemValue(item.id, 'quantidade', Math.max(1, Number(e.target.value)))}
-                          className="w-10 text-center font-bold font-mono bg-transparent outline-none text-xs"
+                          className="w-7 text-center font-bold font-mono bg-transparent outline-none text-xs"
                         />
                         <button 
                           type="button"
@@ -1276,22 +1280,22 @@ export function OSCotacaoTab({
                       </div>
                     </td>
 
-                    <td className="p-4 text-right">
-                      <div className="relative inline-block w-28">
+                    <td className="py-2.5 px-2 text-right align-middle">
+                      <div className="relative inline-block w-24">
                         <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
                         <input
                           type="number"
                           step="0.01"
                           value={item.valorUnitario || ''}
                           onChange={e => updateItemValue(item.id, 'valorUnitario', Number(e.target.value))}
-                          className="w-full bg-secondary/50 border border-border rounded-lg pl-7 pr-2 py-1.5 text-right font-mono font-bold text-xs outline-none focus:border-primary"
+                          className="w-full bg-secondary/50 border border-border rounded-lg pl-6 pr-2 py-1.5 text-right font-mono font-bold text-xs outline-none focus:border-primary"
                         />
                       </div>
                     </td>
 
-                    <td className="p-4 text-right">
+                    <td className="py-2.5 px-2 text-right align-middle">
                       <div className="flex items-center justify-end gap-1">
-                        <div className="inline-flex rounded-lg bg-secondary/80 border border-border p-0.5 shadow-xs">
+                        <div className="inline-flex rounded-lg bg-secondary/80 border border-border p-0.5 shadow-2xs">
                           <button
                             type="button"
                             onClick={() => updateItemValue(item.id, 'tipoDesconto', 'valor')}
@@ -1318,7 +1322,7 @@ export function OSCotacaoTab({
                           </button>
                         </div>
 
-                        <div className="relative inline-block w-20">
+                        <div className="relative inline-block w-16">
                           <input
                             type="number"
                             step={item.tipoDesconto === 'porcentagem' ? "0.5" : "0.01"}
@@ -1342,21 +1346,31 @@ export function OSCotacaoTab({
                       )}
                     </td>
 
-                    <td className="p-4 text-right">
-                      <span className="font-mono font-bold text-foreground text-xs">
+                    <td className="py-2.5 px-2 text-right align-middle">
+                      <span className="font-mono font-bold text-foreground text-xs whitespace-nowrap">
                         R$ {subtotalItem.toFixed(2)}
                       </span>
                     </td>
 
-                    <td className="p-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(item.id)}
-                        className="p-1.5 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all"
-                        title="Remover Serviço"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    <td className="py-2.5 px-3 text-center align-middle">
+                      <div className="flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setItemParaEditar(item)}
+                          className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-all"
+                          title="Editar Serviço"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.id)}
+                          className="p-1.5 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all"
+                          title="Remover Serviço"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1433,15 +1447,15 @@ export function OSCotacaoTab({
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-secondary/40 text-muted-foreground text-left border-b border-border">
-                <th className="p-4 text-center font-black uppercase text-[10px] tracking-wider w-16">Status</th>
-                <th className="p-4 font-black uppercase text-[10px] tracking-wider">Peça / Componente</th>
-                <th className="p-4 text-center font-black uppercase text-[10px] tracking-wider w-24">Qtd</th>
-                <th className="p-4 text-right font-black uppercase text-[10px] tracking-wider w-32">Preço Custo (R$)</th>
-                <th className="p-4 text-center font-black uppercase text-[10px] tracking-wider w-28">% Ganho Oficina</th>
-                <th className="p-4 text-right font-black uppercase text-[10px] tracking-wider w-36">Preço Venda Unit.</th>
-                <th className="p-4 text-right font-black uppercase text-[10px] tracking-wider w-32">Desconto</th>
-                <th className="p-4 text-right font-black uppercase text-[10px] tracking-wider w-36">Preço Total Venda</th>
-                <th className="p-4 w-12"></th>
+                <th className="py-3 px-3 text-center font-black uppercase text-[10px] tracking-wider w-14">Status</th>
+                <th className="py-3 px-3 font-black uppercase text-[10px] tracking-wider min-w-[200px]">Peça / Componente</th>
+                <th className="py-3 px-2 text-center font-black uppercase text-[10px] tracking-wider w-22">Qtd</th>
+                <th className="py-3 px-2 text-right font-black uppercase text-[10px] tracking-wider w-26">Preço Custo (R$)</th>
+                <th className="py-3 px-2 text-center font-black uppercase text-[10px] tracking-wider w-18">% Ganho</th>
+                <th className="py-3 px-2 text-right font-black uppercase text-[10px] tracking-wider w-26">Preço Venda Unit.</th>
+                <th className="py-3 px-2 text-right font-black uppercase text-[10px] tracking-wider w-32">Desconto</th>
+                <th className="py-3 px-2 text-right font-black uppercase text-[10px] tracking-wider w-28">Preço Total Venda</th>
+                <th className="py-3 px-3 text-center font-black uppercase text-[10px] tracking-wider w-20">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -1461,25 +1475,27 @@ export function OSCotacaoTab({
                     className={`transition-colors group ${isDesmarcado ? 'bg-secondary/30 opacity-70' : 'hover:bg-secondary/20'}`}
                   >
                     {/* Checkbox de Incluir/Desmarcar */}
-                    <td className="p-4 text-center">
+                    <td className="py-2.5 px-3 text-center align-middle">
                       <label className="inline-flex items-center justify-center cursor-pointer p-1 rounded hover:bg-secondary">
                         <input
                           type="checkbox"
                           checked={!isDesmarcado}
                           onChange={() => handleTogglePecaMarcada(item)}
-                          className="w-5 h-5 rounded accent-primary cursor-pointer"
+                          className="w-4 h-4 rounded accent-primary cursor-pointer"
                           title={isDesmarcado ? "Clique para marcar e incluir na cotação" : "Clique para desmarcar (Cliente trouxe / Não trocar)"}
                         />
                       </label>
                     </td>
 
-                    <td className="p-4">
-                      <div className="space-y-1.5">
-                        <input
-                          type="text"
+                    <td className="py-2.5 px-3 align-middle">
+                      <div className="space-y-1">
+                        <textarea
+                          rows={item.descricao.length > 32 ? 2 : 1}
+                          disabled={isDesmarcado}
                           value={item.descricao}
                           onChange={e => updateItemValue(item.id, 'descricao', e.target.value)}
-                          className={`w-full bg-transparent font-bold uppercase border-b border-transparent hover:border-border focus:border-primary outline-none text-xs ${isDesmarcado ? 'line-through text-muted-foreground' : 'text-foreground'}`}
+                          placeholder="Nome da peça ou produto..."
+                          className={`w-full bg-transparent font-bold uppercase border-b border-transparent hover:border-border focus:border-primary outline-none text-xs resize-none break-words whitespace-normal leading-snug py-1 ${isDesmarcado ? 'line-through text-muted-foreground' : 'text-foreground'} disabled:opacity-50`}
                         />
 
                         {/* BADGES E AÇÕES RÁPIDAS DE ESTOQUE PRÓPRIO */}
@@ -1524,8 +1540,8 @@ export function OSCotacaoTab({
                     </td>
 
                     {/* Quantidade */}
-                    <td className="p-4 text-center">
-                      <div className="flex items-center justify-center bg-secondary/50 rounded-lg border border-border max-w-[90px] mx-auto">
+                    <td className="py-2.5 px-2 text-center align-middle">
+                      <div className="flex items-center justify-center bg-secondary/50 rounded-lg border border-border w-20 mx-auto">
                         <button 
                           type="button"
                           disabled={isDesmarcado}
@@ -1540,7 +1556,7 @@ export function OSCotacaoTab({
                           disabled={isDesmarcado}
                           value={item.quantidade}
                           onChange={e => updateItemValue(item.id, 'quantidade', Math.max(1, Number(e.target.value)))}
-                          className="w-8 text-center font-bold font-mono bg-transparent outline-none text-xs disabled:opacity-50"
+                          className="w-7 text-center font-bold font-mono bg-transparent outline-none text-xs disabled:opacity-50"
                         />
                         <button 
                           type="button"
@@ -1554,9 +1570,9 @@ export function OSCotacaoTab({
                     </td>
 
                     {/* Preço de Custo informado pelas Autopeças */}
-                    <td className="p-4 text-right">
-                      <div className="relative inline-block w-28">
-                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
+                    <td className="py-2.5 px-2 text-right align-middle">
+                      <div className="relative inline-block w-22">
+                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
                         <input
                           type="number"
                           step="0.01"
@@ -1564,45 +1580,45 @@ export function OSCotacaoTab({
                           value={costVal || ''}
                           onChange={e => handleItemCostChange(item, Number(e.target.value))}
                           placeholder="0.00"
-                          className="w-full bg-secondary/60 border border-border rounded-lg pl-7 pr-2 py-1.5 text-right font-mono font-bold text-xs text-blue-600 outline-none focus:border-primary disabled:opacity-50"
+                          className="w-full bg-secondary/60 border border-border rounded-lg pl-5 pr-1.5 py-1.5 text-right font-mono font-bold text-xs text-blue-600 outline-none focus:border-primary disabled:opacity-50"
                         />
                       </div>
                     </td>
 
                     {/* % de Margem / Ganho da Oficina */}
-                    <td className="p-4 text-center">
-                      <div className="relative inline-block w-20">
+                    <td className="py-2.5 px-2 text-center align-middle">
+                      <div className="relative inline-block w-16">
                         <input
                           type="number"
                           step="1"
                           disabled={isDesmarcado}
                           value={margemVal}
                           onChange={e => handleItemMarginChange(item, Number(e.target.value))}
-                          className="w-full bg-amber-500/10 border border-amber-500/30 rounded-lg pr-5 pl-2 py-1.5 text-center font-mono font-bold text-xs text-amber-700 outline-none focus:border-amber-500 disabled:opacity-50"
+                          className="w-full bg-amber-500/10 border border-amber-500/30 rounded-lg pr-4 pl-1.5 py-1.5 text-center font-mono font-bold text-xs text-amber-700 outline-none focus:border-amber-500 disabled:opacity-50"
                         />
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-amber-700">%</span>
+                        <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-amber-700">%</span>
                       </div>
                     </td>
 
                     {/* Preço de Venda Unitário Calculado */}
-                    <td className="p-4 text-right">
-                      <div className="relative inline-block w-28">
-                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
+                    <td className="py-2.5 px-2 text-right align-middle">
+                      <div className="relative inline-block w-22">
+                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground">R$</span>
                         <input
                           type="number"
                           step="0.01"
                           disabled={isDesmarcado}
                           value={item.valorUnitario || ''}
                           onChange={e => handleItemSalePriceChange(item, Number(e.target.value))}
-                          className="w-full bg-secondary/50 border border-border rounded-lg pl-7 pr-2 py-1.5 text-right font-mono font-bold text-xs text-emerald-600 outline-none focus:border-primary disabled:opacity-50"
+                          className="w-full bg-secondary/50 border border-border rounded-lg pl-5 pr-1.5 py-1.5 text-right font-mono font-bold text-xs text-emerald-600 outline-none focus:border-primary disabled:opacity-50"
                         />
                       </div>
                     </td>
 
                     {/* Desconto Individual Peça */}
-                    <td className="p-4 text-right">
+                    <td className="py-2.5 px-2 text-right align-middle">
                       <div className="flex items-center justify-end gap-1">
-                        <div className="inline-flex rounded-lg bg-secondary/80 border border-border p-0.5 shadow-xs">
+                        <div className="inline-flex rounded-lg bg-secondary/80 border border-border p-0.5 shadow-2xs">
                           <button
                             type="button"
                             disabled={isDesmarcado}
@@ -1631,7 +1647,7 @@ export function OSCotacaoTab({
                           </button>
                         </div>
 
-                        <div className="relative inline-block w-20">
+                        <div className="relative inline-block w-16">
                           <input
                             type="number"
                             step={item.tipoDesconto === 'porcentagem' ? "0.5" : "0.01"}
@@ -1639,7 +1655,7 @@ export function OSCotacaoTab({
                             value={item.desconto || ''}
                             onChange={e => updateItemValue(item.id, 'desconto', Number(e.target.value))}
                             placeholder="0"
-                            className="w-full bg-secondary/50 border border-border rounded-lg px-2 py-1.5 text-right font-mono font-bold text-xs text-rose-600 outline-none focus:border-primary disabled:opacity-50"
+                            className="w-full bg-secondary/50 border border-border rounded-lg px-1.5 py-1.5 text-right font-mono font-bold text-xs text-rose-600 outline-none focus:border-primary disabled:opacity-50"
                           />
                         </div>
                       </div>
@@ -1657,21 +1673,31 @@ export function OSCotacaoTab({
                     </td>
 
                     {/* Preço Total Venda */}
-                    <td className="p-4 text-right">
-                      <span className={`font-mono font-bold text-xs ${isDesmarcado ? 'line-through text-muted-foreground' : 'text-emerald-600'}`}>
+                    <td className="py-2.5 px-2 text-right align-middle">
+                      <span className={`font-mono font-bold text-xs whitespace-nowrap ${isDesmarcado ? 'line-through text-muted-foreground' : 'text-emerald-600'}`}>
                         R$ {subtotalItem.toFixed(2)}
                       </span>
                     </td>
 
-                    <td className="p-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(item.id)}
-                        className="p-1.5 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all"
-                        title="Remover Peça"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    <td className="py-2.5 px-3 text-center align-middle">
+                      <div className="flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setItemParaEditar(item)}
+                          className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-all"
+                          title="Editar Peça"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.id)}
+                          className="p-1.5 text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all"
+                          title="Remover Peça"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1679,7 +1705,7 @@ export function OSCotacaoTab({
 
               {pecaItens.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-muted-foreground italic">
+                  <td colSpan={9} className="p-8 text-center text-muted-foreground italic">
                     Nenhuma peça ou produto lançado nesta cotação.
                   </td>
                 </tr>
@@ -2993,6 +3019,318 @@ export function OSCotacaoTab({
           </div>
         </div>
       )}
+
+      {/* MODAL DE EDIÇÃO INDIVIDUAL DE ITEM (LÁPIS) */}
+      {itemParaEditar && (
+        <ModalEditarItemOS
+          item={itemParaEditar}
+          mecanicos={mecanicos}
+          onClose={() => setItemParaEditar(null)}
+          onSave={(updatedFields) => {
+            Object.entries(updatedFields).forEach(([field, val]) => {
+              updateItemValue(itemParaEditar.id, field as keyof ItemOS, val);
+            });
+            setItemParaEditar(null);
+            toast.success('Item atualizado com sucesso!');
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// COMPONENTE DO MODAL DE EDIÇÃO INDIVIDUAL ITEM A ITEM
+interface ModalEditarItemOSProps {
+  item: ItemOS;
+  mecanicos: { id: string; nome: string }[];
+  onClose: () => void;
+  onSave: (updates: Partial<ItemOS>) => void;
+}
+
+function ModalEditarItemOS({ item, mecanicos, onClose, onSave }: ModalEditarItemOSProps) {
+  const isServico = item.tipo === 'servico';
+  const [descricao, setDescricao] = useState(item.descricao || '');
+  const [mecanicoId, setMecanicoId] = useState(item.mecanicoId || '');
+  const [quantidade, setQuantidade] = useState(item.quantidade || 1);
+  const [valorCusto, setValorCusto] = useState(item.valorCusto || 0);
+  const [margemLucro, setMargemLucro] = useState(item.margemLucro !== undefined ? item.margemLucro : 30);
+  const [valorUnitario, setValorUnitario] = useState(item.valorUnitario || 0);
+  const [tipoDesconto, setTipoDesconto] = useState<'valor' | 'porcentagem'>(item.tipoDesconto || 'valor');
+  const [desconto, setDesconto] = useState(item.desconto || 0);
+
+  // Recalcular quando altera custo ou margem (se peça)
+  const handleCostChange = (novoCusto: number) => {
+    setValorCusto(novoCusto);
+    if (!isServico) {
+      const precoVenda = novoCusto > 0 ? novoCusto * (1 + margemLucro / 100) : 0;
+      setValorUnitario(Number(precoVenda.toFixed(2)));
+    }
+  };
+
+  const handleMargemChange = (novaMargem: number) => {
+    setMargemLucro(novaMargem);
+    if (!isServico && valorCusto > 0) {
+      const precoVenda = valorCusto * (1 + novaMargem / 100);
+      setValorUnitario(Number(precoVenda.toFixed(2)));
+    }
+  };
+
+  const handleSalePriceChange = (novoPreco: number) => {
+    setValorUnitario(novoPreco);
+    if (!isServico && valorCusto > 0) {
+      const margemCalculada = ((novoPreco - valorCusto) / valorCusto) * 100;
+      setMargemLucro(Number(margemCalculada.toFixed(1)));
+    }
+  };
+
+  // Subtotal calculado
+  const bruto = quantidade * valorUnitario;
+  const descReais = tipoDesconto === 'porcentagem' 
+    ? Math.max(0, (bruto * (desconto || 0)) / 100)
+    : Math.max(0, desconto || 0);
+  const subtotalCalculado = Math.max(0, bruto - descReais);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!descricao.trim()) {
+      toast.error('A descrição do item é obrigatória.');
+      return;
+    }
+
+    onSave({
+      descricao: descricao.trim().toUpperCase(),
+      mecanicoId: isServico ? mecanicoId : undefined,
+      quantidade: Math.max(1, quantidade),
+      valorUnitario: Math.max(0, valorUnitario),
+      valorCusto: !isServico ? Math.max(0, valorCusto) : undefined,
+      margemLucro: !isServico ? margemLucro : undefined,
+      tipoDesconto,
+      desconto: Math.max(0, desconto),
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-xs">
+      <div className="bg-card w-full max-w-xl rounded-2xl border border-border shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        {/* Cabeçalho */}
+        <div className="p-4 border-b border-border flex items-center justify-between bg-secondary/30">
+          <div className="flex items-center gap-2.5">
+            <div className={`p-2 rounded-xl ${isServico ? 'bg-amber-500/10 text-amber-600' : 'bg-blue-600/10 text-blue-600'}`}>
+              <Pencil className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-black text-sm uppercase text-foreground">
+                Editar {isServico ? 'Serviço / Mão de Obra' : 'Peça / Componente'}
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                Ajuste os dados e valores deste item na cotação da O.S.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-all"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Formulário */}
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+          {/* Descrição do Item */}
+          <div>
+            <label className="block text-xs font-black uppercase tracking-wider text-muted-foreground mb-1.5">
+              Descrição / Nome {isServico ? 'do Serviço' : 'da Peça'}
+            </label>
+            <textarea
+              rows={3}
+              value={descricao}
+              onChange={e => setDescricao(e.target.value)}
+              placeholder="Digite o nome completo..."
+              className="w-full bg-secondary/50 border border-border rounded-xl p-3 text-xs font-bold text-foreground uppercase outline-none focus:border-primary resize-none leading-relaxed"
+              required
+            />
+          </div>
+
+          {/* Mecânico Responsável (se Serviço) */}
+          {isServico && (
+            <div>
+              <label className="block text-xs font-black uppercase tracking-wider text-muted-foreground mb-1.5">
+                Mecânico Responsável
+              </label>
+              <select
+                value={mecanicoId}
+                onChange={e => setMecanicoId(e.target.value)}
+                className="w-full bg-secondary/50 border border-border rounded-xl p-2.5 text-xs font-bold text-foreground outline-none focus:border-primary"
+              >
+                <option value="">Selecione um Mecânico...</option>
+                {mecanicos.map(m => (
+                  <option key={m.id} value={m.id}>{m.nome}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Grid de Quantidade e Preços */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {/* Quantidade */}
+            <div>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1">
+                {isServico ? 'Qtd / Horas' : 'Quantidade'}
+              </label>
+              <div className="flex items-center bg-secondary/50 border border-border rounded-xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setQuantidade(Math.max(1, quantidade - 1))}
+                  className="px-3 py-2.5 hover:bg-secondary text-muted-foreground"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  min="1"
+                  value={quantidade}
+                  onChange={e => setQuantidade(Math.max(1, Number(e.target.value)))}
+                  className="w-full text-center font-mono font-bold text-xs bg-transparent outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setQuantidade(quantidade + 1)}
+                  className="px-3 py-2.5 hover:bg-secondary text-muted-foreground"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Preço de Custo (se Peça) */}
+            {!isServico && (
+              <div>
+                <label className="block text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1">
+                  Preço Custo (R$)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">R$</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={valorCusto || ''}
+                    onChange={e => handleCostChange(Number(e.target.value))}
+                    placeholder="0.00"
+                    className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-2.5 py-2 text-right font-mono font-bold text-xs text-blue-600 outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* % Margem de Ganho (se Peça) */}
+            {!isServico && (
+              <div>
+                <label className="block text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1">
+                  % Ganho Oficina
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="1"
+                    value={margemLucro}
+                    onChange={e => handleMargemChange(Number(e.target.value))}
+                    className="w-full bg-amber-500/10 border border-amber-500/30 rounded-xl pr-6 pl-2.5 py-2 text-center font-mono font-bold text-xs text-amber-700 outline-none focus:border-amber-500"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-amber-700">%</span>
+                </div>
+              </div>
+            )}
+
+            {/* Preço Unitário de Venda */}
+            <div className={!isServico ? 'col-span-2 sm:col-span-3' : 'col-span-1'}>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1">
+                {isServico ? 'Preço Unitário' : 'Preço de Venda Unitário'}
+              </label>
+              <div className="relative">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">R$</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={valorUnitario || ''}
+                  onChange={e => handleSalePriceChange(Number(e.target.value))}
+                  placeholder="0.00"
+                  className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-2.5 py-2 text-right font-mono font-bold text-xs text-emerald-600 outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Desconto */}
+          <div className="p-3 bg-secondary/20 rounded-xl border border-border">
+            <label className="block text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-2">
+              Desconto do Item
+            </label>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-xl bg-secondary/80 border border-border p-1 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setTipoDesconto('valor')}
+                  className={`px-3 py-1 text-xs font-black rounded-lg transition-all ${
+                    tipoDesconto === 'valor'
+                      ? 'bg-rose-500 text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  R$ (Valor Fixo)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTipoDesconto('porcentagem')}
+                  className={`px-3 py-1 text-xs font-black rounded-lg transition-all ${
+                    tipoDesconto === 'porcentagem'
+                      ? 'bg-rose-500 text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  % (Porcentagem)
+                </button>
+              </div>
+
+              <div className="relative flex-1">
+                <input
+                  type="number"
+                  step={tipoDesconto === 'porcentagem' ? "0.5" : "0.01"}
+                  value={desconto || ''}
+                  onChange={e => setDesconto(Number(e.target.value))}
+                  placeholder="0"
+                  className="w-full bg-card border border-border rounded-xl px-3 py-1.5 text-right font-mono font-bold text-xs text-rose-600 outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Card Resumo / Preço Total */}
+          <div className="p-3 bg-primary/5 rounded-xl border border-primary/20 flex items-center justify-between">
+            <span className="text-xs font-black uppercase text-foreground">Preço Total do Item</span>
+            <span className="text-base font-mono font-black text-primary">
+              R$ {subtotalCalculado.toFixed(2)}
+            </span>
+          </div>
+
+          {/* Botões de Ação */}
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-foreground font-bold text-xs rounded-xl uppercase transition-all"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs rounded-xl uppercase flex items-center gap-1.5 transition-all shadow-md shadow-primary/20"
+            >
+              <Check className="w-4 h-4" /> Salvar Alterações
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

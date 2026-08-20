@@ -188,30 +188,30 @@ export function ServicoKitModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6">
       <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
       
-      <div className="relative bg-card border border-border rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-card border border-border rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Cabeçalho */}
-        <div className="flex items-center justify-between p-5 border-b border-border bg-card">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary/10 text-primary rounded-2xl">
+        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-border bg-card">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-primary/10 text-primary rounded-2xl shrink-0">
               <Package className="w-6 h-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base font-black text-foreground">
                   Kit de Peças do Serviço
                 </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                  Inteligência Automotiva
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                  Cotação Estimada / Valores Previstos
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground truncate">
                 Serviço: <strong className="text-foreground">{servicoNome}</strong> (R$ {totalMaoDeObra.toFixed(2)})
                 {carro && (
-                  <span className="ml-2 px-1.5 py-0.5 bg-secondary text-foreground text-[10px] rounded">
+                  <span className="ml-2 px-1.5 py-0.5 bg-secondary text-foreground text-[10px] rounded inline-block">
                     🚗 {carro.modelo} ({carro.placa})
                   </span>
                 )}
@@ -220,24 +220,24 @@ export function ServicoKitModal({
           </div>
           <button 
             onClick={onClose} 
-            className="p-2 rounded-xl hover:bg-secondary text-muted-foreground transition-colors"
+            className="p-2 rounded-xl hover:bg-secondary text-muted-foreground transition-colors shrink-0 ml-2"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Conteúdo Principal */}
-        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto overflow-x-hidden flex-1">
           
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase text-muted-foreground tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
-              Peças Necessárias / Recomendadas
-            </span>
+          <div className="p-2.5 bg-secondary/40 border border-border/60 rounded-2xl flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Sparkles className="w-4 h-4 text-primary shrink-0" />
+              <span>Valores previstos sugeridos por histórico da oficina e mercado OEM. Você pode ajustar na cotação.</span>
+            </div>
             <button
               type="button"
               onClick={() => setShowAddForm(prev => !prev)}
-              className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               {showAddForm ? 'Fechar busca' : 'Incluir mais uma peça'}
@@ -329,7 +329,7 @@ export function ServicoKitModal({
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {kitPecas.map(peca => {
                 const hist = findHistoricalPrice(data, {
                   itemName: peca.nome,
@@ -340,23 +340,23 @@ export function ServicoKitModal({
                 return (
                   <div
                     key={peca.id}
-                    className={`p-3 rounded-2xl border transition-all ${
+                    className={`p-3 sm:p-3.5 rounded-2xl border transition-all ${
                       peca.selecionado 
                         ? 'bg-card border-border shadow-sm' 
                         : 'bg-secondary/20 border-border/40 opacity-60'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
                       
                       {/* Checkbox + Nome da Peça */}
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <div className="flex items-center gap-3 flex-1 min-w-[200px]">
                         <input
                           type="checkbox"
                           checked={peca.selecionado}
                           onChange={() => handleTogglePeca(peca.id)}
-                          className="w-4 h-4 rounded accent-primary cursor-pointer"
+                          className="w-4 h-4 rounded accent-primary cursor-pointer shrink-0"
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="text-xs font-black text-foreground truncate">
                             {peca.nome}
                           </p>
@@ -368,55 +368,59 @@ export function ServicoKitModal({
                         </div>
                       </div>
 
-                      {/* Quantidade */}
-                      <div className="flex items-center gap-1 bg-secondary/60 rounded-xl p-1">
+                      {/* Controles: Quantidade + Valor + Subtotal + Excluir */}
+                      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 ml-auto sm:ml-0">
+                        {/* Quantidade */}
+                        <div className="flex items-center gap-1 bg-secondary/60 rounded-xl p-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateQtd(peca.id, -1)}
+                            className="w-5 h-5 flex items-center justify-center rounded-lg hover:bg-background text-xs font-bold text-muted-foreground"
+                          >
+                            -
+                          </button>
+                          <span className="text-xs font-black px-1.5 min-w-[20px] text-center text-foreground font-mono">
+                            {peca.quantidade}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateQtd(peca.id, 1)}
+                            className="w-5 h-5 flex items-center justify-center rounded-lg hover:bg-background text-xs font-bold text-muted-foreground"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        {/* Valor Unitário */}
+                        <div className="w-24 shrink-0">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={peca.precoUnitarioEstimado}
+                            onChange={e => handleUpdatePreco(peca.id, Number(e.target.value))}
+                            className="w-full px-2.5 py-1.5 bg-secondary/40 border border-border rounded-xl text-xs font-bold text-right text-foreground outline-none focus:border-primary font-mono"
+                          />
+                        </div>
+
+                        {/* Subtotal */}
+                        <div className="w-24 text-right shrink-0">
+                          <span className="text-xs font-black text-foreground font-mono">
+                            R$ {(peca.quantidade * peca.precoUnitarioEstimado).toFixed(2)}
+                          </span>
+                        </div>
+
+                        {/* Remover Peça */}
                         <button
                           type="button"
-                          onClick={() => handleUpdateQtd(peca.id, -1)}
-                          className="w-5 h-5 flex items-center justify-center rounded-lg hover:bg-background text-xs font-bold text-muted-foreground"
+                          onClick={() => handleRemovePeca(peca.id)}
+                          className="p-1.5 text-muted-foreground hover:text-red-500 rounded-lg transition-colors shrink-0"
+                          title="Remover do kit"
                         >
-                          -
-                        </button>
-                        <span className="text-xs font-black px-1 min-w-[20px] text-center text-foreground">
-                          {peca.quantidade}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateQtd(peca.id, 1)}
-                          className="w-5 h-5 flex items-center justify-center rounded-lg hover:bg-background text-xs font-bold text-muted-foreground"
-                        >
-                          +
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
 
-                      {/* Valor Unitário */}
-                      <div className="w-24">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={peca.precoUnitarioEstimado}
-                          onChange={e => handleUpdatePreco(peca.id, Number(e.target.value))}
-                          className="w-full px-2 py-1 bg-secondary/40 border border-border rounded-xl text-xs font-bold text-right text-foreground outline-none focus:border-primary"
-                        />
-                      </div>
-
-                      {/* Subtotal */}
-                      <div className="w-20 text-right">
-                        <span className="text-xs font-black text-foreground">
-                          R$ {(peca.quantidade * peca.precoUnitarioEstimado).toFixed(2)}
-                        </span>
-                      </div>
-
-                      {/* Remover Peça */}
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePeca(peca.id)}
-                        className="p-1 text-muted-foreground hover:text-red-500 rounded-lg transition-colors"
-                        title="Remover do kit"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </div>
                 );
@@ -432,9 +436,9 @@ export function ServicoKitModal({
                 id="salvarVinculoPadrao"
                 checked={salvarVinculoPadrao}
                 onChange={e => setSalvarVinculoPadrao(e.target.checked)}
-                className="w-4 h-4 rounded accent-primary cursor-pointer"
+                className="w-4 h-4 rounded accent-primary cursor-pointer shrink-0"
               />
-              <label htmlFor="salvarVinculoPadrao" className="text-xs text-muted-foreground cursor-pointer">
+              <label htmlFor="salvarVinculoPadrao" className="text-xs text-muted-foreground cursor-pointer select-none">
                 Memorizar este kit de peças para <strong className="text-foreground">{servicoNome}</strong> nas próximas cotações
               </label>
             </div>
@@ -443,30 +447,32 @@ export function ServicoKitModal({
         </div>
 
         {/* Rodapé com Resumo e Ações */}
-        <div className="p-5 border-t border-border bg-secondary/20 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 border-t border-border bg-secondary/30 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
           
-          <div className="flex items-center gap-4 text-xs">
+          {/* Totais do Kit */}
+          <div className="flex items-center justify-around sm:justify-start gap-3 sm:gap-4 text-xs bg-background/50 lg:bg-transparent p-2 sm:p-0 rounded-2xl border border-border/40 lg:border-0">
             <div>
-              <span className="text-muted-foreground">Mão de Obra:</span>
-              <p className="font-bold text-foreground">R$ {totalMaoDeObra.toFixed(2)}</p>
+              <span className="text-[11px] text-muted-foreground block">Mão de Obra</span>
+              <p className="font-bold text-foreground font-mono">R$ {totalMaoDeObra.toFixed(2)}</p>
             </div>
-            <div className="h-6 w-px bg-border" />
+            <div className="h-7 w-px bg-border shrink-0" />
             <div>
-              <span className="text-muted-foreground">Peças ({pecasSelecionadas.length}):</span>
-              <p className="font-bold text-foreground">R$ {totalPecas.toFixed(2)}</p>
+              <span className="text-[11px] text-muted-foreground block">Peças ({pecasSelecionadas.length})</span>
+              <p className="font-bold text-foreground font-mono">R$ {totalPecas.toFixed(2)}</p>
             </div>
-            <div className="h-6 w-px bg-border" />
+            <div className="h-7 w-px bg-border shrink-0" />
             <div>
-              <span className="text-muted-foreground">Total Cotação:</span>
-              <p className="text-sm font-black text-primary">R$ {totalGeral.toFixed(2)}</p>
+              <span className="text-[11px] text-muted-foreground block">Total Previsto (Estimado)</span>
+              <p className="text-sm font-black text-primary font-mono">R$ {totalGeral.toFixed(2)}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          {/* Botões de Ação */}
+          <div className="flex items-center gap-2.5 sm:gap-3 flex-col sm:flex-row w-full lg:w-auto">
             <button
               type="button"
               onClick={handleConfirmOnlyService}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-border text-xs font-bold text-muted-foreground hover:bg-secondary transition-colors"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-border text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors whitespace-nowrap text-center"
             >
               Apenas Mão de Obra
             </button>
@@ -474,10 +480,10 @@ export function ServicoKitModal({
             <button
               type="button"
               onClick={handleConfirmFull}
-              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-black shadow-lg shadow-primary/20 hover:opacity-90 transition-all flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-black shadow-md hover:opacity-90 transition-all flex items-center justify-center gap-2 whitespace-nowrap text-center"
             >
-              <Check className="w-4 h-4" />
-              Adicionar Serviço + {pecasSelecionadas.length} Peça(s)
+              <Check className="w-4 h-4 shrink-0" />
+              <span>Adicionar Serviço + {pecasSelecionadas.length} Peça(s)</span>
             </button>
           </div>
 

@@ -380,7 +380,14 @@ const CheckInPage = () => {
                   ))}
                 </div>
               </div>
-              <DeliveryReport os={selectedOS} cliente={cliente} carro={carro} checkIn={checkIn} onClose={() => setOsTab('resumo')} />
+              <DeliveryReport 
+                os={selectedOS} 
+                cliente={cliente} 
+                carro={carro} 
+                checkIn={checkIn} 
+                mecanico={data.usuarios.find(u => u.id === selectedOS.mecanicoId)}
+                onClose={() => setOsTab('resumo')} 
+              />
             </div>
           )}
         </div>

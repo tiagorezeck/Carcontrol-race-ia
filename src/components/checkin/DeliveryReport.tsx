@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
+import { useAuth } from '@/contexts/AuthContext';
 import type { OrdemServico, CheckIn, Cliente, Carro, Usuario } from '@/types/mecanicaflow';
-import { Printer, ArrowLeft, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Printer, ArrowLeft, CheckCircle2, ShieldCheck, Pen, Trash2, Check } from 'lucide-react';
 import { useOficinaConfig } from '@/pages/ConfiguracoesPage';
+import { SignaturePadModal } from '@/components/common/SignaturePadModal';
+import { toast } from 'sonner';
 
 interface Props {
   os: OrdemServico;
@@ -13,39 +17,197 @@ interface Props {
 }
 
 export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose }: Props) {
+  const { data, setData } = useApp();
+  const { user } = useAuth();
   const { config } = useOficinaConfig();
+
+  // Modal de Assinatura Digital
+  const [signatureModal, setSignatureModal] = useState<{
+    open: boolean;
+    type: 'cliente' | 'responsavel';
+    title: string;
+    name: string;
+    role: string;
+  }>({
+    open: false,
+    type: 'cliente',
+    title: '',
+    name: '',
+    role: ''
+  });
+
   const handlePrint = () => window.print();
 
-  const total = os.itens.reduce((s, i) => s + i.quantidade * i.valorUnitario, 0);
+  // Determinar o nome do responsável pela entrega
+  const currentOS = data.ordensServico.find(o => o.id === os.id) || os;
+  const responsavelEntrega = currentOS.responsavelEntregaNome || user?.nome || mecanico?.nome || currentOS.responsavelComercialNome || config.nome || 'Responsável';
+
+  const clienteAssinaturaUrl = currentOS.assinaturaEntregaClienteUrl || currentOS.assinaturaClienteUrl;
+  const clienteAssinaturaData = currentOS.assinaturaEntregaClienteData || currentOS.assinaturaClienteData;
+
+  const responsavelAssinaturaUrl = currentOS.assinaturaEntregaResponsavelUrl || currentOS.assinaturaResponsavelUrl;
+  const responsavelAssinaturaData = currentOS.assinaturaEntregaResponsavelData || currentOS.assinaturaResponsavelData;
+
+  // Salvar Assinatura Capturada
+  const handleSaveSignature = (signatureBase64: string) => {
+    const nowIso = new Date().toISOString();
+    const isCliente = signatureModal.type === 'cliente';
+
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => {
+        if (o.id === os.id) {
+          return {
+            ...o,
+            ...(isCliente ? {
+              assinaturaEntregaClienteUrl: signatureBase64,
+              assinaturaEntregaClienteData: nowIso,
+              // Mantém também no campo global se não preenchido
+              assinaturaClienteUrl: o.assinaturaClienteUrl || signatureBase64,
+              assinaturaClienteData: o.assinaturaClienteData || nowIso,
+            } : {
+              assinaturaEntregaResponsavelUrl: signatureBase64,
+              assinaturaEntregaResponsavelData: nowIso,
+              responsavelEntregaNome: responsavelEntrega,
+              assinaturaResponsavelUrl: o.assinaturaResponsavelUrl || signatureBase64,
+              assinaturaResponsavelData: o.assinaturaResponsavelData || nowIso,
+            })
+          };
+        }
+        return o;
+      })
+    }));
+
+    setSignatureModal(prev => ({ ...prev, open: false }));
+    toast.success(`Assinatura de ${signatureModal.name} registrada com sucesso!`);
+  };
+
+  // Limpar assinatura
+  const handleClearSignature = (type: 'cliente' | 'responsavel') => {
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => {
+        if (o.id === os.id) {
+          if (type === 'cliente') {
+            return {
+              ...o,
+              assinaturaEntregaClienteUrl: undefined,
+              assinaturaEntregaClienteData: undefined,
+            };
+          } else {
+            return {
+              ...o,
+              assinaturaEntregaResponsavelUrl: undefined,
+              assinaturaEntregaResponsavelData: undefined,
+            };
+          }
+        }
+        return o;
+      })
+    }));
+    toast.info(`Assinatura removida.`);
+  };
+
+  const formatDateTime = (isoString?: string) => {
+    if (!isoString) return '';
+    try {
+      return new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(new Date(isoString));
+    } catch {
+      return '';
+    }
+  };
+
+  const total = (currentOS.itens || []).reduce((s, i) => s + (i.quantidade || 1) * (i.valorUnitario || 0), 0);
 
   return (
     <div className="max-w-4xl mx-auto">
+      {/* Modal de Assinatura Interativa na Tela */}
+      <SignaturePadModal
+        isOpen={signatureModal.open}
+        onClose={() => setSignatureModal(prev => ({ ...prev, open: false }))}
+        onSave={handleSaveSignature}
+        title={signatureModal.title}
+        signeeName={signatureModal.name}
+        signeeRole={signatureModal.role}
+      />
+
       {/* Actions bar (hidden on print) */}
-      <div className="flex items-center gap-3 mb-4 print:hidden">
-        <button onClick={onClose} className="text-sm text-primary hover:underline flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden">
+        <button onClick={onClose} className="text-sm font-bold text-primary hover:underline flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border">
           <ArrowLeft className="w-4 h-4" /> Voltar
         </button>
-        <div className="flex-1" />
-        <button onClick={handlePrint} className="touch-button flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-bold text-sm">
-          <Printer className="w-4 h-4" /> Imprimir Termo
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Botão Assinar Cliente */}
+          <button 
+            onClick={() => setSignatureModal({
+              open: true,
+              type: 'cliente',
+              title: 'Coletar Assinatura do Cliente (Entrega/Retirada)',
+              name: cliente?.nome || 'Cliente',
+              role: 'Cliente / Proprietário'
+            })} 
+            className={`touch-button flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs transition-all ${
+              clienteAssinaturaUrl 
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20' 
+                : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 hover:bg-blue-500/20'
+            }`}
+          >
+            {clienteAssinaturaUrl ? <Check className="w-3.5 h-3.5" /> : <Pen className="w-3.5 h-3.5" />}
+            {clienteAssinaturaUrl ? 'Reassinar (Cliente)' : 'Assinar (Cliente)'}
+          </button>
+
+          {/* Botão Assinar Responsável */}
+          <button 
+            onClick={() => setSignatureModal({
+              open: true,
+              type: 'responsavel',
+              title: 'Assinatura do Responsável pela Entrega',
+              name: responsavelEntrega,
+              role: 'Responsável Técnico / Entrega'
+            })} 
+            className={`touch-button flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs transition-all ${
+              responsavelAssinaturaUrl 
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20' 
+                : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 hover:bg-purple-500/20'
+            }`}
+          >
+            {responsavelAssinaturaUrl ? <Check className="w-3.5 h-3.5" /> : <Pen className="w-3.5 h-3.5" />}
+            {responsavelAssinaturaUrl ? 'Reassinar (Responsável)' : 'Assinar (Responsável)'}
+          </button>
+
+          <button onClick={handlePrint} className="touch-button flex items-center gap-2 px-5 py-2 bg-primary text-primary-foreground rounded-xl font-bold text-xs shadow-md shadow-primary/20 hover:bg-primary/90 transition-all">
+            <Printer className="w-4 h-4" /> Imprimir Termo
+          </button>
+        </div>
       </div>
 
       {/* Document */}
-      <div className="bg-card border border-border rounded-xl overflow-hidden print:border-0 print:rounded-none print:shadow-none">
+      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-md print:border-0 print:rounded-none print:shadow-none print:bg-white print:text-black">
         {/* Header */}
-        <div className="p-8 border-b border-border text-center bg-secondary/30">
+        <div className="p-8 border-b border-border text-center bg-secondary/30 print:bg-transparent">
+          {config.logoUrl && (
+            <div className="flex justify-center mb-3">
+              <img src={config.logoUrl} alt="Logo" className="h-16 object-contain" referrerPolicy="no-referrer" />
+            </div>
+          )}
           <p className="text-xl font-black text-foreground tracking-tight mb-1">{config.nome}</p>
-          <p className="text-xs text-muted-foreground mb-6">TERMO DE ENTREGA E RETIRADA DE VEÍCULO</p>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-6">TERMO DE ENTREGA E RETIRADA DE VEÍCULO</p>
           
-          <div className="flex justify-between items-end text-left">
+          <div className="flex justify-between items-end text-left border-t border-border/50 pt-4">
             <div>
-              <h1 className="text-sm font-bold text-foreground uppercase">Ordem de Serviço #{String(os.numero).padStart(4, '0')}</h1>
+              <h1 className="text-sm font-bold text-foreground uppercase">Ordem de Serviço #{String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0')}</h1>
               <p className="text-xs text-muted-foreground">Data de Saída: {new Date().toLocaleDateString('pt-BR')}</p>
             </div>
             <div className="text-right">
               <p className="text-xs text-muted-foreground">Valor Total do Serviço</p>
-              <p className="text-lg font-black font-mono text-primary">R$ {total.toFixed(2)}</p>
+              <p className="text-lg font-black font-mono text-primary">R$ {total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
             </div>
           </div>
         </div>
@@ -54,21 +216,22 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           {/* Dados Cliente/Veículo */}
           <div className="grid grid-cols-2 gap-8">
             <div className="space-y-1">
-              <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Proprietário</p>
+              <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Proprietário / Cliente</p>
               <p className="text-sm font-bold text-foreground">{cliente?.nome || '—'}</p>
               <p className="text-xs text-muted-foreground">{cliente?.telefone}</p>
+              {cliente?.cpfCnpj && <p className="text-[11px] font-mono text-muted-foreground">CPF/CNPJ: {cliente.cpfCnpj}</p>}
             </div>
             <div className="space-y-1">
               <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Veículo Entregue</p>
-              <p className="text-sm font-bold text-foreground">{carro?.marca} {carro?.modelo} — {carro?.cor}</p>
-              <p className="text-xs font-mono text-foreground">{carro?.placa}</p>
+              <p className="text-sm font-bold text-foreground">{carro?.marca} {carro?.modelo} {carro?.ano ? `(${carro.ano})` : ''} — {carro?.cor}</p>
+              <p className="text-xs font-mono font-bold text-foreground">Placa: {carro?.placa}</p>
             </div>
           </div>
 
           {/* Declaração de Recebimento */}
-          <div className="p-6 bg-secondary/50 border border-border rounded-xl space-y-4">
+          <div className="p-6 bg-secondary/50 border border-border rounded-xl space-y-3">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-status-success" /> Termo de Responsabilidade e Conferência
+              <ShieldCheck className="w-4 h-4 text-emerald-600" /> Termo de Responsabilidade e Conferência
             </h3>
             <p className="text-xs text-foreground leading-relaxed">
               Declaro para os devidos fins que recebi o veículo acima descrito em perfeitas condições de uso, 
@@ -83,10 +246,10 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             <div className="space-y-3">
               <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Serviços Executados</h4>
               <div className="space-y-1.5">
-                {os.itens.map((item, i) => (
+                {(currentOS.itens || []).map((item, i) => (
                   <div key={i} className="flex items-center gap-2 text-xs text-foreground">
-                    <CheckCircle2 className="w-3 h-3 text-status-success" />
-                    <span>{item.descricao}</span>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="font-medium">{item.descricao}</span>
                   </div>
                 ))}
               </div>
@@ -94,9 +257,9 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             <div className="space-y-3">
               <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Pertences Devolvidos</h4>
               {checkIn?.pertencesNoVeiculo ? (
-                <p className="text-xs text-foreground italic">"{checkIn.pertencesNoVeiculo}"</p>
+                <p className="text-xs text-foreground italic bg-secondary/30 p-3 rounded-lg border border-border">"{checkIn.pertencesNoVeiculo}"</p>
               ) : (
-                <p className="text-xs text-muted-foreground">Nenhum pertence registrado no check-in.</p>
+                <p className="text-xs text-muted-foreground italic">Nenhum pertence registrado no check-in.</p>
               )}
             </div>
           </div>
@@ -104,30 +267,131 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           {/* Observações Finais */}
           <div className="space-y-2">
             <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Observações de Saída</h4>
-            <div className="h-16 border border-border rounded-lg border-dashed" />
-          </div>
-
-          {/* Assinaturas */}
-          <div className="pt-12 grid grid-cols-2 gap-12">
-            <div className="text-center space-y-2">
-              <div className="border-t border-border pt-2">
-                <p className="text-xs font-bold text-foreground">{cliente?.nome || 'Assinatura do Cliente'}</p>
-                <p className="text-[10px] text-muted-foreground">CPF: {cliente?.cpfCnpj || '____________________'}</p>
-              </div>
-            </div>
-            <div className="text-center space-y-2">
-              <div className="border-t border-border pt-2">
-                <p className="text-xs font-bold text-foreground">{config.nome}</p>
-                <p className="text-[10px] text-muted-foreground">Responsável pela Entrega</p>
-              </div>
+            <div className="min-h-[50px] p-3 border border-border rounded-lg border-dashed text-xs text-muted-foreground">
+              {currentOS.observacoes || 'Veículo entregue sem ressalvas adicionais.'}
             </div>
           </div>
 
-          <div className="text-center pt-8">
-            <p className="text-[9px] text-muted-foreground">
+          {/* ÁREA DE ASSINATURAS (CLIENTE E RESPONSÁVEL) */}
+          <div className="pt-10 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12">
+            
+            {/* Assinatura do Cliente */}
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="w-full max-w-sm h-24 border-b-2 border-foreground flex items-end justify-center relative pb-1">
+                {clienteAssinaturaUrl ? (
+                  <div className="relative group w-full flex justify-center">
+                    <img 
+                      src={clienteAssinaturaUrl} 
+                      alt="Assinatura do Cliente" 
+                      className="max-h-20 max-w-full object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleClearSignature('cliente')}
+                      className="absolute -top-3 -right-3 p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                      title="Remover assinatura"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSignatureModal({
+                      open: true,
+                      type: 'cliente',
+                      title: 'Assinatura do Cliente',
+                      name: cliente?.nome || 'Cliente Consumidor',
+                      role: 'Cliente / Proprietário'
+                    })}
+                    className="text-xs text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                  >
+                    <Pen className="w-4 h-4" /> Clique para assinar pelo celular/tablet
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-0.5 pt-1">
+                <p className="text-xs font-black text-foreground uppercase tracking-wide">
+                  Assinatura do Cliente
+                </p>
+                <p className="text-xs font-bold text-foreground">
+                  {cliente?.nome || 'Assinatura do Cliente'}
+                </p>
+                {cliente?.cpfCnpj && (
+                  <p className="text-[10px] text-muted-foreground font-mono">
+                    CPF/CNPJ: {cliente.cpfCnpj}
+                  </p>
+                )}
+                {clienteAssinaturaData && (
+                  <p className="text-[9px] text-emerald-600 font-bold">
+                    Assinado digitalmente em {formatDateTime(clienteAssinaturaData)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Assinatura do Responsável */}
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="w-full max-w-sm h-24 border-b-2 border-foreground flex items-end justify-center relative pb-1">
+                {responsavelAssinaturaUrl ? (
+                  <div className="relative group w-full flex justify-center">
+                    <img 
+                      src={responsavelAssinaturaUrl} 
+                      alt="Assinatura do Responsável" 
+                      className="max-h-20 max-w-full object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleClearSignature('responsavel')}
+                      className="absolute -top-3 -right-3 p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                      title="Remover assinatura"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSignatureModal({
+                      open: true,
+                      type: 'responsavel',
+                      title: 'Assinatura do Responsável',
+                      name: responsavelEntrega,
+                      role: 'Responsável Técnico / Entrega'
+                    })}
+                    className="text-xs text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                  >
+                    <Pen className="w-4 h-4" /> Clique para assinar pelo celular/tablet
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-0.5 pt-1">
+                <p className="text-xs font-black text-foreground uppercase tracking-wide">
+                  Responsável pela Entrega
+                </p>
+                <p className="text-xs font-bold text-foreground uppercase">
+                  {responsavelEntrega}
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  {config.nome || 'Oficina Mecânica'}
+                </p>
+                {responsavelAssinaturaData && (
+                  <p className="text-[9px] text-emerald-600 font-bold">
+                    Assinado digitalmente em {formatDateTime(responsavelAssinaturaData)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+          </div>
+
+          <div className="text-center pt-8 border-t border-border/40">
+            <p className="text-[10px] text-muted-foreground">
               {config.horarioFuncionamento} • {config.telefone} • {config.email}
             </p>
-            <p className="text-[8px] text-muted-foreground mt-1 font-bold">Documento gerado via CARCONTROL em {new Date().toLocaleString('pt-BR')}</p>
+            <p className="text-[9px] text-muted-foreground mt-1 font-bold">Documento gerado via CARCONTROL em {new Date().toLocaleString('pt-BR')}</p>
           </div>
         </div>
       </div>
