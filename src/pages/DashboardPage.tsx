@@ -121,7 +121,20 @@ export default function DashboardPage() {
             Estratégico
           </button>
 
-          {/* 2. Marketing */}
+          {/* 2. Meta */}
+          <button
+            onClick={() => handleTabChange('metas')}
+            className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center ${
+              activeTab === 'metas' 
+                ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
+                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+            }`}
+          >
+            <Target className={`w-3.5 h-3.5 ${activeTab === 'metas' ? 'text-amber-500' : ''}`} />
+            Meta
+          </button>
+
+          {/* 3. Marketing */}
           <button
             onClick={() => handleTabChange('marketing')}
             className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center ${
@@ -134,7 +147,7 @@ export default function DashboardPage() {
             Marketing
           </button>
 
-          {/* 3. Comercial (Dropdown com Pós-Vendas abaixo de Gestão) */}
+          {/* 4. Comercial (Dropdown com Pós-Vendas abaixo de Gestão) */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -189,19 +202,6 @@ export default function DashboardPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          {/* 4. Meta */}
-          <button
-            onClick={() => handleTabChange('metas')}
-            className={`flex-1 min-w-max flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all text-center ${
-              activeTab === 'metas' 
-                ? 'bg-card text-foreground shadow-sm scale-[1.01]' 
-                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-            }`}
-          >
-            <Target className={`w-3.5 h-3.5 ${activeTab === 'metas' ? 'text-amber-500' : ''}`} />
-            Meta
-          </button>
 
           {/* 5. Produtividade */}
           <DropdownMenu>

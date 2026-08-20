@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { 
-  Cloud, Plus, History, Settings2, RefreshCw, CheckCircle2, AlertCircle, ShieldAlert 
+  Cloud, Plus, History, Settings2, RefreshCw, CheckCircle2, AlertCircle, ShieldAlert, FileSpreadsheet, ExternalLink 
 } from 'lucide-react';
 import { getDriveConfig, createCheckpointInDrive } from '@/services/googleDriveService';
 import { GoogleDriveModal } from './GoogleDriveModal';
@@ -70,10 +70,22 @@ export function GoogleDriveCard() {
 
           {/* Header Action Buttons */}
           <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+            {isConfigured && (
+              <a
+                href={config.spreadsheetUrl || "https://drive.google.com"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>ABRIR PLANILHA</span>
+              </a>
+            )}
+
             <button
               onClick={handleQuickCheckpoint}
               disabled={creatingCheckpoint}
-              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50"
+              className="px-4 py-2.5 bg-white/15 hover:bg-white/25 border border-white/20 text-white rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 backdrop-blur-md transition-all cursor-pointer disabled:opacity-50"
             >
               {creatingCheckpoint ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
               <span>+ PONTO DE RESTAURAÇÃO</span>

@@ -10,6 +10,8 @@ export interface DriveConfig {
   currentFileName?: string;
   isReadOnly?: boolean;
   multiUserMerge?: boolean;
+  spreadsheetUrl?: string;
+  spreadsheetName?: string;
 }
 
 export interface DriveFileInfo {
@@ -236,13 +238,25 @@ export const pushToGoogleDrive = async <T>(
       throw new Error((result.message as string) || 'Erro retornado pelo script do Google Drive.');
     }
 
-    saveDriveConfig({
-      webappUrl: cleanUrl,
-      lastSyncTimestamp: now,
-      syncStatus: 'synced',
-      currentFileName: 'carcontrol_db.json',
-      isReadOnly: false
-    });
+    if (result.spreadsheetUrl) {
+      saveDriveConfig({
+        webappUrl: cleanUrl,
+        lastSyncTimestamp: now,
+        syncStatus: 'synced',
+        currentFileName: 'carcontrol_db.json',
+        isReadOnly: false,
+        spreadsheetUrl: result.spreadsheetUrl as string,
+        spreadsheetName: (result.spreadsheetName as string) || 'CARCONTROL_DATABASE'
+      });
+    } else {
+      saveDriveConfig({
+        webappUrl: cleanUrl,
+        lastSyncTimestamp: now,
+        syncStatus: 'synced',
+        currentFileName: 'carcontrol_db.json',
+        isReadOnly: false
+      });
+    }
 
     return {
       success: true,
@@ -314,6 +328,12 @@ export const testGoogleDriveConnection = async (
     const data = await handleScriptResponse(response);
 
     if (data.status === 'success') {
+      if (data.spreadsheetUrl) {
+        saveDriveConfig({
+          spreadsheetUrl: data.spreadsheetUrl as string,
+          spreadsheetName: (data.spreadsheetName as string) || 'CARCONTROL_DATABASE'
+        });
+      }
       return {
         success: true,
         hasDatabase: Boolean(data.hasDatabase),
@@ -525,21 +545,28 @@ export async function uploadMediaToGoogleDrive(
 
 /**
  * Código em texto do Google Apps Script configurado especificamente para o CARCONTROL
+ * Suporta Banco de Dados em Google Sheets + JSON no Drive + Sincronização Multi-Usuário
  */
 export const GOOGLE_APPS_SCRIPT_CODE = `// =========================================================================
-// CARCONTROL - BANCO DE DADOS MULTI-USUÁRIO NO GOOGLE DRIVE
+// CARCONTROL - ECOSSISTEMA BANCO DE DADOS GOOGLE SHEETS + GOOGLE DRIVE
 // Link direto para criar/editar o script: https://script.new ou https://script.google.com
-// Instruções de Implantação:
-// 1. Clique em "Implantar" (Deploy) > "Nova implantação" (New deployment)
-// 2. Clique no ícone de engrenagem e escolha "App da Web" (Web app)
-// 3. Configure:
-//    - Descrição: CarControl Database API
+//
+// INSTRUÇÕES PASSO A PASSO DE IMPLANTAÇÃO:
+// 1. Acesse https://script.new e crie um "Novo Projeto".
+// 2. Apague todo o código padrão e COLE este código completo.
+// 3. Clique no botão azul "Implantar" (Deploy) > "Nova implantação" (New deployment).
+// 4. No ícone de engrenagem, escolha "App da Web" (Web app).
+// 5. Configure exatamente assim:
+//    - Descrição: CarControl Google Sheets Database API
 //    - Executar como: "Eu (seu email)"
 //    - Quem pode acessar: "Qualquer pessoa" (Anyone)
-// 4. Clique em "Implantar", autorize o acesso e copie o link gerado (/exec)
+// 6. Clique em "Implantar", conceda as permissões do Google e COPIE A URL GERADA (/exec).
+// 7. Cole a URL no Carcontrol em: Configurações > Integrações Google Drive.
 // =========================================================================
 
 const FOLDER_NAME = "CarControl_Data";
+const BACKUP_FOLDER_NAME = "Backups";
+const SPREADSHEET_BASE_NAME = "CARCONTROL_DATABASE";
 const ROOT_FILE_NAME = "carcontrol_db.json";
 
 function doGet(e) {
@@ -548,21 +575,26 @@ function doGet(e) {
     var action = params.action || "get";
     var folder = getOrCreateFolder(FOLDER_NAME);
 
-    // Teste de conexão / Ping
+    // Teste de Conectividade / Status do Banco em Google Sheets
     if (action === "ping" || action === "test") {
+      var ss = getOrCreateSpreadsheet(folder);
       var rootFiles = folder.getFilesByName(ROOT_FILE_NAME);
       var exists = rootFiles.hasNext();
+      
+      // Garante configuração de gatilho automático de backup diário
+      setupDailyBackupTrigger();
+
       return jsonResponse({
         status: "success",
-        hasDatabase: exists,
+        hasDatabase: true,
         folder: FOLDER_NAME,
-        message: exists 
-          ? "Conexão ativa! Banco de dados encontrado no Google Drive." 
-          : "Conexão ativa! Pasta criada, aguardando primeiro envio de dados."
+        spreadsheetName: ss.getName(),
+        spreadsheetUrl: ss.getUrl(),
+        message: "Conexão ativa! Banco em Google Sheets pronto (" + ss.getName() + ")."
       });
     }
 
-    // Listar todos os arquivos (Checkpoints e Banco Raiz)
+    // Listar todos os arquivos e checkpoints no Drive
     if (action === "list_files") {
       var files = folder.getFiles();
       var list = [];
@@ -574,7 +606,8 @@ function doGet(e) {
           name: fileName,
           isRoot: fileName === ROOT_FILE_NAME,
           size: file.getSize(),
-          lastUpdated: file.getLastUpdated().getTime()
+          lastUpdated: file.getLastUpdated().getTime(),
+          url: file.getUrl()
         });
       }
       list.sort(function(a, b) { return b.lastUpdated - a.lastUpdated; });
@@ -594,14 +627,14 @@ function doGet(e) {
       }
     }
 
-    // Padrão: Buscar arquivo Banco Raiz
+    // Padrão: Buscar banco de dados principal
     var files = folder.getFilesByName(ROOT_FILE_NAME);
     if (files.hasNext()) {
       var file = files.next();
       var content = file.getBlob().getDataAsString("UTF-8");
       return ContentService.createTextOutput(content).setMimeType(ContentService.MimeType.JSON);
     } else {
-      return jsonResponse({ status: "empty", message: "Banco de dados ainda não criado no Google Drive." });
+      return jsonResponse({ status: "empty", message: "Banco de dados ainda não inicializado." });
     }
   } catch (err) {
     return jsonResponse({ status: "error", message: err.toString() });
@@ -609,12 +642,12 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  // Lock para evitar concorrência simultânea entre múltiplos usuários
+  // BLOQUEIO DE CONCORRÊNCIA MULTI-USUÁRIO (LOCK SERVICE)
   var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(20000); // Aguarda até 20 segundos para lock seguro
+    lock.waitLock(30000); // Aguarda até 30s se houver múltiplas requisições simultâneas
   } catch (eLock) {
-    return jsonResponse({ status: "error", message: "Servidor ocupado processando outra gravação. Tente novamente em alguns segundos." });
+    return jsonResponse({ status: "error", message: "Servidor ocupado gravando outro lançamento. Tente novamente em alguns segundos." });
   }
 
   try {
@@ -623,62 +656,36 @@ function doPost(e) {
     var action = payload.action || "save";
     var folder = getOrCreateFolder(FOLDER_NAME);
 
-    // Criar um Ponto de Restauração (Checkpoint) duplicado
+    // Criar Ponto de Restauração / Backup Manual (Checkpoint)
     if (action === "create_checkpoint") {
       var now = new Date();
       var timestamp = formatDate(now);
       var checkpointName = "carcontrol_checkpoint_" + timestamp + ".json";
       var content = JSON.stringify(payload.data || payload, null, 2);
       folder.createFile(checkpointName, content, MimeType.PLAIN_TEXT);
-      return jsonResponse({ status: "success", fileName: checkpointName, message: "Ponto de restauração criado com sucesso!" });
+
+      // Copia também uma foto do Google Sheets para a pasta de backups
+      var backupFolder = getOrCreateFolder(BACKUP_FOLDER_NAME, folder);
+      var ss = getOrCreateSpreadsheet(folder);
+      DriveApp.getFileById(ss.getId()).makeCopy("CARCONTROL_SHEETS_BACKUP_" + timestamp, backupFolder);
+
+      return jsonResponse({ status: "success", fileName: checkpointName, message: "Backup de segurança e snapshot das planilhas salvos com sucesso!" });
     }
 
-    // Promover um Checkpoint para Banco Raiz Principal
-    if (action === "set_as_root") {
-      var selectedFileName = payload.fileName;
-      if (!selectedFileName) return jsonResponse({ status: "error", message: "Nome do arquivo não fornecido." });
-
-      var selectedFiles = folder.getFilesByName(selectedFileName);
-      if (!selectedFiles.hasNext()) return jsonResponse({ status: "error", message: "Arquivo selecionado não existe." });
-
-      var selectedFile = selectedFiles.next();
-      var selectedContent = selectedFile.getBlob().getDataAsString("UTF-8");
-
-      // Renomeia o banco raiz antigo para arquivar como backup
-      var rootFiles = folder.getFilesByName(ROOT_FILE_NAME);
-      if (rootFiles.hasNext()) {
-        var oldRoot = rootFiles.next();
-        var archiveName = "carcontrol_backup_raiz_" + formatDate(new Date()) + ".json";
-        oldRoot.setName(archiveName);
-      }
-
-      // Cria o novo banco Raiz com o conteúdo do checkpoint escolhido
-      folder.createFile(ROOT_FILE_NAME, selectedContent, MimeType.PLAIN_TEXT);
-
-      return jsonResponse({ 
-        status: "success", 
-        message: "Banco de dados alterado para " + selectedFileName + " com sucesso!",
-        content: JSON.parse(selectedContent)
-      });
-    }
-
-    // Upload de Imagens/Mídia para pastas organizadas por Categoria (Midia/Comprovantes, Midia/Vistorias, Midia/Carros, Midia/Usuarios, etc)
+    // Upload de Imagens e Documentos para Pastas Organizadas por Categoria
     if (action === "UPLOAD_MEDIA" || action === "upload_media") {
       var mediaBase64 = payload.base64Data || payload.base64 || payload.image;
       if (!mediaBase64) return jsonResponse({ status: "error", message: "Dados da imagem não fornecidos." });
 
-      var category = payload.folderCategory || payload.category || "Geral"; // Comprovantes, Vistorias, Carros, Usuarios, Oficina
+      var category = payload.folderCategory || payload.category || "Geral"; // Comprovantes, Vistorias, Carros, RH, etc
       var customName = payload.fileName || ("media_" + formatDate(new Date()) + ".jpg");
       var mimeTypeStr = payload.mimeType || "image/jpeg";
 
-      // Remove prefixo data:image/...;base64, se existir
       if (mediaBase64.indexOf(",") !== -1) {
         mediaBase64 = mediaBase64.substring(mediaBase64.indexOf(",") + 1);
       }
 
       var decodedBlob = Utilities.newBlob(Utilities.base64Decode(mediaBase64), mimeTypeStr, customName);
-
-      // Pasta Raiz Midia -> Subpasta da Categoria
       var midiaParentFolder = getOrCreateFolder("Midia", folder);
       var categoryFolder = getOrCreateFolder(category, midiaParentFolder);
 
@@ -688,7 +695,6 @@ function doPost(e) {
       } catch (eShare) {}
 
       var fileId = newFile.getId();
-      // Link leve otimizado para embed/visualização rápida no navegador
       var fileUrl = "https://lh3.googleusercontent.com/d/" + fileId;
       var webViewLink = newFile.getUrl();
 
@@ -699,14 +705,14 @@ function doPost(e) {
         webViewLink: webViewLink,
         fileName: customName,
         category: category,
-        message: "Imagem salva com sucesso em Midia/" + category + "!"
+        message: "Arquivo armazenado com sucesso em Midia/" + category + "!"
       });
     }
 
-    // Padrão: Salvar/Mesclar Multi-Usuário (Delta Sync)
+    // GRAVAÇÃO E SINCRONIZAÇÃO GERAL NO GOOGLE SHEETS + DRIVE
     var incomingData = payload.data || payload;
-    
-    // Obter banco existente para fusão inteligente (evita sobrescrever dados de outros usuários)
+
+    // 1. Obter ou mesclar com banco JSON existente
     var existingData = null;
     var files = folder.getFilesByName(ROOT_FILE_NAME);
     if (files.hasNext()) {
@@ -720,21 +726,29 @@ function doPost(e) {
 
     var mergedData = mergeDatabaseObjects(existingData, incomingData);
 
-    // Limpar arquivo antigo e gravar o consolidado
+    // 2. Atualizar arquivo JSON no Google Drive
     var filesToDelete = folder.getFilesByName(ROOT_FILE_NAME);
     while (filesToDelete.hasNext()) {
-      var oldFile = filesToDelete.next();
-      oldFile.setTrashed(true);
+      filesToDelete.next().setTrashed(true);
     }
-    
     folder.createFile(ROOT_FILE_NAME, JSON.stringify(mergedData, null, 2), MimeType.PLAIN_TEXT);
+
+    // 3. ESTRUTURAR E ATUALIZAR TABELAS NO GOOGLE SHEETS
+    var ss = getOrCreateSpreadsheet(folder);
+    syncDataToGoogleSheets(ss, mergedData);
+
+    // 4. Garantir gatilho de backup diário
+    setupDailyBackupTrigger();
 
     return jsonResponse({ 
       status: "success", 
       timestamp: new Date().getTime(), 
+      spreadsheetUrl: ss.getUrl(),
+      spreadsheetName: ss.getName(),
       data: mergedData,
-      message: "Sincronizado e consolidado no Google Drive!" 
+      message: "Sincronizado e tabelado com sucesso no Google Sheets (" + ss.getName() + ")!" 
     });
+
   } catch (err) {
     return jsonResponse({ status: "error", message: err.toString() });
   } finally {
@@ -742,34 +756,217 @@ function doPost(e) {
   }
 }
 
-// FUSÃO INTELIGENTE MULTI-USUÁRIO (TIPO POWER BI DELTA)
+// =========================================================================
+// SINCRONIZAÇÃO E CRIAÇÃO DAS TABELAS NO GOOGLE SHEETS
+// =========================================================================
+function syncDataToGoogleSheets(ss, data) {
+  if (!data || typeof data !== 'object') return;
+
+  var currentYear = new Date().getFullYear();
+
+  // 1. ABA CLIENTES
+  if (Array.isArray(data.clientes)) {
+    var sheetClientes = getOrCreateSheet(ss, "Clientes", [
+      "ID", "Nome", "CPF / CNPJ", "Telefone / WhatsApp", "E-mail", "Endereço", "Cidade", "UF", "Observações", "Data Cadastro"
+    ]);
+    var rowsClientes = data.clientes.map(function(c) {
+      return [
+        c.id || "", c.nome || "", c.cpfCnpj || c.cpf || c.cnpj || "", c.telefone || c.celular || "",
+        c.email || "", c.endereco || "", c.cidade || "", c.uf || "", c.observacoes || "", c.dataCadastro || ""
+      ];
+    });
+    writeRowsToSheet(sheetClientes, rowsClientes);
+  }
+
+  // 2. ABA VEÍCULOS
+  if (Array.isArray(data.carros)) {
+    var sheetVeiculos = getOrCreateSheet(ss, "Veiculos", [
+      "ID", "Placa", "Modelo", "Marca / Fabricante", "Ano Modelo", "Cor", "Chassi", "Km Atual", "ID Cliente", "Nome Cliente", "Data Cadastro"
+    ]);
+    var rowsVeiculos = data.carros.map(function(v) {
+      return [
+        v.id || "", v.placa || "", v.modelo || "", v.marca || "", v.ano || v.anoModelo || "",
+        v.cor || "", v.chassi || "", v.quilometragem || v.km || 0, v.clienteId || "", v.clienteNome || "", v.dataCadastro || ""
+      ];
+    });
+    writeRowsToSheet(sheetVeiculos, rowsVeiculos);
+  }
+
+  // 3. ABA ORDENS DE SERVIÇO (PARTICIONADO POR ANO)
+  if (Array.isArray(data.ordensServico)) {
+    var sheetOS = getOrCreateSheet(ss, "OrdensServico_" + currentYear, [
+      "ID", "Número OS", "Cliente", "Placa", "Veículo", "Status", "Valor Peças", "Valor Serviços", "Desconto", "Valor Total", "Data Entrada", "Previsão", "Data Conclusão", "Mecânico Responsável"
+    ]);
+    var rowsOS = data.ordensServico.map(function(os) {
+      return [
+        os.id || "", os.numero || os.numeroOS || "", os.clienteNome || os.cliente || "", os.placa || "",
+        os.veiculoModelo || os.veiculo || "", os.status || "", os.valorPecas || os.totalPecas || 0,
+        os.valorServicos || os.totalServicos || 0, os.desconto || 0, os.valorTotal || os.total || 0,
+        os.dataEntrada || os.dataAbertura || "", os.dataPrevisao || "", os.dataConclusao || os.dataFechamento || "",
+        os.mecanicoResponsavel || os.responsavel || ""
+      ];
+    });
+    writeRowsToSheet(sheetOS, rowsOS);
+  }
+
+  // 4. ABA FINANCEIRO (LANCAMENTOS & CAIXA PARTICIONADOS POR ANO)
+  if (Array.isArray(data.movimentacoesCaixa) || Array.isArray(data.despesas) || Array.isArray(data.vendas)) {
+    var sheetFin = getOrCreateSheet(ss, "Financeiro_" + currentYear, [
+      "ID", "Tipo (Receita/Despesa)", "Categoria / Plano Contas", "Descrição", "Valor", "Data Vencimento", "Data Pagamento", "Status", "Forma Pagamento", "Conta Bancária"
+    ]);
+    var allFin = [];
+
+    if (Array.isArray(data.movimentacoesCaixa)) {
+      data.movimentacoesCaixa.forEach(function(m) {
+        allFin.push([
+          m.id || "", m.tipo || "Receita", m.categoria || "Geral", m.descricao || "",
+          m.valor || 0, m.dataVencimento || m.data || "", m.dataPagamento || m.data || "",
+          m.status || "Pago", m.formaPagamento || m.metodo || "", m.contaBancaria || "Caixa Principal"
+        ]);
+      });
+    }
+
+    if (Array.isArray(data.despesas)) {
+      data.despesas.forEach(function(d) {
+        allFin.push([
+          d.id || "", "Despesa", d.categoria || "Despesas Operacionais", d.descricao || d.titulo || "",
+          d.valor || 0, d.dataVencimento || d.data || "", d.dataPagamento || "",
+          d.status || (d.pago ? "Pago" : "Pendente"), d.formaPagamento || "", d.conta || ""
+        ]);
+      });
+    }
+
+    writeRowsToSheet(sheetFin, allFin);
+  }
+
+  // 5. ABA OCORRÊNCIAS DE RH & FALTAS
+  if (Array.isArray(data.rhOcorrencias)) {
+    var sheetRH = getOrCreateSheet(ss, "Ocorrencias_RH", [
+      "ID", "Colaborador ID", "Nome Colaborador", "Tipo Ocorrência", "Data", "Minutos Atraso", "Horas Perdidas", "Motivo / Justificativa", "Aprovado Gestão"
+    ]);
+    var rowsRH = data.rhOcorrencias.map(function(r) {
+      var horasPerdidas = r.tipo === 'falta_injustificada' || r.tipo === 'falta_justificada' ? 8 : (r.minutosAtraso ? r.minutosAtraso / 60 : 0);
+      return [
+        r.id || "", r.usuarioId || r.colaboradorId || "", r.usuarioNome || r.colaboradorNome || "",
+        r.tipo || "", r.data || "", r.minutosAtraso || 0, horasPerdidas, r.descricao || r.motivo || "", r.aprovado ? "Sim" : "Não"
+      ];
+    });
+    writeRowsToSheet(sheetRH, rowsRH);
+  }
+
+  // 6. ABA PEÇAS E ESTOQUE
+  if (Array.isArray(data.produtos)) {
+    var sheetEstoque = getOrCreateSheet(ss, "Estoque_Produtos", [
+      "ID", "SKU / Código", "Descrição / Nome Peça", "Marca / Fabricante", "Preço Custo", "Preço Venda", "Estoque Atual", "Estoque Mínimo", "Localização"
+    ]);
+    var rowsEstoque = data.produtos.map(function(p) {
+      return [
+        p.id || "", p.sku || p.codigo || "", p.nome || p.descricao || "", p.marca || "",
+        p.precoCusto || p.custo || 0, p.precoVenda || p.preco || 0, p.estoqueAtual || p.quantidade || 0,
+        p.estoqueMinimo || 0, p.localizacao || ""
+      ];
+    });
+    writeRowsToSheet(sheetEstoque, rowsEstoque);
+  }
+
+  // 7. ABA SERVIÇOS
+  if (Array.isArray(data.servicos)) {
+    var sheetServicos = getOrCreateSheet(ss, "Servicos", [
+      "ID", "Nome Serviço", "Categoria", "Preço Base", "Tempo Estimado (Minutos)"
+    ]);
+    var rowsServicos = data.servicos.map(function(s) {
+      return [
+        s.id || "", s.nome || "", s.categoria || "", s.precoBase || s.preco || 0, s.tempoEstimado || 30
+      ];
+    });
+    writeRowsToSheet(sheetServicos, rowsServicos);
+  }
+
+  // 8. ABA AGENDAMENTOS E COMPROMISSOS
+  if (Array.isArray(data.compromissos)) {
+    var sheetAgenda = getOrCreateSheet(ss, "Agendamentos", [
+      "ID", "Cliente", "Placa / Veículo", "Data e Hora", "Serviço Solicitado", "Status", "Observações"
+    ]);
+    var rowsAgenda = data.compromissos.map(function(ag) {
+      return [
+        ag.id || "", ag.clienteNome || ag.cliente || "", ag.veiculo || ag.placa || "",
+        ag.dataHora || ag.data || "", ag.servico || ag.titulo || "", ag.status || "", ag.observacoes || ""
+      ];
+    });
+    writeRowsToSheet(sheetAgenda, rowsAgenda);
+  }
+}
+
+// HELPERS DE GOOGLE SHEETS
+function getOrCreateSpreadsheet(folder) {
+  var files = folder.getFilesByName(SPREADSHEET_BASE_NAME);
+  if (files.hasNext()) {
+    var file = files.next();
+    return SpreadsheetApp.openById(file.getId());
+  }
+  var newSs = SpreadsheetApp.create(SPREADSHEET_BASE_NAME);
+  var ssFile = DriveApp.getFileById(newSs.getId());
+  folder.addFile(ssFile);
+  DriveApp.getRootFolder().removeFile(ssFile);
+  return newSs;
+}
+
+function getOrCreateSheet(ss, sheetName, headers) {
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+    // Remove abas padrão desnecessárias (como 'Página1' ou 'Sheet1')
+    var defaultSheet = ss.getSheetByName("Página1") || ss.getSheetByName("Sheet1");
+    if (defaultSheet && ss.getSheets().length > 1) {
+      try { ss.deleteSheet(defaultSheet); } catch(e) {}
+    }
+  }
+  
+  // Escreve os cabeçalhos se a aba for nova
+  if (headers && sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+    var headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange.setFontWeight("bold");
+    headerRange.setBackground("#1E293B");
+    headerRange.setFontColor("#FFFFFF");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function writeRowsToSheet(sheet, rows) {
+  if (!rows || rows.length === 0) return;
+  
+  // Limpa conteúdo antigo mantendo a linha do cabeçalho
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).clearContent();
+  }
+  
+  var numRows = rows.length;
+  var numCols = rows[0].length;
+  sheet.getRange(2, 1, numRows, numCols).setValues(rows);
+}
+
+// FUSÃO MULTI-USUÁRIO DE REGISTROS
 function mergeDatabaseObjects(existing, incoming) {
   if (!existing) return incoming;
   if (!incoming) return existing;
 
   var result = {};
-  
-  // Copiar campos normais
   for (var key in incoming) {
     result[key] = incoming[key];
   }
 
-  // Atualizar contadores para o maior valor
   if (typeof existing.contadorOS === 'number' && typeof incoming.contadorOS === 'number') {
     result.contadorOS = Math.max(existing.contadorOS, incoming.contadorOS);
   }
-  if (typeof existing.contadorPedidoCompra === 'number' && typeof incoming.contadorPedidoCompra === 'number') {
-    result.contadorPedidoCompra = Math.max(existing.contadorPedidoCompra, incoming.contadorPedidoCompra);
-  }
 
-  // Lista completa de arrays de entidades que devem ser mescladas por ID
   var collections = [
     'clientes', 'carros', 'leads', 'oportunidades', 'ordensServico',
     'fornecedores', 'produtos', 'servicos', 'usuarios', 'contasBancarias',
     'checkIns', 'compromissos', 'vendas', 'compras', 'pedidosCompra',
-    'pedidosVenda', 'despesas', 'interacoesCRM', 'cotacoes', 'propostas',
-    'movimentacoesCaixa', 'historicoPrecosPecas', 'workflowStages', 'crmStages',
-    'automationRules', 'checklistTemplates', 'templatesChecklist', 'permissoesPorCargo'
+    'despesas', 'rhOcorrencias', 'movimentacoesCaixa', 'planoContas'
   ];
 
   collections.forEach(function(colKey) {
@@ -777,80 +974,63 @@ function mergeDatabaseObjects(existing, incoming) {
     var incList = Array.isArray(incoming[colKey]) ? incoming[colKey] : [];
     
     var itemMap = {};
-    
-    // Adiciona existentes
-    existList.forEach(function(item) {
-      if (item && item.id) {
-        itemMap[item.id] = item;
-      }
-    });
-
-    // Mescla entradas recebidas do cliente
+    existList.forEach(function(item) { if (item && item.id) itemMap[item.id] = item; });
     incList.forEach(function(item) {
       if (item && item.id) {
-        if (!itemMap[item.id]) {
-          itemMap[item.id] = item;
-        } else {
-          // Atualiza registro existente preservando alterações mais recentes
-          var existingItem = itemMap[item.id];
-          var extDate = existingItem.dataModificacao || existingItem.dataAtualizacao || existingItem.data || existingItem.dataHora || 0;
-          var incDate = item.dataModificacao || item.dataAtualizacao || item.data || item.dataHora || 0;
-          
-          if (incDate >= extDate) {
-            itemMap[item.id] = Object.assign({}, existingItem, item);
-          } else {
-            itemMap[item.id] = Object.assign({}, item, existingItem);
-          }
-        }
+        itemMap[item.id] = Object.assign({}, itemMap[item.id] || {}, item);
       }
     });
 
     var mergedList = [];
-    for (var idKey in itemMap) {
-      mergedList.push(itemMap[idKey]);
-    }
+    for (var idKey in itemMap) { mergedList.push(itemMap[idKey]); }
     result[colKey] = mergedList;
   });
 
-  // Mesclagem especial de Plano de Contas por código contábil
-  if (Array.isArray(incoming.planoContas) || Array.isArray(existing.planoContas)) {
-    var pExist = Array.isArray(existing.planoContas) ? existing.planoContas : [];
-    var pInc = Array.isArray(incoming.planoContas) ? incoming.planoContas : [];
-    var pMap = {};
-    pExist.forEach(function(p) { if (p && p.codigo) pMap[p.codigo] = p; });
-    pInc.forEach(function(p) { if (p && p.codigo) pMap[p.codigo] = Object.assign({}, pMap[p.codigo] || {}, p); });
-    var pList = [];
-    for (var codeKey in pMap) { pList.push(pMap[codeKey]); }
-    result.planoContas = pList;
-  }
-
-  // Mesclagem de origens de lead sem duplicar
-  if (Array.isArray(incoming.origensLead) || Array.isArray(existing.origensLead)) {
-    var oExist = Array.isArray(existing.origensLead) ? existing.origensLead : [];
-    var oInc = Array.isArray(incoming.origensLead) ? incoming.origensLead : [];
-    var oSet = {};
-    oExist.forEach(function(o) { if (typeof o === 'string') oSet[o] = true; });
-    oInc.forEach(function(o) { if (typeof o === 'string') oSet[o] = true; });
-    result.origensLead = Object.keys(oSet);
-  }
-
-  // Mesclagem de configurações gerais
-  if (existing.oficinaConfig || incoming.oficinaConfig) {
-    result.oficinaConfig = Object.assign({}, existing.oficinaConfig || {}, incoming.oficinaConfig || {});
-  }
-  if (existing.configuracoesInterface || incoming.configuracoesInterface) {
-    result.configuracoesInterface = Object.assign({}, existing.configuracoesInterface || {}, incoming.configuracoesInterface || {});
-  }
-
   result.ultimoBackup = new Date().toISOString();
-
   return result;
 }
 
-function getOrCreateFolder(folderName) {
-  var folders = DriveApp.getFoldersByName(folderName);
+// BACKUP DIÁRIO AUTOMÁTICO (TRIGGER À MEIA-NOITE)
+function setupDailyBackupTrigger() {
+  var triggers = ScriptApp.getProjectTriggers();
+  var exists = false;
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === "runDailyBackup") {
+      exists = true;
+      break;
+    }
+  }
+  if (!exists) {
+    ScriptApp.newTrigger("runDailyBackup")
+      .timeBased()
+      .everyDays(1)
+      .atHour(0)
+      .create();
+  }
+}
+
+function runDailyBackup() {
+  try {
+    var folder = getOrCreateFolder(FOLDER_NAME);
+    var backupFolder = getOrCreateFolder(BACKUP_FOLDER_NAME, folder);
+    var ss = getOrCreateSpreadsheet(folder);
+    var timestamp = formatDate(new Date());
+
+    DriveApp.getFileById(ss.getId()).makeCopy("BACKUP_SHEETS_CARCONTROL_" + timestamp, backupFolder);
+
+    var files = folder.getFilesByName(ROOT_FILE_NAME);
+    if (files.hasNext()) {
+      var rootFile = files.next();
+      rootFile.makeCopy("BACKUP_JSON_CARCONTROL_" + timestamp + ".json", backupFolder);
+    }
+  } catch (e) {}
+}
+
+function getOrCreateFolder(folderName, parentFolder) {
+  var targetFolder = parentFolder ? parentFolder : DriveApp;
+  var folders = targetFolder.getFoldersByName(folderName);
   if (folders.hasNext()) return folders.next();
-  return DriveApp.createFolder(folderName);
+  return parentFolder ? parentFolder.createFolder(folderName) : DriveApp.createFolder(folderName);
 }
 
 function jsonResponse(obj) {
@@ -862,3 +1042,4 @@ function formatDate(date) {
   return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "_" + pad(date.getHours()) + "-" + pad(date.getMinutes());
 }
 `;
+

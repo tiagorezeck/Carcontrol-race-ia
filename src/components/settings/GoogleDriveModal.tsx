@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Cloud, Folder, Check, X, Copy, Download, Upload, 
   History, Share2, RefreshCw, Code2, ShieldCheck, Zap, ExternalLink,
-  AlertTriangle, CheckCircle2, HelpCircle, Info
+  AlertTriangle, CheckCircle2, HelpCircle, Info, FileSpreadsheet
 } from 'lucide-react';
 import { 
   getDriveConfig, 
@@ -247,36 +247,60 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
 
         {/* Connected Shortcuts (If WebApp URL is present) */}
         {webappUrl && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-3xl p-4 flex items-center justify-between gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-3xl p-4 flex flex-col justify-between gap-3">
               <div>
-                <span className="font-black text-xs uppercase text-indigo-600 dark:text-indigo-400 block">
-                  Pontos de Restauração (Checkpoints)
+                <span className="font-black text-xs uppercase text-emerald-600 dark:text-emerald-400 block flex items-center gap-1.5">
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>Google Sheets</span>
                 </span>
-                <span className="text-[10px] text-muted-foreground block mt-0.5">
+                <span className="text-[10px] text-muted-foreground block mt-1">
+                  Abra as planilhas e tabelas do banco diretamente no Google.
+                </span>
+              </div>
+              <a
+                href={getDriveConfig().spreadsheetUrl || "https://drive.google.com"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm text-center"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>ABRIR PLANILHA</span>
+              </a>
+            </div>
+
+            <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-3xl p-4 flex flex-col justify-between gap-3">
+              <div>
+                <span className="font-black text-xs uppercase text-indigo-600 dark:text-indigo-400 block flex items-center gap-1.5">
+                  <History className="w-4 h-4" />
+                  <span>Restauração</span>
+                </span>
+                <span className="text-[10px] text-muted-foreground block mt-1">
                   Gere cópias duplicadas do banco ou restaure versões anteriores.
                 </span>
               </div>
               <button
                 onClick={onOpenCheckpoints}
-                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer shadow-sm"
+                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
               >
-                + CRIAR
+                <History className="w-3.5 h-3.5" />
+                <span>CHECKPOINTS</span>
               </button>
             </div>
 
-            <div className="bg-sky-500/5 border border-sky-500/20 rounded-3xl p-4 flex items-center justify-between gap-3">
+            <div className="bg-sky-500/5 border border-sky-500/20 rounded-3xl p-4 flex flex-col justify-between gap-3">
               <div>
-                <span className="font-black text-xs uppercase text-sky-600 dark:text-sky-400 block">
-                  Acessar no Celular / Outro PC
+                <span className="font-black text-xs uppercase text-sky-600 dark:text-sky-400 block flex items-center gap-1.5">
+                  <Share2 className="w-4 h-4" />
+                  <span>Outros Aparelhos</span>
                 </span>
-                <span className="text-[10px] text-muted-foreground block mt-0.5">
-                  Copie este link para abrir conectado em outros aparelhos.
+                <span className="text-[10px] text-muted-foreground block mt-1">
+                  Copie este link para abrir conectado em celulares ou outros PCs.
                 </span>
               </div>
               <button
                 onClick={handleCopyLink}
-                className="px-4 py-2 bg-foreground text-background hover:opacity-90 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shrink-0 cursor-pointer shadow-sm"
+                className="px-3.5 py-2 bg-foreground text-background hover:opacity-90 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>COPIAR LINK</span>
