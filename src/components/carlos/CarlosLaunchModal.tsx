@@ -20,6 +20,7 @@ import { SearchableCombobox, type ComboboxOption } from '@/components/ui/Searcha
 import { QuickFavorecidoModal } from '@/components/cadastros/QuickFavorecidoModal';
 import { calculateCreditCardDueDate } from '@/utils/creditCard';
 import { uploadMediaToGoogleDrive } from '@/services/googleDriveService';
+import { addMonthsToDate, getMonthsUntilYearEnd } from '@/utils/financialDates';
 
 export interface CarlosLaunchModalProps {
   isOpen: boolean;
@@ -1136,7 +1137,64 @@ export function CarlosLaunchModal({
 
       if (draft.type === 'saida') {
         const totalInst = Number(draft.installments) || 1;
-        if (totalInst > 1) {
+        const isRecurrent = Boolean(draft.recurrent);
+
+        if (isRecurrent) {
+          // Recorrência: gera até o fim do ano atual
+          const totalMonths = getMonthsUntilYearEnd(draft.date);
+          for (let i = 0; i < totalMonths; i++) {
+            const instId = i === 0 ? launchId : crypto.randomUUID();
+            const instDateStr = addMonthsToDate(draft.date, i);
+            const isInstPago = i === 0 ? isPago : false;
+
+            const novaDespesa: Despesa = {
+              id: instId,
+              descricao: `${draft.description}`,
+              valor: effectiveAmount,
+              categoria: draft.categoryId || plano?.codigo || '3.1.01',
+              dataVencimento: instDateStr,
+              dataPagamento: isInstPago ? instDateStr : undefined,
+              pago: isInstPago,
+              formaPagamento: formaPagto,
+              contaId: draft.toAccountId,
+              fornecedorId: draft.contact,
+              isRecurring: true,
+              recurrentPeriod: draft.recurrenceFrequency || 'mensal',
+              recurrentGroupId: launchId
+            };
+            updatedDespesas = [novaDespesa, ...updatedDespesas];
+
+            if (isInstPago) {
+              updatedMovimentacoes = [
+                {
+                  id: crypto.randomUUID(),
+                  tipo: 'saida',
+                  status: 'realizado',
+                  descricao: `Pagamento: ${draft.description}`,
+                  valor: effectiveAmount,
+                  data: instDateStr,
+                  formaPagamento: formaPagto,
+                  banco: conta?.nome || 'Caixa',
+                  responsavel: draft.person,
+                  categoria: plano?.nome || 'Despesas Gerais',
+                  referencia: instId,
+                  contaId: draft.toAccountId,
+                  isRecurring: true,
+                  recurrentGroupId: launchId
+                },
+                ...updatedMovimentacoes
+              ];
+
+              updatedContas = updatedContas.map(acc => {
+                if (acc.id === draft.toAccountId) {
+                  return { ...acc, saldo: (acc.saldo || 0) - effectiveAmount };
+                }
+                return acc;
+              });
+            }
+          }
+        } else if (totalInst > 1) {
+          // Parcelamento (ex: 6 parcelas)
           const baseAmount = effectiveAmount;
           const instAmount = Math.floor((baseAmount / totalInst) * 100) / 100;
           const remainder = Number((baseAmount - (instAmount * totalInst)).toFixed(2));
@@ -1144,13 +1202,7 @@ export function CarlosLaunchModal({
           for (let i = 0; i < totalInst; i++) {
             const instId = i === 0 ? launchId : crypto.randomUUID();
             const value = i === totalInst - 1 ? Number((instAmount + remainder).toFixed(2)) : instAmount;
-
-            // Date spaced by 1 month
-            const baseDate = new Date(draft.date + 'T12:00:00');
-            baseDate.setMonth(baseDate.getMonth() + i);
-            const instDateStr = baseDate.toISOString().split('T')[0];
-
-            // First installment is Pago if confirmed, others are pending (vencimentos futuros)
+            const instDateStr = addMonthsToDate(draft.date, i);
             const isInstPago = i === 0 ? isPago : false;
 
             const novaDespesa: Despesa = {
@@ -1163,7 +1215,9 @@ export function CarlosLaunchModal({
               pago: isInstPago,
               formaPagamento: formaPagto,
               contaId: draft.toAccountId,
-              fornecedorId: draft.contact
+              fornecedorId: draft.contact,
+              parcelaAtual: i + 1,
+              totalParcelas: totalInst
             };
             updatedDespesas = [novaDespesa, ...updatedDespesas];
 
@@ -1181,7 +1235,9 @@ export function CarlosLaunchModal({
                   responsavel: draft.person,
                   categoria: plano?.nome || 'Despesas Gerais',
                   referencia: instId,
-                  contaId: draft.toAccountId
+                  contaId: draft.toAccountId,
+                  parcelaAtual: i + 1,
+                  totalParcelas: totalInst
                 },
                 ...updatedMovimentacoes
               ];
@@ -1195,6 +1251,7 @@ export function CarlosLaunchModal({
             }
           }
         } else {
+          // Lançamento único (À Vista)
           const novaDespesa: Despesa = {
             id: launchId,
             descricao: draft.description,
@@ -1238,7 +1295,67 @@ export function CarlosLaunchModal({
         }
       } else if (draft.type === 'entrada') {
         const totalInst = Number(draft.installments) || 1;
-        if (totalInst > 1) {
+        const isRecurrent = Boolean(draft.recurrent);
+
+        if (isRecurrent) {
+          const totalMonths = getMonthsUntilYearEnd(draft.date);
+          for (let i = 0; i < totalMonths; i++) {
+            const instId = i === 0 ? launchId : crypto.randomUUID();
+            const instDateStr = addMonthsToDate(draft.date, i);
+            const isInstPago = i === 0 ? isPago : false;
+
+            const novaVenda: Venda = {
+              id: instId,
+              tipo: draft.osMatch ? 'ordem_servico' : 'balcao',
+              status: isInstPago ? 'paga' : 'pendente',
+              ordemServicoId: draft.osMatch?.osId,
+              itens: [
+                {
+                  id: crypto.randomUUID(),
+                  descricao: `${draft.description}`,
+                  quantidade: 1,
+                  valorUnitario: effectiveAmount,
+                  tipo: 'servico'
+                }
+              ],
+              valorTotal: effectiveAmount,
+              desconto: 0,
+              formaPagamento: formaPagto,
+              dataVenda: instDateStr,
+              valorRecebido: isInstPago ? effectiveAmount : 0
+            };
+            updatedVendas = [novaVenda, ...updatedVendas];
+
+            if (isInstPago) {
+              updatedMovimentacoes = [
+                {
+                  id: crypto.randomUUID(),
+                  tipo: 'entrada',
+                  status: 'realizado',
+                  descricao: `Recebimento: ${draft.description}`,
+                  valor: effectiveAmount,
+                  data: instDateStr,
+                  formaPagamento: formaPagto,
+                  banco: conta?.nome || 'Caixa',
+                  responsavel: draft.person,
+                  categoria: plano?.nome || 'Receitas de Serviços',
+                  referencia: instId,
+                  contaId: draft.toAccountId,
+                  isRecurring: true,
+                  recurrentGroupId: launchId
+                },
+                ...updatedMovimentacoes
+              ];
+
+              updatedContas = updatedContas.map(acc => {
+                if (acc.id === draft.toAccountId) {
+                  return { ...acc, saldo: (acc.saldo || 0) + effectiveAmount };
+                }
+                return acc;
+              });
+            }
+          }
+        } else if (totalInst > 1) {
           const baseAmount = effectiveAmount;
           const instAmount = Math.floor((baseAmount / totalInst) * 100) / 100;
           const remainder = Number((baseAmount - (instAmount * totalInst)).toFixed(2));
@@ -1246,11 +1363,7 @@ export function CarlosLaunchModal({
           for (let i = 0; i < totalInst; i++) {
             const instId = i === 0 ? launchId : crypto.randomUUID();
             const value = i === totalInst - 1 ? Number((instAmount + remainder).toFixed(2)) : instAmount;
-
-            const baseDate = new Date(draft.date + 'T12:00:00');
-            baseDate.setMonth(baseDate.getMonth() + i);
-            const instDateStr = baseDate.toISOString().split('T')[0];
-
+            const instDateStr = addMonthsToDate(draft.date, i);
             const isInstPago = i === 0 ? isPago : false;
 
             const novaVenda: Venda = {
@@ -1271,7 +1384,8 @@ export function CarlosLaunchModal({
               desconto: 0,
               formaPagamento: formaPagto,
               dataVenda: instDateStr,
-              valorRecebido: isInstPago ? value : 0
+              valorRecebido: isInstPago ? value : 0,
+              parcelas: totalInst
             };
             updatedVendas = [novaVenda, ...updatedVendas];
 
@@ -1289,7 +1403,9 @@ export function CarlosLaunchModal({
                   responsavel: draft.person,
                   categoria: plano?.nome || 'Receitas de Serviços',
                   referencia: instId,
-                  contaId: draft.toAccountId
+                  contaId: draft.toAccountId,
+                  parcelaAtual: i + 1,
+                  totalParcelas: totalInst
                 },
                 ...updatedMovimentacoes
               ];

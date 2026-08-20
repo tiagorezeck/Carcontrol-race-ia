@@ -416,6 +416,31 @@ export interface Despesa {
   formaPagamento?: FormaPagamento;
   contaId?: string;
   fornecedorId?: string;
+  parcelaAtual?: number;
+  totalParcelas?: number;
+  isRecurring?: boolean;
+  recurrentPeriod?: 'mensal' | 'semanal' | 'anual';
+  recurrentGroupId?: string;
+}
+
+export interface MovimentacaoCaixa {
+  id: string;
+  tipo: TipoMovimentacao;
+  status: StatusMovimentacao;
+  descricao: string;
+  valor: number;
+  data: string;
+  formaPagamento?: FormaPagamento;
+  banco?: string;
+  responsavel?: string;
+  categoria?: string;
+  referencia?: string;
+  contaId?: string;
+  parcelaAtual?: number;
+  totalParcelas?: number;
+  isRecurring?: boolean;
+  recurrentPeriod?: 'mensal' | 'semanal' | 'anual';
+  recurrentGroupId?: string;
 }
 
 export type BankAccountType = 
@@ -902,7 +927,7 @@ export interface MecanicaFlowData {
   interacoesCRM: InteracaoCRM[];
   cotacoes: Cotacao[];
   propostas: Proposta[];
-  movimentacoesCaixa: Array<{ id: string; tipo: TipoMovimentacao; status: StatusMovimentacao; descricao: string; valor: number; data: string; formaPagamento?: FormaPagamento; banco?: string; responsavel?: string; categoria?: string; referencia?: string; contaId?: string }>;
+  movimentacoesCaixa: MovimentacaoCaixa[];
   oficinaConfig: OficinaConfig;
   historicoPrecosPecas: HistoricoPrecoPeca[];
   missoesDiarias?: import('./cometRace').CometMission[];

@@ -6,6 +6,7 @@ import { X, Save, Plus, Trash2, Truck, Package, Search, DollarSign, Calendar } f
 import { toast } from 'sonner';
 import type { Compra, Fornecedor, Produto, FormaPagamento } from '@/types/mecanicaflow';
 import { SearchableCombobox, type ComboboxOption } from '@/components/ui/SearchableCombobox';
+import { addMonthsToDate } from '@/utils/financialDates';
 
 interface Props {
   onClose: () => void;
@@ -19,6 +20,7 @@ export function NewCompraModal({ onClose }: Props) {
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>('boleto');
   const [dataCompra, setDataCompra] = useState(new Date().toISOString().split('T')[0]);
   const [pago, setPago] = useState(false);
+  const [parcelas, setParcelas] = useState(1);
 
   const produtosFiltrados = useMemo(() => {
     if (!buscaProduto.trim()) return [];
@@ -88,7 +90,7 @@ export function NewCompraModal({ onClose }: Props) {
           id: crypto.randomUUID(),
           tipo: 'saida',
           status: 'realizado',
-          descricao: `Compra: ${prev.fornecedores.find(f => f.id === fornecedorId)?.nome}`,
+          descricao: `Compra: ${prev.fornecedores.find(f => f.id === fornecedorId)?.nome || 'Fornecedor'}`,
           valor: totalCompra,
           data: dataCompra,
           formaPagamento,
@@ -96,16 +98,41 @@ export function NewCompraModal({ onClose }: Props) {
           referencia: novaCompra.id
         });
       } else {
-        novasDespesas.push({
-          id: crypto.randomUUID(),
-          descricao: `Compra: ${prev.fornecedores.find(f => f.id === fornecedorId)?.nome}`,
-          valor: totalCompra,
-          categoria: '2.1', // Código padrão para fornecedores no plano de contas
-          fornecedorId,
-          dataVencimento: dataCompra, // Simplificado: vence na data da compra se não especificado
-          pago: false,
-          formaPagamento,
-        });
+        const fornecedorNome = prev.fornecedores.find(f => f.id === fornecedorId)?.nome || 'Fornecedor';
+        if (parcelas > 1) {
+          const baseAmount = totalCompra;
+          const instAmount = Math.floor((baseAmount / parcelas) * 100) / 100;
+          const remainder = Number((baseAmount - (instAmount * parcelas)).toFixed(2));
+
+          for (let i = 0; i < parcelas; i++) {
+            const value = i === parcelas - 1 ? Number((instAmount + remainder).toFixed(2)) : instAmount;
+            const instDateStr = addMonthsToDate(dataCompra, i);
+
+            novasDespesas.push({
+              id: crypto.randomUUID(),
+              descricao: `Compra: ${fornecedorNome} (${i + 1}/${parcelas})`,
+              valor: value,
+              categoria: '2.1',
+              fornecedorId,
+              dataVencimento: instDateStr,
+              pago: i === 0 ? pago : false,
+              formaPagamento,
+              parcelaAtual: i + 1,
+              totalParcelas: parcelas
+            });
+          }
+        } else {
+          novasDespesas.push({
+            id: crypto.randomUUID(),
+            descricao: `Compra: ${fornecedorNome}`,
+            valor: totalCompra,
+            categoria: '2.1',
+            fornecedorId,
+            dataVencimento: dataCompra,
+            pago: false,
+            formaPagamento,
+          });
+        }
       }
 
       return {

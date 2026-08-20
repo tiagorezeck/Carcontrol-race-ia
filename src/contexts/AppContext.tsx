@@ -8,6 +8,7 @@ import { getOverdueTasksAndParts } from '@/lib/overdueTaskManager';
 import { playNotificationChime } from '@/lib/soundUtils';
 import { sendSystemNotification } from '@/lib/systemNotifications';
 import { useDriveAutoSync } from '@/hooks/useDriveAutoSync';
+import { ensureYearlyRecurrences } from '@/utils/financialDates';
 import { toast } from 'sonner';
 import { differenceInMinutes, parseISO } from 'date-fns';
 
@@ -82,6 +83,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
+
+  // Garante a provisão das recorrencias anuais
+  useEffect(() => {
+    setData(prev => {
+      const updated = ensureYearlyRecurrences(prev);
+      return updated === prev ? prev : updated;
+    });
+  }, []);
 
   // Sincronização em tempo real Multi-Usuário no Google Drive
   const { syncState, lastSyncTime, justSynced, isDriveConfigured, forceSync } = useDriveAutoSync(data, setData);

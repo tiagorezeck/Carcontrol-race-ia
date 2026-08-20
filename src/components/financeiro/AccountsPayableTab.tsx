@@ -419,6 +419,16 @@ export function AccountsPayableTab() {
                           {d.fornecedorId}
                         </span>
                       )}
+                      {d.isRecurring && (
+                        <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-500/10 px-1.5 py-0.5 rounded flex items-center gap-1">
+                          🔄 Recorrente
+                        </span>
+                      )}
+                      {d.totalParcelas && d.totalParcelas > 1 && (
+                        <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded">
+                          Parcela {d.parcelaAtual || 1}/{d.totalParcelas}
+                        </span>
+                      )}
                       <div className="flex items-center gap-1 text-[10px] text-muted-foreground uppercase font-bold">
                         <Tag className="w-3 h-3 text-primary" />
                         <span>{d.categoriaNome}</span>
