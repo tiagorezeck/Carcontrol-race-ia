@@ -179,6 +179,66 @@ export function OSCotacaoTab({
     return merged;
   }, [data.fornecedores]);
 
+  // Estado de fornecedores marcados/habilitados para o comparativo de cotações nesta OS
+  const [fornecedoresMarcados, setFornecedoresMarcados] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(`marcador_fornecedores_os_${selectedOS.id}`);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error(e);
+    }
+    const initialIds = new Set<string>();
+    if (selectedOS.cotacoesFornecedores && selectedOS.cotacoesFornecedores.length > 0) {
+      selectedOS.cotacoesFornecedores.forEach(c => {
+        initialIds.add(c.fornecedorId);
+      });
+    }
+    return Array.from(initialIds);
+  });
+
+  useEffect(() => {
+    localStorage.setItem(`marcador_fornecedores_os_${selectedOS.id}`, JSON.stringify(fornecedoresMarcados));
+  }, [fornecedoresMarcados, selectedOS.id]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`marcador_fornecedores_os_${selectedOS.id}`);
+      if (saved) {
+        setFornecedoresMarcados(JSON.parse(saved));
+        return;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    const initialIds = new Set<string>();
+    if (selectedOS.cotacoesFornecedores && selectedOS.cotacoesFornecedores.length > 0) {
+      selectedOS.cotacoesFornecedores.forEach(c => {
+        initialIds.add(c.fornecedorId);
+      });
+    }
+    setFornecedoresMarcados(Array.from(initialIds));
+  }, [selectedOS.id, selectedOS.cotacoesFornecedores]);
+
+  // Função para excluir um fornecedor da planilha (marcando como inativo e limpando cotações)
+  const handleExcluirFornecedorDaPlanilha = (fornId: string, fornNome: string) => {
+    setFornecedoresMarcados(prev => {
+      let currentList = prev;
+      if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
+        currentList = listaAutopeças.slice(0, 4).map(item => item.id);
+      }
+      return currentList.filter(id => id !== fornId);
+    });
+
+    // Remover do cotacoesFornecedores da OS
+    if (selectedOS.cotacoesFornecedores) {
+      const updated = selectedOS.cotacoesFornecedores.filter(c => c.fornecedorId !== fornId);
+      handleUpdateOS(selectedOS.id, { cotacoesFornecedores: updated });
+    }
+
+    setCustomSuppliers(prev => prev.filter(cs => cs.id !== fornId));
+    toast.info(`Fornecedor "${fornNome}" excluído do comparativo.`);
+  };
+
   // Autopeças filtradas pelo campo "Digite nome ou número"
   const autopeçasFiltradas = useMemo(() => {
     if (!searchAutodepecas.trim()) return listaAutopeças;
@@ -271,42 +331,56 @@ export function OSCotacaoTab({
     const list: { id: string; nome: string; fone?: string }[] = [];
     const idsVistos = new Set<string>();
 
+    const addToList = (id: string, nome: string, fone?: string) => {
+      if (!idsVistos.has(id)) {
+        idsVistos.add(id);
+        list.push({ id, nome, fone });
+      }
+    };
+
+    // If no explicit selection yet, default to first 4 from listaAutopeças as enabled
+    const effectiveMarcados = fornecedoresMarcados.length > 0 
+      ? fornecedoresMarcados 
+      : listaAutopeças.slice(0, 4).map(item => item.id);
+
     // 1. Fornecedores avulsos adicionados manualmente nesta O.S.
     customSuppliers.forEach(cs => {
-      if (!idsVistos.has(cs.id)) {
-        idsVistos.add(cs.id);
-        list.push(cs);
+      if (effectiveMarcados.includes(cs.id)) {
+        addToList(cs.id, cs.nome, cs.fone);
       }
     });
 
     // 2. Fornecedores com cotações já registradas na O.S.
     if (selectedOS.cotacoesFornecedores && selectedOS.cotacoesFornecedores.length > 0) {
       selectedOS.cotacoesFornecedores.forEach(c => {
-        if (!idsVistos.has(c.fornecedorId)) {
-          idsVistos.add(c.fornecedorId);
+        if (effectiveMarcados.includes(c.fornecedorId)) {
           const f = listaAutopeças.find(item => item.id === c.fornecedorId);
-          list.push({
-            id: c.fornecedorId,
-            nome: c.fornecedorNome || f?.nome || 'Fornecedor',
-            fone: f?.telefone || f?.fone
-          });
+          addToList(
+            c.fornecedorId,
+            c.fornecedorNome || f?.nome || 'Fornecedor',
+            f?.telefone || f?.fone
+          );
         }
       });
     }
 
-    // 3. Se nenhum fornecedor específico for encontrado, usa lista padrão
-    if (list.length === 0 && listaAutopeças.length > 0) {
-      listaAutopeças.slice(0, 4).forEach(f => {
-        list.push({
-          id: f.id,
-          nome: f.nome,
-          fone: f.telefone || f.fone
-        });
-      });
-    }
+    // 3. Fornecedores que estão marcados mas não têm cotações nem são custom avulsos ainda
+    effectiveMarcados.forEach(id => {
+      if (!idsVistos.has(id)) {
+        const f = listaAutopeças.find(item => item.id === id);
+        if (f) {
+          addToList(f.id, f.nome, f.telefone || f.fone);
+        } else {
+          const cs = customSuppliers.find(item => item.id === id);
+          if (cs) {
+            addToList(cs.id, cs.nome, cs.fone);
+          }
+        }
+      }
+    });
 
     return list;
-  }, [selectedOS.cotacoesFornecedores, listaAutopeças, customSuppliers]);
+  }, [selectedOS.cotacoesFornecedores, listaAutopeças, customSuppliers, fornecedoresMarcados]);
 
   // Cálculo e Análise da Matriz Comparativa pelo Carlos IA
   const analiseMatriz = useMemo(() => {
@@ -823,6 +897,21 @@ export function OSCotacaoTab({
     });
 
     handleUpdateOS(selectedOS.id, { cotacoesFornecedores: currentCotacoes });
+
+    // Habilitar automaticamente na planilha os fornecedores enviados ao WhatsApp
+    setFornecedoresMarcados(prev => {
+      let currentList = prev;
+      if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
+        currentList = listaAutopeças.slice(0, 4).map(item => item.id);
+      }
+      const next = [...currentList];
+      selectedAutopeças.forEach(fornId => {
+        if (!next.includes(fornId)) {
+          next.push(fornId);
+        }
+      });
+      return next;
+    });
 
     setCotacoesMatriz(prev => {
       const copy = { ...prev };
@@ -2228,24 +2317,19 @@ export function OSCotacaoTab({
                   {fornecedoresCotação.map(f => (
                     <th key={f.id} className="p-3.5 text-center font-black uppercase text-[10px] tracking-wider bg-secondary/40 min-w-[200px] relative group">
                       <div className="flex flex-col items-center justify-center">
-                        <div className="flex items-center gap-1">
-                          <span className="text-foreground font-black">{f.nome}</span>
-                          {customSuppliers.some(cs => cs.id === f.id) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCustomSuppliers(prev => prev.filter(cs => cs.id !== f.id));
-                                toast.info(`Fornecedor avulso "${f.nome}" removido.`);
-                              }}
-                              className="text-rose-500 hover:text-rose-700 p-0.5 rounded transition-all"
-                              title="Remover fornecedor avulso da tabela"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                        <div className="flex items-center gap-1.5 justify-center w-full">
+                          <span className="text-foreground font-black tracking-tight">{f.nome}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleExcluirFornecedorDaPlanilha(f.id, f.nome)}
+                            className="text-rose-500 hover:text-rose-700 hover:bg-rose-500/10 p-1 rounded-lg transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0"
+                            title="Excluir fornecedor do comparativo"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                         {f.fone && (
-                          <span className="text-[9px] font-mono text-muted-foreground font-normal">Tel: {f.fone}</span>
+                          <span className="text-[9px] font-mono text-muted-foreground font-normal mt-0.5">Tel: {f.fone}</span>
                         )}
                       </div>
                     </th>
@@ -2318,56 +2402,71 @@ export function OSCotacaoTab({
                           <td
                             key={f.id}
                             onClick={() => handleSelectManualSupplierCell(p.id, f.id)}
-                            className={`p-2 text-center transition-all cursor-pointer rounded-xl ${cellClass}`}
+                            className={`p-3 text-center transition-all cursor-pointer rounded-xl ${cellClass}`}
                           >
-                            <div className="space-y-1.5 min-w-[215px]" onClick={e => e.stopPropagation()}>
-                              {/* LINHA 1: VALOR E DESCONTO (CAIXA MENOR) LADO A LADO */}
-                              <div className="flex items-center gap-1.5">
-                                {/* Valor */}
-                                <div className="relative flex-1 min-w-0">
-                                  <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] font-bold text-muted-foreground select-none">R$</span>
+                            <div className="flex flex-col items-center justify-center min-w-[215px] space-y-2 text-center" onClick={e => e.stopPropagation()}>
+                              {/* Headers Row */}
+                              <div className="flex items-center justify-between w-full text-[10px] font-black uppercase tracking-wider opacity-85 select-none">
+                                <div className="flex-1 text-center">Preço</div>
+                                <div className="text-muted-foreground font-light shrink-0 px-2">|</div>
+                                <div className="flex-1 text-center">Desc</div>
+                                <div className="text-muted-foreground font-light shrink-0 px-2">|</div>
+                                <div className="flex-1 text-center font-extrabold">Total</div>
+                              </div>
+
+                              {/* Values / Inputs Row */}
+                              <div className="flex items-center justify-between w-full font-mono font-bold text-xs">
+                                {/* Preço Input */}
+                                <div className="flex-1 flex items-center justify-center min-w-0">
+                                  <span className="text-[10px] select-none opacity-80 mr-0.5">R$</span>
                                   <input
                                     type="number"
                                     step="0.01"
                                     value={cell.precoCusto || ''}
                                     onChange={e => handleUpdateMatrizCell(p.id, f.id, { precoCusto: Number(e.target.value) })}
                                     placeholder="0,00"
-                                    title="Valor de Custo"
-                                    className="w-full bg-card border border-border/80 rounded-lg pl-5 pr-1 py-1 text-center font-mono font-bold text-xs text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
+                                    className="w-full bg-transparent border-0 p-0 text-center font-mono font-bold text-xs focus:ring-0 focus:outline-none focus:border-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                   />
                                 </div>
 
-                                {/* Desconto (caixa menor) */}
-                                <div className="flex items-center gap-0.5 w-20 shrink-0">
+                                <div className="text-muted-foreground font-light shrink-0 px-2">|</div>
+
+                                {/* Desconto Input */}
+                                <div className="flex-1 flex items-center justify-center min-w-0">
                                   <input
                                     type="number"
-                                    step="0.01"
+                                    step="0.1"
                                     value={cell.desconto || ''}
                                     onChange={e => handleUpdateMatrizCell(p.id, f.id, { desconto: Number(e.target.value) })}
-                                    placeholder="Desc"
-                                    title="Desconto"
-                                    className="w-full bg-card border border-border/80 rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] text-foreground outline-none focus:border-primary transition-all"
+                                    placeholder="0"
+                                    className="w-12 bg-transparent border-0 p-0 text-center font-mono font-bold text-xs focus:ring-0 focus:outline-none focus:border-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => handleUpdateMatrizCell(p.id, f.id, {
                                       tipoDesconto: cell.tipoDesconto === 'valor' ? 'porcentagem' : 'valor'
                                     })}
-                                    className="px-1 py-1 text-[9px] font-black rounded-lg bg-secondary border border-border/80 text-foreground hover:bg-primary/20 shrink-0"
+                                    className="text-[11px] font-extrabold select-none hover:text-primary transition-colors shrink-0 ml-0.5"
                                     title="Alternar entre R$ e %"
                                   >
                                     {cell.tipoDesconto === 'porcentagem' ? '%' : 'R$'}
                                   </button>
                                 </div>
+
+                                <div className="text-muted-foreground font-light shrink-0 px-2">|</div>
+
+                                {/* Total (Liquido) */}
+                                <div className="flex-1 text-center font-black">
+                                  R$ {custoLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </div>
                               </div>
 
-                              {/* LINHA 2: TIPO (LARGURA DO MAIOR TEXTO "RECONDICIONADO") E LÍQUIDO / SELECIONADO */}
-                              <div className="flex items-center gap-1.5">
-                                {/* Tipo (Dropdown ajustado no tamanho do maior texto) */}
+                              {/* Bottom Selector & Quality row */}
+                              <div className="pt-2 border-t border-dashed border-muted-foreground/20 w-full flex items-center justify-between gap-1 text-[10px]">
                                 <select
                                   value={cell.qualidade || '1ª Linha'}
                                   onChange={e => handleUpdateMatrizCell(p.id, f.id, { qualidade: e.target.value })}
-                                  className="w-[125px] shrink-0 bg-card border border-border/80 rounded-lg px-1.5 py-1 text-[10px] font-bold text-foreground outline-none focus:border-primary transition-all"
+                                  className="bg-transparent border-0 p-0 text-[10px] font-black text-muted-foreground focus:ring-0 focus:outline-none cursor-pointer hover:text-foreground transition-colors"
                                 >
                                   <option value="1ª Linha">1ª Linha</option>
                                   <option value="Original">Original</option>
@@ -2377,13 +2476,16 @@ export function OSCotacaoTab({
                                   <option value="Usado">Usado</option>
                                 </select>
 
-                                {/* Botão Selecionado / Indicador de Custo Líquido */}
                                 <button
                                   type="button"
                                   onClick={() => handleSelectManualSupplierCell(p.id, f.id)}
-                                  className={`flex-1 px-1.5 py-1 rounded-lg border text-center transition-all flex items-center justify-center gap-1 text-[10px] font-black uppercase ${btnClass}`}
+                                  className={`px-2 py-0.5 rounded text-[9px] font-black uppercase transition-all ${
+                                    isWinner 
+                                      ? 'bg-emerald-600 text-white shadow-xs' 
+                                      : 'bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                                  }`}
                                 >
-                                  <span className="truncate">{statusBadgeText}</span>
+                                  {isWinner ? '✓ Campeão' : 'Escolher'}
                                 </button>
                               </div>
                             </div>
@@ -2463,23 +2565,23 @@ export function OSCotacaoTab({
             <Zap className="w-4 h-4" /> aplicar no orçamento do cliente
           </button>
         </div>
-      </div>
 
-      {/* BARRAS DE AÇÃO INFERIORES */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-border">
-        <div className="text-xs text-muted-foreground">
-          Total de itens: <strong className="text-foreground">{selectedOS.itens.length}</strong> ({servicoItens.length} serviço(s), {pecaItens.filter(p => !p.desmarcado).length} peça(s) ativa(s))
+        {/* BARRAS DE AÇÃO INFERIORES */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-border">
+          <div className="text-xs text-muted-foreground">
+            Total de itens: <strong className="text-foreground">{selectedOS.itens.length}</strong> ({servicoItens.length} serviço(s), {pecaItens.filter(p => !p.desmarcado).length} peça(s) ativa(s))
+          </div>
+
+          <button 
+            disabled={selectedOS.itens.length === 0}
+            onClick={onGenerateProposal}
+            className="group relative w-full sm:w-auto px-10 py-4 bg-emerald-600 text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.15em] shadow-xl shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            <CheckCircle2 className="w-5 h-5" />
+            GERAR PROPOSTA COMERCIAL
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+          </button>
         </div>
-
-        <button 
-          disabled={selectedOS.itens.length === 0}
-          onClick={onGenerateProposal}
-          className="group relative w-full sm:w-auto px-10 py-4 bg-emerald-600 text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.15em] shadow-xl shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-        >
-          <CheckCircle2 className="w-5 h-5" />
-          GERAR PROPOSTA COMERCIAL
-          <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-        </button>
       </div>
 
       {/* MODAL: Adicionar Fornecedor (+ Cadastrado ou Novo) */}
@@ -2534,47 +2636,56 @@ export function OSCotacaoTab({
                   <div className="space-y-1">
                     {listaAutopeças
                       .filter(f => !customFornNome.trim() || f.nome.toLowerCase().includes(customFornNome.toLowerCase()) || (f.telefone && f.telefone.includes(customFornNome)))
-                      .slice(0, 5)
                       .map(f => {
-                        const jaEstaNaTabela = fornecedoresCotação.some(fc => fc.id === f.id);
+                        const isMarcado = fornecedoresMarcados.length > 0
+                          ? fornecedoresMarcados.includes(f.id)
+                          : listaAutopeças.slice(0, 4).some(item => item.id === f.id);
+
                         return (
                           <div
                             key={f.id}
-                            className="p-2.5 bg-secondary/30 hover:bg-secondary/60 rounded-xl border border-border/60 flex items-center justify-between transition-all"
+                            onClick={() => {
+                              setFornecedoresMarcados(prev => {
+                                let currentList = prev;
+                                if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
+                                  currentList = listaAutopeças.slice(0, 4).map(item => item.id);
+                                }
+                                if (isMarcado) {
+                                  toast.info(`Fornecedor "${f.nome}" removido do comparativo.`);
+                                  return currentList.filter(id => id !== f.id);
+                                } else {
+                                  toast.success(`Fornecedor "${f.nome}" habilitado no comparativo!`);
+                                  return [...currentList, f.id];
+                                }
+                              });
+                            }}
+                            className={`p-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+                              isMarcado
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-foreground'
+                                : 'bg-secondary/30 border-border/60 hover:bg-secondary/60 text-muted-foreground'
+                            }`}
                           >
-                            <div>
-                              <span className="text-xs font-bold text-foreground block">{f.nome}</span>
-                              {f.telefone && (
-                                <span className="text-[10px] text-muted-foreground font-mono">Tel: {f.telefone}</span>
-                              )}
+                            <div className="flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={isMarcado}
+                                onChange={() => {}} // Handled by outer div click
+                                className="w-4 h-4 rounded accent-emerald-500 shrink-0 pointer-events-none"
+                              />
+                              <div>
+                                <span className={`text-xs font-bold block ${isMarcado ? 'text-foreground' : 'text-muted-foreground'}`}>{f.nome}</span>
+                                {f.telefone && (
+                                  <span className="text-[10px] text-muted-foreground font-mono">Tel: {f.telefone}</span>
+                                )}
+                              </div>
                             </div>
-                            <button
-                              type="button"
-                              disabled={jaEstaNaTabela}
-                              onClick={() => {
-                                const newForn = { id: f.id, nome: f.nome, fone: f.telefone };
-                                setCustomSuppliers(prev => [...prev.filter(p => p.id !== f.id), newForn]);
-                                setShowAddCustomSupplierModal(false);
-                                setCustomFornNome('');
-                                setCustomFornFone('');
-                                toast.success(`Fornecedor "${f.nome}" adicionado à tabela!`);
-                              }}
-                              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1 ${
-                                jaEstaNaTabela
-                                  ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 cursor-default'
-                                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                              }`}
-                            >
-                              {jaEstaNaTabela ? (
-                                <>
-                                  <Check className="w-3 h-3" /> Na Tabela
-                                </>
-                              ) : (
-                                <>
-                                  <UserPlus className="w-3 h-3" /> + Inserir
-                                </>
-                              )}
-                            </button>
+                            <span className={`text-[9px] font-black uppercase px-2 py-1 rounded ${
+                              isMarcado 
+                                ? 'bg-emerald-500/20 text-emerald-600' 
+                                : 'bg-secondary text-muted-foreground'
+                            }`}>
+                              {isMarcado ? 'Ativo' : 'Inativo'}
+                            </span>
                           </div>
                         );
                       })}
@@ -2587,7 +2698,7 @@ export function OSCotacaoTab({
                 <span className="text-[10px] font-black uppercase text-muted-foreground tracking-wider block">
                   Ou Adicionar Fornecedor Não Cadastrado
                 </span>
-
+ 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-muted-foreground">
                     Telefone / WhatsApp (Opcional)
@@ -2600,7 +2711,7 @@ export function OSCotacaoTab({
                     className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary"
                   />
                 </div>
-
+ 
                 <div className="flex items-center justify-between gap-2 pt-2">
                   <button
                     type="button"
@@ -2609,22 +2720,30 @@ export function OSCotacaoTab({
                   >
                     Cancelar
                   </button>
-
+ 
                   <button
                     type="button"
                     disabled={!customFornNome.trim()}
                     onClick={() => {
                       if (!customFornNome.trim()) return;
+                      const newFornId = `custom_forn_${Date.now()}`;
                       const newForn = {
-                        id: `custom_forn_${Date.now()}`,
+                        id: newFornId,
                         nome: customFornNome.trim(),
                         fone: customFornFone.trim() || undefined
                       };
                       setCustomSuppliers(prev => [...prev, newForn]);
+                      setFornecedoresMarcados(prev => {
+                        let currentList = prev;
+                        if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
+                          currentList = listaAutopeças.slice(0, 4).map(item => item.id);
+                        }
+                        return [...currentList, newFornId];
+                      });
                       setCustomFornNome('');
                       setCustomFornFone('');
                       setShowAddCustomSupplierModal(false);
-                      toast.success(`Fornecedor "${newForn.nome}" adicionado ao comparativo!`);
+                      toast.success(`Fornecedor "${newForn.nome}" adicionado e habilitado no comparativo!`);
                     }}
                     className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-black text-xs rounded-xl uppercase flex items-center gap-1.5 transition-all shadow-md shadow-blue-600/20 disabled:opacity-40"
                   >
