@@ -24,7 +24,7 @@ interface Props {
 }
 
 export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecanico, onClose }: Props) {
-  const { data, updateData } = useApp();
+  const { data, setData } = useApp();
   const { config } = useOficinaConfig();
 
   // Estados dos Modais de Assinatura Digital
@@ -156,61 +156,65 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     const nowIso = new Date().toISOString();
     const isCliente = signatureModal.type === 'cliente';
 
-    const novasOSs = (data.ordensServico || []).map(o => {
-      if (o.id === os.id) {
-        if (isCliente) {
-          return {
-            ...o,
-            assinaturaClienteUrl: base64Url,
-            assinaturaClienteDataUrl: base64Url,
-            assinaturaClienteData: nowIso,
-            assinaturaDataHora: nowIso,
-            aprovadoPeloCliente: true,
-            statusId: o.statusId === 'wf_orcamento' ? 'wf_aprovado' : o.statusId,
-          };
-        } else {
-          return {
-            ...o,
-            assinaturaResponsavelUrl: base64Url,
-            assinaturaResponsavelDataUrl: base64Url,
-            assinaturaResponsavelData: nowIso,
-            responsavelComercialNome: responsavelComercial,
-          };
+    setData(prev => {
+      const novasOSs = (prev.ordensServico || []).map(o => {
+        if (o.id === os.id) {
+          if (isCliente) {
+            return {
+              ...o,
+              assinaturaClienteUrl: base64Url,
+              assinaturaClienteDataUrl: base64Url,
+              assinaturaClienteData: nowIso,
+              assinaturaDataHora: nowIso,
+              aprovadoPeloCliente: true,
+              statusId: o.statusId === 'wf_orcamento' ? 'wf_aprovado' : o.statusId,
+            };
+          } else {
+            return {
+              ...o,
+              assinaturaResponsavelUrl: base64Url,
+              assinaturaResponsavelDataUrl: base64Url,
+              assinaturaResponsavelData: nowIso,
+              responsavelComercialNome: responsavelComercial,
+            };
+          }
         }
-      }
-      return o;
+        return o;
+      });
+      return { ...prev, ordensServico: novasOSs };
     });
 
-    updateData({ ordensServico: novasOSs });
     setSignatureModal(prev => ({ ...prev, open: false }));
     toast.success(`Assinatura do ${isCliente ? 'cliente' : 'responsável'} registrada com sucesso!`);
   };
 
   // Limpar Assinatura
   const handleClearSignature = (type: 'cliente' | 'responsavel') => {
-    const novasOSs = (data.ordensServico || []).map(o => {
-      if (o.id === os.id) {
-        if (type === 'cliente') {
-          return {
-            ...o,
-            assinaturaClienteUrl: undefined,
-            assinaturaClienteDataUrl: undefined,
-            assinaturaClienteData: undefined,
-            aprovadoPeloCliente: false,
-          };
-        } else {
-          return {
-            ...o,
-            assinaturaResponsavelUrl: undefined,
-            assinaturaResponsavelDataUrl: undefined,
-            assinaturaResponsavelData: undefined,
-          };
+    setData(prev => {
+      const novasOSs = (prev.ordensServico || []).map(o => {
+        if (o.id === os.id) {
+          if (type === 'cliente') {
+            return {
+              ...o,
+              assinaturaClienteUrl: undefined,
+              assinaturaClienteDataUrl: undefined,
+              assinaturaClienteData: undefined,
+              aprovadoPeloCliente: false,
+            };
+          } else {
+            return {
+              ...o,
+              assinaturaResponsavelUrl: undefined,
+              assinaturaResponsavelDataUrl: undefined,
+              assinaturaResponsavelData: undefined,
+            };
+          }
         }
-      }
-      return o;
+        return o;
+      });
+      return { ...prev, ordensServico: novasOSs };
     });
 
-    updateData({ ordensServico: novasOSs });
     toast.info(`Assinatura do ${type === 'cliente' ? 'cliente' : 'responsável'} removida.`);
   };
 
@@ -289,7 +293,41 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     : 'Em Serviço';
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="max-w-4xl mx-auto w-full space-y-6 animate-in fade-in duration-300">
+      
+      {/* Estilos Globais de Impressão A4, Quebras de Páginas e Numeração */}
+      <style dangerouslySetInnerHTML={{ __html: `
+        @media print {
+          @page {
+            size: A4;
+            margin: 15mm 15mm 20mm 15mm;
+          }
+          body {
+            counter-reset: page;
+          }
+          .print-break-avoid {
+            page-break-inside: avoid;
+            break-inside: avoid;
+          }
+          /* Rodapé com numeração de página dinâmico no print */
+          .print-page-footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 9px;
+            color: #64748b;
+            border-top: 1px solid #cbd5e1;
+            padding-top: 6px;
+            display: block !important;
+          }
+          .print-page-footer::after {
+            counter-increment: page;
+            content: "Proposta Orçamento OS nº " attr(data-os) "  |  Página " counter(page);
+          }
+        }
+      ` }} />
       
       {/* BARRA SUPERIOR DE AÇÕES (Oculta na Impressão) */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden">
@@ -344,57 +382,109 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
       {/* DOCUMENTO FORMAL (ESTILO DA IMAGEM OFICIAL) */}
       <div 
         id="proposta-documento-oficial"
-        className="bg-white text-slate-900 p-8 sm:p-12 shadow-2xl border border-slate-200 rounded-3xl max-w-[1100px] mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight"
+        className="bg-white text-slate-900 p-8 sm:p-12 shadow-2xl border border-slate-200 rounded-3xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
       >
         
-        {/* 1. CABEÇALHO COM LOGO, DADOS DA OFICINA E NÚMERO DA OS */}
-        <div className="flex flex-col sm:flex-row items-start justify-between gap-6 pb-6 border-b border-slate-900">
+        {/* Rodapé impresso dinâmico */}
+        <div className="hidden print-page-footer" data-os={numeroOSFormatado}></div>
+
+        {/* 1. CABEÇALHO COMPLETO TIMBRADO ("PAPEL TIMBRADO" PREMIUM) */}
+        <div className="border-b-4 border-slate-950 pb-5 mb-5 relative">
+          {/* Tarja Decorativa Superior */}
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-950 -mt-12 sm:-mt-12 print:hidden rounded-t-3xl"></div>
           
-          {/* Logo e Dados da Oficina */}
-          <div className="flex items-center gap-5">
-            {config.logoUrl ? (
-              <img 
-                src={config.logoUrl} 
-                alt="Logo Oficina" 
-                className="w-28 h-20 object-contain rounded-xl"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div className="w-28 h-20 bg-slate-900 text-white rounded-2xl flex flex-col items-center justify-center p-2 text-center shadow-md">
-                <Wrench className="w-7 h-7 text-primary mb-1" />
-                <span className="text-[10px] font-black uppercase tracking-tight leading-none">{config.nome || 'OFICINA'}</span>
-                <span className="text-[8px] text-slate-400 uppercase font-bold tracking-widest mt-0.5">Auto Service</span>
+          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6 pt-3">
+            
+            {/* Bloco Esquerdo: Identidade da Oficina */}
+            <div className="flex flex-col sm:flex-row items-stretch gap-6 flex-1">
+              
+              {/* Logo ou Emblema */}
+              <div className="shrink-0 flex items-center justify-center">
+                {config.logoUrl ? (
+                  <img 
+                    src={config.logoUrl} 
+                    alt={config.nome || "Logo"} 
+                    className="h-28 w-auto max-w-[140px] object-contain rounded-lg"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-24 h-24 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
+                    <Wrench className="w-8 h-8 text-slate-800 mb-1" />
+                    <span className="text-[9px] font-black uppercase tracking-tight leading-none">{config.nome || 'OFICINA'}</span>
+                    <span className="text-[7px] text-slate-500 uppercase font-bold tracking-widest mt-0.5">Premium Service</span>
+                  </div>
+                )}
               </div>
-            )}
 
-            <div className="space-y-1 text-[12px] text-slate-800">
-              <h1 className="text-base font-black text-slate-900 uppercase tracking-tight">
-                {config.nome || 'MAZINHO CAR SERVICE'}
-              </h1>
-              <p className="font-semibold text-slate-700">
-                <span className="font-bold text-slate-900">CPF/CNPJ:</span> {config.cnpj || '07.045.964/0001-03'}
-              </p>
-              <p className="text-slate-700">
-                <span className="font-bold text-slate-900">Endereço:</span> {config.endereco || 'Rua João Alvarenga, 612'}, {config.cidade || 'Barra Mansa'} - {config.estado || 'RJ'}
-              </p>
-              <p className="text-slate-700">
-                <span className="font-bold text-slate-900">E-mail:</span> {config.email || 'oficina.atendimento@gmail.com'}
-              </p>
-              <p className="text-slate-700">
-                <span className="font-bold text-slate-900">Contato:</span> {config.telefone || '(24) 99989-0127'}
-              </p>
+              {/* Detalhes da Empresa */}
+              <div className="space-y-1.5 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
+                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1.5">
+                  {config.nome || 'MAZINHO CAR SERVICE'}
+                </h1>
+                
+                <div className="flex flex-col gap-1 text-[11px] leading-tight">
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">CNPJ</span>
+                    <span className="font-medium text-slate-800">{config.cnpj || '07.045.964/0001-03'}</span>
+                  </p>
+                  
+                  {(config.inscEstadual || config.inscMunicipal) && (
+                    <p className="flex items-center gap-1.5">
+                      <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">I.E/I.M</span>
+                      <span className="font-medium text-slate-800">{config.inscEstadual || config.inscMunicipal || '—'}</span>
+                    </p>
+                  )}
+                  
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">Endereço</span>
+                    <span className="font-medium text-slate-800">
+                      {config.endereco || 'Rua João Alvarenga, 612'}{config.numero ? `, ${config.numero}` : ''}
+                      {config.bairro ? ` - ${config.bairro}` : ''}{config.cidade ? `, ${config.cidade}` : ''}
+                      {config.estado ? ` - ${config.estado}` : ''} {config.cep ? `| CEP: ${config.cep}` : ''}
+                    </span>
+                  </p>
+                  
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">Contato</span>
+                    <span className="font-semibold text-slate-955">{config.telefone || config.celular || '(24) 99989-0127'}</span>
+                  </p>
+                  
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">E-mail</span>
+                    <span className="font-medium text-slate-800">{config.email || 'oficina.atendimento@gmail.com'}</span>
+                  </p>
+
+                  <p className="flex items-center gap-1.5 text-[10px] text-slate-500 font-medium">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm text-slate-600">Funcionamento</span>
+                    <span>{config.horarioFuncionamento || 'Seg-Sex: 08:00 - 18:00'}</span>
+                  </p>
+                </div>
+              </div>
+
             </div>
-          </div>
 
-          {/* Número da OS e Status */}
-          <div className="text-left sm:text-right self-start space-y-1">
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Ordem de Serviço nº {numeroOSFormatado}
-            </h2>
-            <p className="text-sm font-bold text-slate-600 uppercase tracking-wide">
-              {statusOSFormatado}
-            </p>
+            {/* Bloco Direito: Identificação do Documento (Proposta) */}
+            <div className="flex flex-col justify-between items-start md:items-end text-left md:text-right shrink-0 border-l-2 md:border-l-0 md:border-r-0 border-slate-950 pl-4 md:pl-0 pt-2 md:pt-0">
+              <div className="bg-slate-950 text-white px-3 py-1.5 rounded-lg mb-2">
+                <span className="text-[10px] font-black uppercase tracking-wider">ORÇAMENTO / PROPOSTA COMERCIAL</span>
+              </div>
+              <div>
+                <h2 className="text-2xl font-black text-slate-955 tracking-tight leading-none">
+                  OS Nº {numeroOSFormatado}
+                </h2>
+                <div className="mt-1 flex items-center md:justify-end gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
+                  <p className="text-[11px] font-black text-slate-700 uppercase tracking-wider">
+                    Estágio: {statusOSFormatado}
+                  </p>
+                </div>
+              </div>
+            </div>
+
           </div>
+          
+          {/* Linha Fina Secundária para estilo "Timbrado" clássico */}
+          <div className="border-b border-slate-400 mt-2.5"></div>
         </div>
 
         {/* 2. META BAR (RESPONSÁVEL, DATA ABERTURA, DATA ÚLTIMA EDIÇÃO) */}

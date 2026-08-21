@@ -192,7 +192,41 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
   const observacoesTexto = currentOS.observacoesSaida || currentOS.observacoes || 'Veículo conferido e entregue em perfeitas condições de uso, sem ressalvas.';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
+    <div className="max-w-4xl mx-auto w-full space-y-4">
+      {/* Estilos Globais de Impressão A4, Quebras de Páginas e Numeração */}
+      <style dangerouslySetInnerHTML={{ __html: `
+        @media print {
+          @page {
+            size: A4;
+            margin: 15mm 15mm 20mm 15mm;
+          }
+          body {
+            counter-reset: page;
+          }
+          .print-break-avoid {
+            page-break-inside: avoid;
+            break-inside: avoid;
+          }
+          /* Rodapé com numeração de página dinâmico no print */
+          .print-page-footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 9px;
+            color: #64748b;
+            border-top: 1px solid #cbd5e1;
+            padding-top: 6px;
+            display: block !important;
+          }
+          .print-page-footer::after {
+            counter-increment: page;
+            content: "Termo de Retirada & Entrega OS nº " attr(data-os) "  |  Página " counter(page);
+          }
+        }
+      ` }} />
+
       {/* Modal de Assinatura Interativa na Tela */}
       <SignaturePadModal
         isOpen={signatureModal.open}
@@ -333,26 +367,108 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
 
       {/* Documento Formal Limpo */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-md print:border-0 print:rounded-none print:shadow-none print:bg-white print:text-black">
-        {/* Header */}
-        <div className="p-8 border-b border-border text-center bg-secondary/30 print:bg-transparent">
-          {config.logoUrl && (
-            <div className="flex justify-center mb-3">
-              <img src={config.logoUrl} alt="Logo" className="h-16 object-contain" referrerPolicy="no-referrer" />
-            </div>
-          )}
-          <p className="text-xl font-black text-foreground tracking-tight mb-1">{config.nome}</p>
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-6">TERMO DE ENTREGA E RETIRADA DE VEÍCULO</p>
+        
+        {/* Rodapé impresso dinâmico */}
+        <div className="hidden print-page-footer" data-os={String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0')}></div>
+
+        {/* 1. CABEÇALHO COMPLETO TIMBRADO ("PAPEL TIMBRADO" PREMIUM) */}
+        <div className="p-8 sm:p-10 pb-6 border-b-4 border-slate-950 bg-secondary/15 print:bg-transparent print:p-0 relative">
           
-          <div className="flex justify-between items-end text-left border-t border-border/50 pt-4">
-            <div>
-              <h1 className="text-sm font-bold text-foreground uppercase">Ordem de Serviço #{String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0')}</h1>
-              <p className="text-xs text-muted-foreground">Data de Saída: {new Date().toLocaleDateString('pt-BR')}</p>
+          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6">
+            
+            {/* Bloco Esquerdo: Identidade da Oficina */}
+            <div className="flex flex-col sm:flex-row items-stretch gap-6 flex-1 text-left">
+              
+              {/* Logo ou Emblema */}
+              <div className="shrink-0 flex items-center justify-center">
+                {config.logoUrl ? (
+                  <img 
+                    src={config.logoUrl} 
+                    alt={config.nome || "Logo"} 
+                    className="h-28 w-auto max-w-[140px] object-contain rounded-lg"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-24 h-24 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
+                    <Wrench className="w-8 h-8 text-slate-800 mb-1" />
+                    <span className="text-[9px] font-black uppercase tracking-tight leading-none">{config.nome || 'OFICINA'}</span>
+                    <span className="text-[7px] text-slate-500 uppercase font-bold tracking-widest mt-0.5">Premium Service</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Detalhes da Empresa */}
+              <div className="space-y-1.5 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
+                <h1 className="text-xl font-black text-slate-955 uppercase tracking-tight leading-none mb-1.5">
+                  {config.nome || 'MAZINHO CAR SERVICE'}
+                </h1>
+                
+                <div className="flex flex-col gap-1 text-[11px] leading-tight">
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">CNPJ</span>
+                    <span className="font-medium text-slate-800">{config.cnpj || '07.045.964/0001-03'}</span>
+                  </p>
+                  
+                  {(config.inscEstadual || config.inscMunicipal) && (
+                    <p className="flex items-center gap-1.5">
+                      <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">I.E/I.M</span>
+                      <span className="font-medium text-slate-800">{config.inscEstadual || config.inscMunicipal || '—'}</span>
+                    </p>
+                  )}
+                  
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">Endereço</span>
+                    <span className="font-medium text-slate-800">
+                      {config.endereco || 'Rua João Alvarenga, 612'}{config.numero ? `, ${config.numero}` : ''}
+                      {config.bairro ? ` - ${config.bairro}` : ''}{config.cidade ? `, ${config.cidade}` : ''}
+                      {config.estado ? ` - ${config.estado}` : ''} {config.cep ? `| CEP: ${config.cep}` : ''}
+                    </span>
+                  </p>
+                  
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">Contato</span>
+                    <span className="font-semibold text-slate-955">{config.telefone || config.celular || '(24) 99989-0127'}</span>
+                  </p>
+                  
+                  <p className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">E-mail</span>
+                    <span className="font-medium text-slate-800">{config.email || 'oficina.atendimento@gmail.com'}</span>
+                  </p>
+
+                  <p className="flex items-center gap-1.5 text-[10px] text-slate-500 font-medium">
+                    <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm text-slate-600">Funcionamento</span>
+                    <span>{config.horarioFuncionamento || 'Seg-Sex: 08:00 - 18:00'}</span>
+                  </p>
+                </div>
+              </div>
+
             </div>
-            <div className="text-right">
-              <p className="text-xs text-muted-foreground">Valor Total do Serviço</p>
-              <p className="text-lg font-black font-mono text-primary">R$ {total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+
+            {/* Bloco Direito: Identificação do Documento (Finalização) */}
+            <div className="flex flex-col justify-between items-start md:items-end text-left md:text-right shrink-0 border-l-2 md:border-l-0 md:border-r-0 border-slate-950 pl-4 md:pl-0 pt-2 md:pt-0">
+              <div className="bg-slate-950 text-white px-3 py-1.5 rounded-lg mb-2">
+                <span className="text-[10px] font-black uppercase tracking-wider">TERMO DE RETIRADA & ENTREGA</span>
+              </div>
+              <div className="space-y-1 text-left md:text-right">
+                <h2 className="text-2xl font-black text-slate-950 tracking-tight leading-none">
+                  OS Nº {String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0')}
+                </h2>
+                <p className="text-[11px] text-slate-500 font-bold mt-1">
+                  Data de Emissão: {new Date().toLocaleDateString('pt-BR')}
+                </p>
+                <div className="pt-2">
+                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-black leading-none">Valor total</p>
+                  <p className="text-xl font-black font-mono text-emerald-700 leading-none mt-1">
+                    R$ {total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+              </div>
             </div>
+
           </div>
+          
+          {/* Linha Fina Secundária para estilo "Timbrado" clássico */}
+          <div className="border-b border-slate-400 mt-4"></div>
         </div>
 
         <div className="p-8 space-y-8">
