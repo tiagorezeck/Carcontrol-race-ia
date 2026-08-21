@@ -73,7 +73,7 @@ export function getCotacaoCell(
     return {
       precoCusto: defaultCusto,
       desconto: 0,
-      tipoDesconto: 'valor',
+      tipoDesconto: 'porcentagem',
       qualidade: defaultQualidade || '1ª Linha',
     };
   }
@@ -83,10 +83,8 @@ export function getCotacaoCell(
 export function getCustoLiquidoCell(cell: CotacaoItemFornecedor): number {
   const preco = Number(cell.precoCusto) || 0;
   const desc = Number(cell.desconto) || 0;
-  if (cell.tipoDesconto === 'porcentagem') {
-    return Math.max(0, preco - (preco * desc) / 100);
-  }
-  return Math.max(0, preco - desc);
+  // O desconto na planilha comparativa é sempre em % (porcentagem)
+  return Math.max(0, preco - (preco * desc) / 100);
 }
 
 interface OSCotacaoTabProps {
@@ -222,11 +220,7 @@ export function OSCotacaoTab({
   // Função para excluir um fornecedor da planilha (marcando como inativo e limpando cotações)
   const handleExcluirFornecedorDaPlanilha = (fornId: string, fornNome: string) => {
     setFornecedoresMarcados(prev => {
-      let currentList = prev;
-      if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
-        currentList = listaAutopeças.slice(0, 4).map(item => item.id);
-      }
-      return currentList.filter(id => id !== fornId);
+      return prev.filter(id => id !== fornId);
     });
 
     // Remover do cotacoesFornecedores da OS
@@ -315,10 +309,11 @@ export function OSCotacaoTab({
     if (selectedOS.cotacoesFornecedores && selectedOS.cotacoesFornecedores.length > 0) {
       selectedOS.cotacoesFornecedores.forEach(c => {
         if (!initial[c.itemOSId]) initial[c.itemOSId] = {};
+        const itemWithDiscount = c as { desconto?: number; tipoDesconto?: 'valor' | 'porcentagem' };
         initial[c.itemOSId][c.fornecedorId] = {
           precoCusto: c.precoCusto,
-          desconto: (c as any).desconto || 0,
-          tipoDesconto: (c as any).tipoDesconto || 'valor',
+          desconto: itemWithDiscount.desconto || 0,
+          tipoDesconto: itemWithDiscount.tipoDesconto || 'porcentagem',
           qualidade: c.qualidade || '1ª Linha',
         };
       });
@@ -338,10 +333,7 @@ export function OSCotacaoTab({
       }
     };
 
-    // If no explicit selection yet, default to first 4 from listaAutopeças as enabled
-    const effectiveMarcados = fornecedoresMarcados.length > 0 
-      ? fornecedoresMarcados 
-      : listaAutopeças.slice(0, 4).map(item => item.id);
+    const effectiveMarcados = fornecedoresMarcados;
 
     // 1. Fornecedores avulsos adicionados manualmente nesta O.S.
     customSuppliers.forEach(cs => {
@@ -455,7 +447,7 @@ export function OSCotacaoTab({
       const cellPrev = itemPrev[fornId] || {
         precoCusto: 0,
         desconto: 0,
-        tipoDesconto: 'valor' as const,
+        tipoDesconto: 'porcentagem' as const,
         qualidade: '1ª Linha'
       };
 
@@ -490,7 +482,7 @@ export function OSCotacaoTab({
         }
       ];
 
-      handleUpdateOS(selectedOS.id, { cotacoesFornecedores: updatedCotacoes as any });
+      handleUpdateOS(selectedOS.id, { cotacoesFornecedores: updatedCotacoes as unknown as typeof selectedOS.cotacoesFornecedores });
 
       return nextMatriz;
     });
@@ -900,11 +892,7 @@ export function OSCotacaoTab({
 
     // Habilitar automaticamente na planilha os fornecedores enviados ao WhatsApp
     setFornecedoresMarcados(prev => {
-      let currentList = prev;
-      if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
-        currentList = listaAutopeças.slice(0, 4).map(item => item.id);
-      }
-      const next = [...currentList];
+      const next = [...prev];
       selectedAutopeças.forEach(fornId => {
         if (!next.includes(fornId)) {
           next.push(fornId);
@@ -2409,7 +2397,7 @@ export function OSCotacaoTab({
                               <div className="flex items-center justify-between w-full text-[10px] font-black uppercase tracking-wider opacity-85 select-none">
                                 <div className="flex-1 text-center">Preço</div>
                                 <div className="text-muted-foreground font-light shrink-0 px-2">|</div>
-                                <div className="flex-1 text-center">Desc</div>
+                                <div className="flex-1 text-center">Desc (%)</div>
                                 <div className="text-muted-foreground font-light shrink-0 px-2">|</div>
                                 <div className="flex-1 text-center font-extrabold">Total</div>
                               </div>
@@ -2441,16 +2429,9 @@ export function OSCotacaoTab({
                                     placeholder="0"
                                     className="w-12 bg-transparent border-0 p-0 text-center font-mono font-bold text-xs focus:ring-0 focus:outline-none focus:border-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                   />
-                                  <button
-                                    type="button"
-                                    onClick={() => handleUpdateMatrizCell(p.id, f.id, {
-                                      tipoDesconto: cell.tipoDesconto === 'valor' ? 'porcentagem' : 'valor'
-                                    })}
-                                    className="text-[11px] font-extrabold select-none hover:text-primary transition-colors shrink-0 ml-0.5"
-                                    title="Alternar entre R$ e %"
-                                  >
-                                    {cell.tipoDesconto === 'porcentagem' ? '%' : 'R$'}
-                                  </button>
+                                  <span className="text-[11px] font-extrabold text-muted-foreground select-none shrink-0 ml-0.5">
+                                    %
+                                  </span>
                                 </div>
 
                                 <div className="text-muted-foreground font-light shrink-0 px-2">|</div>
@@ -2637,25 +2618,19 @@ export function OSCotacaoTab({
                     {listaAutopeças
                       .filter(f => !customFornNome.trim() || f.nome.toLowerCase().includes(customFornNome.toLowerCase()) || (f.telefone && f.telefone.includes(customFornNome)))
                       .map(f => {
-                        const isMarcado = fornecedoresMarcados.length > 0
-                          ? fornecedoresMarcados.includes(f.id)
-                          : listaAutopeças.slice(0, 4).some(item => item.id === f.id);
+                        const isMarcado = fornecedoresMarcados.includes(f.id);
 
                         return (
                           <div
                             key={f.id}
                             onClick={() => {
                               setFornecedoresMarcados(prev => {
-                                let currentList = prev;
-                                if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
-                                  currentList = listaAutopeças.slice(0, 4).map(item => item.id);
-                                }
                                 if (isMarcado) {
                                   toast.info(`Fornecedor "${f.nome}" removido do comparativo.`);
-                                  return currentList.filter(id => id !== f.id);
+                                  return prev.filter(id => id !== f.id);
                                 } else {
                                   toast.success(`Fornecedor "${f.nome}" habilitado no comparativo!`);
-                                  return [...currentList, f.id];
+                                  return [...prev, f.id];
                                 }
                               });
                             }}
@@ -2733,13 +2708,7 @@ export function OSCotacaoTab({
                         fone: customFornFone.trim() || undefined
                       };
                       setCustomSuppliers(prev => [...prev, newForn]);
-                      setFornecedoresMarcados(prev => {
-                        let currentList = prev;
-                        if (prev.length === 0 && (!selectedOS.cotacoesFornecedores || selectedOS.cotacoesFornecedores.length === 0)) {
-                          currentList = listaAutopeças.slice(0, 4).map(item => item.id);
-                        }
-                        return [...currentList, newFornId];
-                      });
+                      setFornecedoresMarcados(prev => [...prev, newFornId]);
                       setCustomFornNome('');
                       setCustomFornFone('');
                       setShowAddCustomSupplierModal(false);
@@ -3684,9 +3653,10 @@ export function OSCotacaoTab({
                 const input = document.createElement('input');
                 input.type = 'file';
                 input.accept = 'application/pdf,image/*';
-                input.onchange = (e: any) => {
-                  if (e.target.files && e.target.files[0]) {
-                    handleFileUpload(e.target.files[0]);
+                input.onchange = (e) => {
+                  const target = e.target as HTMLInputElement;
+                  if (target?.files && target.files[0]) {
+                    handleFileUpload(target.files[0]);
                     setShowUploadDocModal(false);
                   }
                 };
