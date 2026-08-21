@@ -51,6 +51,22 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     return vendedor?.nome || 'JULIANO PEREIRA NUNES';
   }, [os.responsavelComercialNome, mecanico, data.usuarios]);
 
+  // Prazo de Vigência da Proposta (Dias)
+  const validadeDias = os.validadePropostaDias ?? 15;
+  const dataValidadeFormatada = useMemo(() => {
+    const baseDate = os.dataCriacao ? new Date(os.dataCriacao) : new Date();
+    const expDate = new Date(baseDate.getTime() + validadeDias * 24 * 60 * 60 * 1000);
+    return expDate.toLocaleDateString('pt-BR');
+  }, [os.dataCriacao, validadeDias]);
+
+  const handleUpdateValidade = (dias: number) => {
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(o => o.id === os.id ? { ...o, validadePropostaDias: dias } : o)
+    }));
+    toast.success(`Vigência da proposta ajustada para ${dias} dias.`);
+  };
+
   // Itens de Serviços e Peças
   const servicos = useMemo(() => {
     return (os.itens || []).filter(i => i.tipo !== 'peca');
@@ -487,16 +503,36 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           <div className="border-b border-slate-400 mt-2.5"></div>
         </div>
 
-        {/* 2. META BAR (RESPONSÁVEL, DATA ABERTURA, DATA ÚLTIMA EDIÇÃO) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 py-2.5 border-b border-slate-900 text-[11px] font-bold text-slate-800">
+        {/* 2. META BAR (RESPONSÁVEL, DATA ABERTURA, DATA ÚLTIMA EDIÇÃO, VIGÊNCIA) */}
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 py-2.5 border-b border-slate-900 text-[11px] font-bold text-slate-800 items-center">
           <div>
             <span className="text-slate-900 font-extrabold uppercase">Responsável:</span> {responsavelComercial}
           </div>
           <div className="sm:text-center">
-            <span className="text-slate-900 font-extrabold uppercase">Data de abertura:</span> {formatDateTime(os.dataCriacao || os.dataAbertura)}
+            <span className="text-slate-900 font-extrabold uppercase">Abertura:</span> {formatDateTime(os.dataCriacao || os.dataAbertura)}
           </div>
-          <div className="sm:text-right">
-            <span className="text-slate-900 font-extrabold uppercase">Data da Última Edição:</span> {formatDateTime(os.dataAtualizacao || os.dataFinalizacao)}
+          <div className="sm:text-center">
+            <span className="text-slate-900 font-extrabold uppercase">Última Edição:</span> {formatDateTime(os.dataAtualizacao || os.dataFinalizacao)}
+          </div>
+          <div className="sm:text-right flex items-center justify-start sm:justify-end gap-1.5 flex-wrap">
+            <span className="text-slate-900 font-extrabold uppercase">Vigência:</span>
+            <span className="text-slate-950 font-black">{validadeDias} dias</span>
+            <span className="text-slate-500 font-medium text-[10px]">(até {dataValidadeFormatada})</span>
+            <select
+              value={validadeDias}
+              onChange={(e) => handleUpdateValidade(Number(e.target.value))}
+              className="ml-1 text-[9px] font-black uppercase bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded px-1 py-0.5 text-slate-900 print:hidden cursor-pointer"
+              title="Ajustar prazo de vigência desta proposta"
+            >
+              <option value={5}>5 dias</option>
+              <option value={7}>7 dias</option>
+              <option value={10}>10 dias</option>
+              <option value={15}>15 dias (padrão)</option>
+              <option value={20}>20 dias</option>
+              <option value={30}>30 dias (grande serviço)</option>
+              <option value={45}>45 dias</option>
+              <option value={60}>60 dias</option>
+            </select>
           </div>
         </div>
 

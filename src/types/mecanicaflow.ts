@@ -205,6 +205,8 @@ export interface OrdemServico {
   descontoAdicionalGeral?: number;
   tipoDescontoAdicionalGeral?: 'valor' | 'porcentagem';
   previsaoEntrega?: string;
+  validadeDias?: number; // Prazo de vigência da proposta em dias (ex: 15, 30)
+  dataValidade?: string; // Data limite de vigência calculada (YYYY-MM-DD ou ISO)
   comentariosCotacao?: string;
   ocultarImpressaoComentarios?: boolean;
   formaPagamento?: string;
@@ -962,6 +964,87 @@ export interface MecanicaFlowData {
   linksMarketing?: import('./marketing').LinkWhatsAppRastreavel[];
   sugestoesIAMarketing?: import('./marketing').SugestaoIAMarketing[];
   rhOcorrencias?: RHOcorrencia[];
+  cotacoesAvulsas?: CotacaoAvulsa[];
+  contadorCotacaoAvulsa?: number;
+}
+
+// --- COTAÇÃO AVULSA (ORÇAMENTO RÁPIDO & CRM DE FECHAMENTO) ---
+export type StatusCotacaoAvulsa = 'novo' | 'em_negociacao' | 'aprovado' | 'convertido_os' | 'recusado' | 'expirado';
+
+export interface CotacaoAvulsaItem {
+  id: string;
+  descricao: string;
+  tipo: TipoItem;
+  quantidade: number;
+  valorUnitario: number;
+  valorCusto?: number;
+  produtoId?: string;
+  servicoId?: string;
+  qualidade?: string;
+  desconto?: number;
+  tipoDesconto?: 'valor' | 'porcentagem';
+}
+
+export interface InteracaoCotacaoAvulsa {
+  id: string;
+  data: string;
+  usuario: string;
+  tipo: 'criacao' | 'whatsapp' | 'ligacao' | 'negociacao' | 'aprovacao' | 'conversao_os' | 'perda';
+  descricao: string;
+}
+
+export interface CotacaoAvulsa {
+  id: string;
+  codigo: string; // Ex: "CA20260001"
+  numero: number; // Sequencial ex: 20260001
+  ano: number;
+  dataCriacao: string; // ISO
+  validadeDias: number; // Ex: 15
+  dataValidade: string; // YYYY-MM-DD
+  
+  // Identificação do Cliente & Veículo (Rápido ou Existente)
+  isClienteExistente: boolean;
+  clienteId?: string;
+  carroId?: string;
+  clienteNome: string;
+  clienteTelefone: string;
+  clienteEmail?: string;
+  veiculoModelo: string;
+  veiculoPlaca: string;
+  veiculoMarca?: string;
+  veiculoAno?: number;
+  veiculoKm?: number;
+
+  // Itens e Valores
+  itens: CotacaoAvulsaItem[];
+  descontoAdicionalServicos?: number;
+  tipoDescontoAdicionalServicos?: 'valor' | 'porcentagem';
+  descontoAdicionalPecas?: number;
+  tipoDescontoAdicionalPecas?: 'valor' | 'porcentagem';
+  descontoAdicionalGeral?: number;
+  tipoDescontoAdicionalGeral?: 'valor' | 'porcentagem';
+  formaPagamento?: string;
+  previsaoEntrega?: string;
+  observacoes?: string;
+  
+  // CRM e Follow-up
+  status: StatusCotacaoAvulsa;
+  vendedorResponsavel?: string;
+  vendedorId?: string;
+  ultimaInteracao?: string;
+  historicoInteracoes?: InteracaoCotacaoAvulsa[];
+  
+  // Assinatura e Proposta Digital
+  assinaturaClienteUrl?: string;
+  assinaturaClienteData?: string;
+  assinaturaResponsavelUrl?: string;
+  assinaturaResponsavelData?: string;
+  responsavelComercialNome?: string;
+  
+  // Conversão em O.S.
+  osGeradaId?: string;
+  osGeradaNumero?: number;
+  dataConversaoOS?: string;
 }
 
 export type TipoRHOcorrencia = 'falta_injustificada' | 'falta_justificada' | 'atraso' | 'ferias' | 'atestado' | 'hora_extra';

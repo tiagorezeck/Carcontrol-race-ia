@@ -364,7 +364,7 @@ export function ServicoKitModal({
                           className="px-2 py-1 text-xs hover:bg-secondary cursor-pointer rounded-lg flex items-center justify-between"
                         >
                           <span className="font-semibold text-foreground">{s.nome}</span>
-                          <span className="text-[10px] text-muted-foreground">R$ {s.precoVenda?.toFixed(2)}</span>
+                          <span className="text-[10px] text-muted-foreground">R$ {Number(s.precoVenda || 0).toFixed(2)}</span>
                         </div>
                       ))}
                     </div>

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { SignaturePadModal } from '@/components/common/SignaturePadModal';
 import { QuickSatisfactionSurveyModal } from '@/components/common/QuickSatisfactionSurveyModal';
+import { CotacaoAvulsaProposalDocument } from '@/components/cotacao-avulsa/CotacaoAvulsaProposalDocument';
 import type { AvaliacaoSatisfacao } from '@/types/mecanicaflow';
 import { toast } from 'sonner';
 
@@ -42,10 +43,14 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
     role: ''
   });
 
-  // Localizar a Ordem de Serviço
+  // Localizar a Ordem de Serviço ou Cotação Avulsa
   const os = useMemo(() => {
     return (data.ordensServico || []).find(o => o.id === osId || String(o.numero) === osId);
   }, [data.ordensServico, osId]);
+
+  const cotacaoAvulsa = useMemo(() => {
+    return (data.cotacoesAvulsas || []).find(c => c.id === osId || c.codigo === osId);
+  }, [data.cotacoesAvulsas, osId]);
 
   const cliente = useMemo(() => {
     if (!os) return undefined;
@@ -66,6 +71,17 @@ export default function PublicSignaturePage({ forcedType }: PublicSignaturePageP
     if (!os?.mecanicoId) return undefined;
     return (data.usuarios || []).find(u => u.id === os.mecanicoId);
   }, [data.usuarios, os]);
+
+  // SE FOR UMA COTAÇÃO AVULSA (CA#)
+  if (cotacaoAvulsa) {
+    return (
+      <div className="min-h-screen bg-slate-100 dark:bg-slate-950 p-3 sm:p-6 flex flex-col items-center">
+        <div className="w-full max-w-4xl">
+          <CotacaoAvulsaProposalDocument cotacao={cotacaoAvulsa} />
+        </div>
+      </div>
+    );
+  }
 
   if (!os) {
     return (

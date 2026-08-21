@@ -468,7 +468,7 @@ export function CarlosWidget() {
     setData(prev => {
       let updatedClientes = prev.clientes || [];
       let updatedCarros = prev.carros || [];
-      let updatedOS = prev.ordensServico || [];
+      const updatedOS = prev.ordensServico || [];
 
       if (!clienteId) {
         clienteId = 'cli_' + Date.now();

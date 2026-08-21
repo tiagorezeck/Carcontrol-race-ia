@@ -122,7 +122,7 @@ export const smartMergeMultiUser = (
     'pedidosVenda', 'despesas', 'interacoesCRM', 'cotacoes', 'propostas',
     'movimentacoesCaixa', 'historicoPrecosPecas', 'workflowStages', 'crmStages',
     'planoContas', 'automationRules', 'checklistTemplates', 'templatesChecklist',
-    'permissoesPorCargo'
+    'permissoesPorCargo', 'cotacoesAvulsas'
   ];
 
   listKeys.forEach((key) => {

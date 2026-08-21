@@ -401,3 +401,122 @@ export async function estimateMarketPriceWithCarlos(
     notes
   };
 }
+
+export interface ServiceLaborEstimateResult {
+  serviceName: string;
+  vehicle: string;
+  tempoEstimadoHoras: number;
+  minPrice: number;
+  avgPrice: number;
+  maxPrice: number;
+  suggestedPrice: number;
+  valorHoraUtilizado: number;
+  notes: string;
+}
+
+/**
+ * Estimativa inteligente de mão de obra e tempo de serviço pelo Carlos IA
+ */
+export async function estimateServiceLaborWithCarlos(
+  serviceName: string,
+  vehicleDesc: string,
+  hourlyRate: number = 140
+): Promise<ServiceLaborEstimateResult> {
+  const normService = normalizeString(serviceName);
+  const normVeh = normalizeString(vehicleDesc);
+
+  let baseHoursMin = 1.0;
+  let baseHoursAvg = 1.5;
+  let baseHoursMax = 2.0;
+  let notes = 'Tempo médio padrão de mão de obra mecânica.';
+
+  if (normService.includes('correia') || normService.includes('dentada') || normService.includes('sincronismo')) {
+    baseHoursMin = 2.5;
+    baseHoursAvg = 3.2;
+    baseHoursMax = 4.5;
+    notes = 'Substituição de correia dentada e tensionadores (2.5h a 4h de mão de obra).';
+  } else if (normService.includes('embreagem') || normService.includes('transmissao') || normService.includes('cambio')) {
+    baseHoursMin = 4.0;
+    baseHoursAvg = 5.0;
+    baseHoursMax = 6.5;
+    notes = 'Desmontagem de caixa de câmbio e troca de kit de embreagem (4h a 6h).';
+  } else if (normService.includes('pastilha') || (normService.includes('freio') && !normService.includes('traseiro') && !normService.includes('tambor'))) {
+    baseHoursMin = 0.8;
+    baseHoursAvg = 1.2;
+    baseHoursMax = 1.8;
+    notes = 'Substituição de pastilhas/discos de freio e sangria (1h a 1.5h).';
+  } else if (normService.includes('freio traseiro') || normService.includes('sapata') || normService.includes('tambor')) {
+    baseHoursMin = 1.5;
+    baseHoursAvg = 2.0;
+    baseHoursMax = 2.5;
+    notes = 'Revisão de freios traseiros, sapatas e cilindros de roda (1.5h a 2.5h).';
+  } else if (normService.includes('amortecedor') || normService.includes('suspensao')) {
+    baseHoursMin = 1.8;
+    baseHoursAvg = 2.5;
+    baseHoursMax = 3.5;
+    notes = 'Troca de amortecedores, batentes, coifas e alinhamento de suspensão (2h a 3.5h).';
+  } else if (normService.includes('oleo') || normService.includes('óleo') || normService.includes('lubrificante')) {
+    baseHoursMin = 0.5;
+    baseHoursAvg = 0.7;
+    baseHoursMax = 1.0;
+    notes = 'Troca de óleo de motor, bujão e filtros de lubrificação (30 a 45 min).';
+  } else if (normService.includes('revisao') || normService.includes('revisão') || normService.includes('checkup')) {
+    baseHoursMin = 2.0;
+    baseHoursAvg = 3.0;
+    baseHoursMax = 4.0;
+    notes = 'Revisão preventiva completa com inspeção em mais de 50 itens e filtros (2.5h a 4h).';
+  } else if (normService.includes('arrefecimento') || normService.includes('radiador') || normService.includes('bomba d\'agua') || normService.includes('bomba de agua')) {
+    baseHoursMin = 1.8;
+    baseHoursAvg = 2.5;
+    baseHoursMax = 3.5;
+    notes = 'Limpeza de sistema de arrefecimento, bomba e aditivação (2h a 3h).';
+  } else if (normService.includes('bico') || normService.includes('injecao') || normService.includes('injeção') || normService.includes('tbi')) {
+    baseHoursMin = 1.2;
+    baseHoursAvg = 1.8;
+    baseHoursMax = 2.5;
+    notes = 'Limpeza de bicos injetores no ultrassom e equalização do corpo de borboleta (1.5h a 2.5h).';
+  } else if (normService.includes('vela') || normService.includes('ignicao') || normService.includes('cabo de vela')) {
+    baseHoursMin = 0.6;
+    baseHoursAvg = 1.0;
+    baseHoursMax = 1.5;
+    notes = 'Substituição e calibração de velas e cabos de ignição (40 min a 1.2h).';
+  } else if (normService.includes('alinhamento') || normService.includes('balanceamento') || normService.includes('geometria')) {
+    baseHoursMin = 0.7;
+    baseHoursAvg = 1.0;
+    baseHoursMax = 1.3;
+    notes = 'Alinhamento 3D computadorizado e balanceamento de 4 rodas (45 min a 1h).';
+  } else if (normService.includes('direcao') || normService.includes('caixa de direcao') || normService.includes('setor')) {
+    baseHoursMin = 3.0;
+    baseHoursAvg = 4.0;
+    baseHoursMax = 5.5;
+    notes = 'Troca ou reparo de caixa/bomba de direção hidráulica/elétrica (3.5h a 5h).';
+  }
+
+  // Ajuste premium se for veículo importado/complexo
+  let rateMultiplier = 1.0;
+  if (normVeh.includes('bmw') || normVeh.includes('mercedes') || normVeh.includes('audi') || normVeh.includes('volvo') || normVeh.includes('land rover') || normVeh.includes('porsche')) {
+    rateMultiplier = 1.6;
+    baseHoursAvg *= 1.3;
+    baseHoursMin *= 1.2;
+    baseHoursMax *= 1.4;
+    notes += ' Ajustado para veículo premium (maior complexidade e desmontagem).';
+  }
+
+  const effectiveRate = hourlyRate * rateMultiplier;
+  const minPrice = Math.round(baseHoursMin * effectiveRate);
+  const avgPrice = Math.round(baseHoursAvg * effectiveRate);
+  const maxPrice = Math.round(baseHoursMax * effectiveRate);
+
+  return {
+    serviceName,
+    vehicle: vehicleDesc || 'Veículo Padrão',
+    tempoEstimadoHoras: Number(baseHoursAvg.toFixed(1)),
+    minPrice,
+    avgPrice,
+    maxPrice,
+    suggestedPrice: avgPrice,
+    valorHoraUtilizado: Math.round(effectiveRate),
+    notes
+  };
+}
+

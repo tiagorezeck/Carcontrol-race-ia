@@ -20,8 +20,10 @@ import { OSResumoTab } from '@/components/checkin/OSResumoTab';
 import { OSTimeAuditTab } from '@/components/checkin/OSTimeAuditTab';
 import { OSCotacaoTab, type ItemSugestao } from '@/components/checkin/OSCotacaoTab';
 import { OSListView } from '@/components/checkin/OSListView';
+import { CotacaoAvulsaManager } from '@/components/cotacao-avulsa/CotacaoAvulsaManager';
+import { CotacaoAvulsaFormModal } from '@/components/cotacao-avulsa/CotacaoAvulsaFormModal';
 
-import type { OrdemServico, ItemOS, TipoItem, Proposta, TipoOS } from '@/types/mecanicaflow';
+import type { OrdemServico, ItemOS, TipoItem, Proposta, TipoOS, CotacaoAvulsa } from '@/types/mecanicaflow';
 import { parseISO, differenceInMinutes } from 'date-fns';
 
 type OsTab = 'resumo' | 'diagnostico' | 'planejamento' | 'cotacao' | 'proposta' | 'entrega';
@@ -54,7 +56,9 @@ const CheckInPage = () => {
   const osId = searchParams.get('os');
 
   const [osTab, setOsTab] = useState<OsTab>('resumo');
+  const [activeView, setActiveView] = useState<'os' | 'cotacoes_avulsas'>('os');
   const [showCheckIn, setShowCheckIn] = useState(false);
+  const [showNovaCotacaoModal, setShowNovaCotacaoModal] = useState(false);
   const [busca, setBusca] = useState('');
   
   const [buscaItem, setBuscaItem] = useState('');
@@ -388,16 +392,38 @@ const CheckInPage = () => {
         </div>
       )}
 
-      <OSListView
-        busca={busca}
-        setBusca={setBusca}
-        setShowCheckIn={setShowCheckIn}
-        ordensList={ordensList}
-        clientes={data.clientes}
-        carros={data.carros}
-        workflowStages={data.workflowStages}
-        onSelectOS={(id) => navigate(`/checkin?os=${id}`)}
-      />
+      {showNovaCotacaoModal && (
+        <CotacaoAvulsaFormModal
+          isOpen={showNovaCotacaoModal}
+          onClose={() => setShowNovaCotacaoModal(false)}
+          onSaved={() => {
+            setActiveView('cotacoes_avulsas');
+          }}
+        />
+      )}
+
+      <div className="space-y-6">
+        <OSListView
+          busca={busca}
+          setBusca={setBusca}
+          setShowCheckIn={setShowCheckIn}
+          onOpenNovaCotacaoAvulsa={() => setShowNovaCotacaoModal(true)}
+          activeView={activeView}
+          setActiveView={setActiveView}
+          cotacoesAvulsasCount={(data.cotacoesAvulsas || []).length}
+          ordensList={ordensList}
+          clientes={data.clientes}
+          carros={data.carros}
+          workflowStages={data.workflowStages}
+          onSelectOS={(id) => navigate(`/checkin?os=${id}`)}
+        />
+
+        {activeView === 'cotacoes_avulsas' && (
+          <div className="max-w-6xl mx-auto -mt-2">
+            <CotacaoAvulsaManager buscaInicial={busca} />
+          </div>
+        )}
+      </div>
     </>
   );
 };

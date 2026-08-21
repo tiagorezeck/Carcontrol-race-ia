@@ -67,6 +67,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           campanhasMarketing: Array.isArray(parsed.campanhasMarketing) ? parsed.campanhasMarketing : (sampleData.campanhasMarketing || []),
           linksMarketing: Array.isArray(parsed.linksMarketing) ? parsed.linksMarketing : (sampleData.linksMarketing || []),
           sugestoesIAMarketing: Array.isArray(parsed.sugestoesIAMarketing) ? parsed.sugestoesIAMarketing : (sampleData.sugestoesIAMarketing || []),
+          cotacoesAvulsas: Array.isArray(parsed.cotacoesAvulsas) ? parsed.cotacoesAvulsas : (sampleData.cotacoesAvulsas || []),
+          contadorCotacaoAvulsa: typeof parsed.contadorCotacaoAvulsa === 'number' ? parsed.contadorCotacaoAvulsa : 0,
           configuracoesInterface: {
             atalhosCabecalho: parsed.configuracoesInterface?.atalhosCabecalho || sampleData.configuracoesInterface.atalhosCabecalho,
             modulosAtivos: parsed.configuracoesInterface?.modulosAtivos?.length 

@@ -497,6 +497,8 @@ export const initialData: MecanicaflowData = {
   interacoesCRM: [],
   cotacoes: [],
   propostas: [],
+  cotacoesAvulsas: [],
+  contadorCotacaoAvulsa: 0,
   movimentacoesCaixa: [],
   historicoPrecosPecas: [],
 
