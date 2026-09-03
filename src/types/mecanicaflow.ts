@@ -81,6 +81,8 @@ export interface OSTask {
   label: string;
   completed: boolean;
   completedAt?: string; 
+  mecanicoId?: string;
+  tempoEstimadoMinutos?: number;
 }
 
 export type CategoriaBloqueio = 'terceiro' | 'falta_peca' | 'erro_diagnostico' | 'aprovacao_pendente' | 'problema_tecnico' | 'outro';
@@ -122,6 +124,7 @@ export interface ItemOS {
   statusPeca?: StatusPeca;
   qualidade?: string;
   tasks?: OSTask[];
+  tempoEstimadoMinutos?: number;
   startTime?: string; 
   endTime?: string;
   isGarantia?: boolean;

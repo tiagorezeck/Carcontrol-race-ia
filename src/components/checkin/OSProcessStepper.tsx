@@ -35,6 +35,10 @@ export function OSProcessStepper({ os }: Props) {
       done: !!os.aprovadoPeloCliente || isExecucao || isFinalizado 
     },
     { 
+      label: 'ROTEIRO', 
+      done: os.itens.some(i => i.tipo !== 'peca' && (i.tasks?.length || 0) > 0) || isExecucao || isFinalizado 
+    },
+    { 
       label: 'EXECUÇÃO', 
       done: isExecucao || isFinalizado 
     },

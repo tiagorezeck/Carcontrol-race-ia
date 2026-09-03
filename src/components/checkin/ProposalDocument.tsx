@@ -6,7 +6,7 @@ import type { OrdemServico, Proposta, CheckIn, Cliente, Carro, Usuario, ItemOS }
 import { 
   Printer, ArrowLeft, MessageSquare, Pen, CheckCircle2, 
   Trash2, Copy, Share2, Smartphone, Sparkles, Wrench, Package, 
-  Check, FileText, QrCode
+  Check, FileText, QrCode, ListChecks
 } from 'lucide-react';
 import { useOficinaConfig } from '@/pages/ConfiguracoesPage';
 import { SignaturePadModal } from '@/components/common/SignaturePadModal';
@@ -21,9 +21,10 @@ interface Props {
   carro?: Carro;
   mecanico?: Usuario;
   onClose: () => void;
+  onNavigateToRoteiro?: () => void;
 }
 
-export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecanico, onClose }: Props) {
+export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecanico, onClose, onNavigateToRoteiro }: Props) {
   const { data, setData } = useApp();
   const { config } = useOficinaConfig();
 
@@ -365,6 +366,18 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Tarefas (Próxima etapa pós-proposta) */}
+          {onNavigateToRoteiro && (
+            <button
+              onClick={onNavigateToRoteiro}
+              className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all border border-amber-300 cursor-pointer"
+              title="Definir tarefas e passos dos serviços para o mecânico"
+            >
+              <ListChecks className="w-4 h-4" />
+              <span>Tarefas</span>
+            </button>
+          )}
+
           {/* WhatsApp com Link de Assinatura */}
           <button
             onClick={handleSendWhatsApp}

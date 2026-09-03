@@ -1,7 +1,7 @@
 import { 
   ArrowLeft, RefreshCcw, LayoutDashboard, FileText, 
   ShieldCheck, Hammer, Wrench, User, UserCheck,
-  ClipboardCheck, Stethoscope, Calculator, FileCheck, Clock, CheckCircle2
+  ClipboardCheck, Stethoscope, Calculator, FileCheck, Clock, CheckCircle2, ListChecks
 } from 'lucide-react';
 import type { OrdemServico, Cliente, Carro, WorkflowStage, TipoOS } from '@/types/mecanicaflow';
 import { OSProcessStepper } from '@/components/checkin/OSProcessStepper';
@@ -54,11 +54,12 @@ export function OSHeaderDetails({
   const vendedorAtual = usuarios.find(u => u.id === selectedOS.vendedorId || u.nome === selectedOS.responsavelComercialNome);
 
   const tabs = [
-    { id: 'resumo', label: 'CHECK-IN (ENTRADA)', icon: ClipboardCheck }, 
+    { id: 'resumo', label: 'CHECK-IN', icon: ClipboardCheck }, 
     { id: 'diagnostico', label: 'DIAGNÓSTICO', icon: Stethoscope }, 
     { id: 'cotacao', label: 'COTAÇÃO', icon: Calculator }, 
     { id: 'proposta', label: 'PROPOSTA', icon: FileCheck }, 
-    { id: 'planejamento', label: 'AUDITORIA DE TEMPO', icon: Clock }, 
+    { id: 'roteiro', label: 'TAREFAS', icon: ListChecks },
+    { id: 'planejamento', label: 'AUDITORIA', icon: Clock }, 
     { id: 'entrega', label: 'FINALIZAÇÃO', icon: CheckCircle2 }
   ];
 

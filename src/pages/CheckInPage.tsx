@@ -19,6 +19,7 @@ import { OSHeaderDetails } from '@/components/checkin/OSHeaderDetails';
 import { OSResumoTab } from '@/components/checkin/OSResumoTab';
 import { OSTimeAuditTab } from '@/components/checkin/OSTimeAuditTab';
 import { OSCotacaoTab, type ItemSugestao } from '@/components/checkin/OSCotacaoTab';
+import { OSRoteiroExecucaoTab } from '@/components/checkin/OSRoteiroExecucaoTab';
 import { OSListView } from '@/components/checkin/OSListView';
 import { CotacaoAvulsaManager } from '@/components/cotacao-avulsa/CotacaoAvulsaManager';
 import { CotacaoAvulsaFormModal } from '@/components/cotacao-avulsa/CotacaoAvulsaFormModal';
@@ -26,7 +27,7 @@ import { CotacaoAvulsaFormModal } from '@/components/cotacao-avulsa/CotacaoAvuls
 import type { OrdemServico, ItemOS, TipoItem, Proposta, TipoOS, CotacaoAvulsa } from '@/types/mecanicaflow';
 import { parseISO, differenceInMinutes } from 'date-fns';
 
-type OsTab = 'resumo' | 'diagnostico' | 'planejamento' | 'cotacao' | 'proposta' | 'entrega';
+type OsTab = 'resumo' | 'diagnostico' | 'planejamento' | 'cotacao' | 'proposta' | 'roteiro' | 'entrega';
 
 const SINTOMA_LABELS: Record<string, string> = {
   motor: 'Motor 🔧', suspensao: 'Suspensão 🔩', freios: 'Freios 🛑', eletrica: 'Elétrica ⚡',
@@ -344,6 +345,17 @@ const CheckInPage = () => {
               cliente={cliente} 
               carro={carro} 
               onClose={() => setOsTab('resumo')} 
+              onNavigateToRoteiro={() => setOsTab('roteiro')}
+            />
+          )}
+
+          {osTab === 'roteiro' && (
+            <OSRoteiroExecucaoTab
+              selectedOS={selectedOS}
+              handleUpdateOS={handleUpdateOS}
+              onNavigateToCotacao={() => setOsTab('cotacao')}
+              onNavigateToProposta={() => setOsTab('proposta')}
+              onNavigateToAuditoria={() => setOsTab('planejamento')}
             />
           )}
 

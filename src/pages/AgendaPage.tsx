@@ -914,14 +914,24 @@ export default function AgendaPage() {
           {/* LISTA DE SUBTAREFAS DE OS (OPERAÇÃO DE SERVIÇOS) */}
           {(filtroCategoriaTarefa === 'todas' || filtroCategoriaTarefa === 'os_subtasks') && (
             <div className="bg-card border border-border rounded-2xl p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <h3 className="text-sm font-black text-foreground uppercase tracking-wider flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border pb-3 gap-2">
+                <div className="flex items-center gap-2">
                   <CheckSquare className="w-4 h-4 text-blue-500" />
-                  <span>Passos e Subtarefas de OS em Andamento</span>
-                </h3>
-                <span className="text-xs font-bold text-muted-foreground">
-                  {osSubtasks.filter(s => !s.completed).length} pendente(s)
-                </span>
+                  <h3 className="text-sm font-black text-foreground uppercase tracking-wider">
+                    Passos e Subtarefas de OS em Andamento
+                  </h3>
+                  <span className="text-xs font-bold text-muted-foreground ml-2">
+                    ({osSubtasks.filter(s => !s.completed).length} pendentes)
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => navigate('/performance')}
+                  className="px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all self-start sm:self-auto cursor-pointer"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Central de Tarefas Diárias & Roteiro →</span>
+                </button>
               </div>
 
               {osSubtasks.length === 0 ? (

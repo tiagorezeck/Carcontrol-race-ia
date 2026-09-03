@@ -666,6 +666,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
         onUpdateVehicle={handleUpdateVehicle}
         onPlaySound={() => playPitWallBeep(soundEnabled)}
         onOpenRealOS={handleOpenRealOS}
+        onOpenTasksOverlay={(os) => setSelectedTaskOS(os)}
       />
 
       <CometAgendaModal
