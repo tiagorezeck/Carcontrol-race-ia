@@ -11,6 +11,7 @@ import type { Carro, Servico } from '@/types/mecanicaflow';
 import { 
   getKitPecasParaServico, 
   vincularPecasAoServico, 
+  cadastrarPecasComCarlosIA,
   type KitPecaItem 
 } from '@/utils/serviceKitEngine';
 import { findHistoricalPrice } from '@/utils/pricingEngine';
@@ -227,6 +228,45 @@ export function ServicoKitModal({
     toast.success('Peça adicionada ao kit!');
   };
 
+  // Peças que não estão cadastradas no estoque de produtos
+  const pecasNaoCadastradas = useMemo(() => {
+    return kitPecas.filter(p => !p.cadastradoNoEstoque || !p.produtoId);
+  }, [kitPecas]);
+
+  // Carlos IA cadastra as peças no catálogo de produtos com o "OK" do usuário
+  const handleCarlosCadastrar = () => {
+    if (pecasNaoCadastradas.length === 0) return;
+
+    const novosProds = cadastrarPecasComCarlosIA(
+      pecasNaoCadastradas.map(p => ({
+        nome: p.nome,
+        quantidade: p.quantidade,
+        precoVenda: p.precoUnitarioEstimado,
+        precoCusto: p.precoCustoEstimado,
+        categoria: p.categoriaSugerida || 'Peças & Insumos',
+        unidade: p.unidadeSugerida || 'UN'
+      })),
+      servicoCadastrado?.id || servicoNome,
+      data,
+      setData
+    );
+
+    // Atualiza o estado local das peças vinculando os produtos criados
+    setKitPecas(prev => prev.map(item => {
+      const prodCriado = novosProds.find(np => np.nome.toLowerCase() === item.nome.toLowerCase());
+      if (prodCriado) {
+        return {
+          ...item,
+          produtoId: prodCriado.id,
+          cadastradoNoEstoque: true
+        };
+      }
+      return item;
+    }));
+
+    toast.success(`Carlos IA cadastrou ${pecasNaoCadastradas.length} produto(s) no seu catálogo com sucesso!`);
+  };
+
   // Cálculos de totais
   const totalMaoDeObra = servicoPreco * servicoQtd;
   const pecasSelecionadas = kitPecas.filter(p => p.selecionado);
@@ -433,6 +473,58 @@ export function ServicoKitModal({
             </div>
           )}
 
+          {/* Assistente Carlos IA - Verificação e Cadastro Automático de Peças */}
+          {kitPecas.length > 0 && (
+            <div>
+              {pecasNaoCadastradas.length > 0 ? (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-500/15 via-primary/10 to-transparent border border-purple-500/25 shadow-xs space-y-2.5 animate-in fade-in">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="p-2 bg-purple-500/20 text-purple-600 dark:text-purple-400 rounded-xl shrink-0 mt-0.5">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-black uppercase text-foreground">Carlos IA — Catálogo Inteligente</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-600 dark:text-purple-400 font-black uppercase">
+                            {pecasNaoCadastradas.length} pendente(s)
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                          Busquei no catálogo e verifiquei que <strong className="text-foreground font-bold">{pecasNaoCadastradas.length} peça(s)</strong> deste serviço não estão cadastradas nos produtos. Posso cadastrá-las automaticamente para você?
+                        </p>
+                        <p className="text-[11px] text-foreground font-medium truncate">
+                          Peças: {pecasNaoCadastradas.map(p => p.nome).join(', ')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleCarlosCadastrar}
+                      className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md shrink-0 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>OK, Carlos pode cadastrar</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center justify-between gap-2 text-xs animate-in fade-in">
+                  <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="truncate">
+                      <strong>Carlos IA:</strong> Todas as peças deste kit já estão cadastradas e verificadas no seu Catálogo de Produtos.
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 shrink-0">
+                    Estoque OK
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Lista de Peças do Kit */}
           {kitPecas.length === 0 ? (
             <div className="p-6 text-center bg-secondary/20 border border-dashed border-border rounded-2xl space-y-2">
@@ -484,6 +576,34 @@ export function ServicoKitModal({
                           </div>
 
                           <div className="flex items-center gap-2 flex-wrap">
+                            {/* Origem da Peça */}
+                            {peca.origem === 'historico_os' && (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20" title={peca.detalhesOrigem}>
+                                📜 Histórico OS
+                              </span>
+                            )}
+                            {peca.origem === 'carlos_ia' && (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20" title={peca.detalhesOrigem}>
+                                🤖 Carlos IA
+                              </span>
+                            )}
+                            {peca.origem === 'cadastro' && (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" title={peca.detalhesOrigem}>
+                                ✅ Padrão Serviço
+                              </span>
+                            )}
+
+                            {/* Status de Estoque */}
+                            {peca.cadastradoNoEstoque ? (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                                📦 No Catálogo
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-1">
+                                ⚠️ Não cadastrado
+                              </span>
+                            )}
+
                             {/* Botão de Dividir Par / 50% */}
                             <button
                               type="button"
