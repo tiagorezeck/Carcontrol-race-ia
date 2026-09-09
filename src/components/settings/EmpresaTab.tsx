@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { 
   Building2, Save, Image as ImageIcon, MapPin, Phone, 
   Mail, ShieldCheck, ClipboardList, Edit2, Trash2,
-  Calculator, Plus, Users
+  Calculator, Plus, Users, Search, Loader2
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
@@ -14,9 +14,26 @@ import { RHControlSubTab } from '@/components/settings/RHControlSubTab';
 import type { OficinaConfig, Usuario } from '@/types/mecanicaflow';
 import { maskCNPJ, maskCEP, maskPhone, normalizePhone, extractPhoneCoreDigits } from '@/utils/dataStandardizationEngine';
 
+const UF_TO_STATE: Record<string, string> = {
+  AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará',
+  DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso',
+  MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná',
+  PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte',
+  RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina',
+  SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins'
+};
+
+const BRAZIL_STATES = [
+  'Acre', 'Alagoas', 'Amapá', 'Amazonas', 'Bahia', 'Ceará', 'Distrito Federal',
+  'Espírito Santo', 'Goiás', 'Maranhão', 'Mato Grosso', 'Mato Grosso do Sul',
+  'Minas Gerais', 'Pará', 'Paraíba', 'Paraná', 'Pernambuco', 'Piauí',
+  'Rio de Janeiro', 'Rio Grande do Norte', 'Rio Grande do Sul', 'Rondônia',
+  'Roraima', 'Santa Catarina', 'São Paulo', 'Sergipe', 'Tocantins'
+];
+
 interface EmpresaTabProps {
   form: OficinaConfig;
-  setForm: (config: OficinaConfig) => void;
+  setForm: (config: OficinaConfig | ((prev: OficinaConfig) => OficinaConfig)) => void;
   onSave: () => void;
 }
 
@@ -24,9 +41,44 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
   const { data, setData } = useApp();
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [activeSubTab, setActiveSubTab] = useState<'dados' | 'precificacao' | 'usuarios' | 'rh'>('dados');
+  const [loadingCep, setLoadingCep] = useState(false);
 
   const [modalUserOpen, setModalUserOpen] = useState(false);
   const [editUser, setEditUser] = useState<Usuario | null>(null);
+
+  const handleCepLookup = async (cepValue: string) => {
+    const rawCep = cepValue.replace(/\D/g, '');
+    if (rawCep.length !== 8) return;
+
+    setLoadingCep(true);
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${rawCep}/json/`);
+      const viaCepData = await res.json();
+
+      if (viaCepData.erro) {
+        toast.error('CEP não encontrado na base dos Correios.');
+        return;
+      }
+
+      setForm((prev: OficinaConfig) => ({
+        ...prev,
+        cep: maskCEP(rawCep),
+        endereco: viaCepData.logradouro || prev.endereco || '',
+        bairro: viaCepData.bairro || prev.bairro || '',
+        cidade: viaCepData.localidade || prev.cidade || '',
+        estado: UF_TO_STATE[viaCepData.uf] || viaCepData.uf || prev.estado || 'Rio de Janeiro',
+        codigoIbge: viaCepData.ibge || prev.codigoIbge || '',
+        complemento: viaCepData.complemento || prev.complemento || '',
+        ddd: viaCepData.ddd || prev.ddd || ''
+      }));
+
+      toast.success(`Endereço localizado: ${viaCepData.logradouro ? viaCepData.logradouro + ', ' : ''}${viaCepData.bairro ? viaCepData.bairro + ' - ' : ''}${viaCepData.localidade}/${viaCepData.uf}`);
+    } catch {
+      toast.error('Erro ao consultar o CEP automaticamente.');
+    } finally {
+      setLoadingCep(false);
+    }
+  };
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -187,13 +239,39 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                 </div>
 
                 <div className="md:col-span-2 space-y-1.5">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">CEP da Empresa*</label>
-                  <input 
-                    value={form.cep || ''} 
-                    onChange={e => setForm({...form, cep: maskCEP(e.target.value)})} 
-                    className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-mono text-foreground focus:ring-2 ring-primary/20 outline-none" 
-                    placeholder="27333-262" 
-                  />
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">CEP da Empresa*</label>
+                    {loadingCep && <span className="text-[9px] text-primary font-bold animate-pulse flex items-center gap-1"><Loader2 className="w-2.5 h-2.5 animate-spin" /> Buscando...</span>}
+                  </div>
+                  <div className="relative">
+                    <input 
+                      value={form.cep || ''} 
+                      onChange={e => {
+                        const masked = maskCEP(e.target.value);
+                        setForm(prev => ({ ...prev, cep: masked }));
+                        const rawCep = e.target.value.replace(/\D/g, '');
+                        if (rawCep.length === 8) {
+                          handleCepLookup(rawCep);
+                        }
+                      }} 
+                      className="w-full bg-secondary/50 border border-border rounded-xl pl-3.5 pr-8 py-2.5 text-xs font-mono text-foreground focus:ring-2 ring-primary/20 outline-none" 
+                      placeholder="27333-262" 
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => form.cep && handleCepLookup(form.cep)}
+                      disabled={loadingCep || !form.cep}
+                      title="Consultar endereço pelo CEP"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors disabled:opacity-40 cursor-pointer"
+                    >
+                      {loadingCep ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                      ) : (
+                        <Search className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -312,21 +390,12 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Estado*</label>
                   <select 
                     value={form.estado || 'Rio de Janeiro'} 
-                    onChange={e => setForm({...form, estado: e.target.value})} 
+                    onChange={e => setForm(prev => ({ ...prev, estado: e.target.value }))} 
                     className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-bold text-foreground focus:ring-2 ring-primary/20 outline-none"
                   >
-                    <option value="Rio de Janeiro">Rio de Janeiro</option>
-                    <option value="São Paulo">São Paulo</option>
-                    <option value="Minas Gerais">Minas Gerais</option>
-                    <option value="Espírito Santo">Espírito Santo</option>
-                    <option value="Paraná">Paraná</option>
-                    <option value="Santa Catarina">Santa Catarina</option>
-                    <option value="Rio Grande do Sul">Rio Grande do Sul</option>
-                    <option value="Bahia">Bahia</option>
-                    <option value="Goiás">Goiás</option>
-                    <option value="Distrito Federal">Distrito Federal</option>
-                    <option value="Pernambuco">Pernambuco</option>
-                    <option value="Ceará">Ceará</option>
+                    {BRAZIL_STATES.map(ufName => (
+                      <option key={ufName} value={ufName}>{ufName}</option>
+                    ))}
                   </select>
                 </div>
               </div>
