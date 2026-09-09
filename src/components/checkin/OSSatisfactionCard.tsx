@@ -63,7 +63,7 @@ export function OSSatisfactionCard({ os, onUpdateOS }: OSSatisfactionCardProps) 
   const mediaGeral = avaliacao.mediaGeral || 5;
 
   return (
-    <div className="bg-card border border-border/80 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5 transition-all">
+    <div className="bg-card border border-border/80 rounded-3xl p-5 sm:p-6 shadow-sm space-y-5 transition-all print:hidden">
       {/* Cabeçalho do Card */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div className="flex items-center gap-3">

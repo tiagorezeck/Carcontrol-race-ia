@@ -316,15 +316,32 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
       <style dangerouslySetInnerHTML={{ __html: `
         @media print {
           @page {
-            size: A4;
-            margin: 15mm 15mm 20mm 15mm;
+            size: A4 portrait;
+            margin: 10mm 12mm 15mm 12mm;
           }
           body {
             counter-reset: page;
+            background-color: white !important;
+            color: black !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           .print-break-avoid {
             page-break-inside: avoid;
             break-inside: avoid;
+          }
+          .print\\:hidden, [data-print-hide="true"], .no-print, header, nav, aside, .sticky {
+            display: none !important;
+          }
+          #proposta-documento-oficial {
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            border: none !important;
+            border-radius: 0 !important;
+            background: white !important;
           }
           /* Rodapé com numeração de página dinâmico no print */
           .print-page-footer {
@@ -347,7 +364,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
       ` }} />
       
       {/* BARRA SUPERIOR DE AÇÕES (Oculta na Impressão) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden" data-print-hide="true">
         <div className="flex items-center gap-3">
           <button
             onClick={onClose}
@@ -411,7 +428,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
       {/* DOCUMENTO FORMAL (ESTILO DA IMAGEM OFICIAL) */}
       <div 
         id="proposta-documento-oficial"
-        className="bg-white text-slate-900 p-8 sm:p-12 shadow-2xl border border-slate-200 rounded-3xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
+        className="printable-document bg-white text-slate-900 p-8 sm:p-12 shadow-2xl border border-slate-200 rounded-3xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
       >
         
         {/* Rodapé impresso dinâmico */}
@@ -771,6 +788,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
               ) : (
                 <button
                   type="button"
+                  data-print-hide="true"
                   onClick={() => setSignatureModal({
                     open: true,
                     type: 'cliente',
@@ -827,6 +845,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
               ) : (
                 <button
                   type="button"
+                  data-print-hide="true"
                   onClick={() => setSignatureModal({
                     open: true,
                     type: 'responsavel',

@@ -197,15 +197,32 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
       <style dangerouslySetInnerHTML={{ __html: `
         @media print {
           @page {
-            size: A4;
-            margin: 15mm 15mm 20mm 15mm;
+            size: A4 portrait;
+            margin: 10mm 12mm 15mm 12mm;
           }
           body {
             counter-reset: page;
+            background-color: white !important;
+            color: black !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           .print-break-avoid {
             page-break-inside: avoid;
             break-inside: avoid;
+          }
+          .print\\:hidden, [data-print-hide="true"], .no-print, header, nav, aside, .sticky {
+            display: none !important;
+          }
+          #termo-entrega-documento-oficial {
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            border: none !important;
+            border-radius: 0 !important;
+            background: white !important;
           }
           /* Rodapé com numeração de página dinâmico no print */
           .print-page-footer {
@@ -322,8 +339,8 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
       )}
 
       {/* Barra de Ações Superior (Oculta na Impressão) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden">
-        <button onClick={onClose} className="text-sm font-bold text-primary hover:underline flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card border border-border rounded-2xl shadow-sm print:hidden" data-print-hide="true">
+        <button onClick={onClose} className="text-sm font-bold text-primary hover:underline flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border cursor-pointer">
           <ArrowLeft className="w-4 h-4" /> Voltar
         </button>
 
@@ -334,7 +351,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
               setTempObs(currentOS.observacoesSaida || currentOS.observacoes || '');
               setObsModalOpen(true);
             }}
-            className="touch-button flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 transition-all"
+            className="touch-button flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 transition-all cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Observações</span>
@@ -343,7 +360,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           {/* Copiar / Enviar Link WhatsApp de Assinatura Online */}
           <button
             onClick={handleShareWhatsApp}
-            className="touch-button flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-md shadow-emerald-600/20 transition-all"
+            className="touch-button flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
             title="Enviar link para o cliente assinar no celular via WhatsApp"
           >
             <Smartphone className="w-3.5 h-3.5" />
@@ -352,27 +369,30 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
 
           <button
             onClick={handleCopyLink}
-            className="touch-button flex items-center gap-1.5 px-3 py-2 border border-border text-foreground hover:bg-secondary rounded-xl font-bold text-xs transition-all"
+            className="touch-button flex items-center gap-1.5 px-3 py-2 border border-border text-foreground hover:bg-secondary rounded-xl font-bold text-xs transition-all cursor-pointer"
             title="Copiar Link"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Copiar Link</span>
           </button>
 
-          <button onClick={handlePrint} className="touch-button flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl font-bold text-xs shadow-md shadow-primary/20 hover:bg-primary/90 transition-all">
+          <button onClick={handlePrint} className="touch-button flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl font-black uppercase tracking-wider text-xs shadow-md shadow-primary/20 hover:bg-primary/90 transition-all cursor-pointer">
             <Printer className="w-4 h-4" /> Imprimir Termo
           </button>
         </div>
       </div>
 
       {/* Documento Formal Limpo */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-md print:border-0 print:rounded-none print:shadow-none print:bg-white print:text-black">
+      <div 
+        id="termo-entrega-documento-oficial"
+        className="printable-document bg-white text-slate-900 border border-slate-200 rounded-3xl p-8 sm:p-12 shadow-2xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
+      >
         
         {/* Rodapé impresso dinâmico */}
         <div className="hidden print-page-footer" data-os={String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0')}></div>
 
         {/* 1. CABEÇALHO COMPLETO TIMBRADO ("PAPEL TIMBRADO" PREMIUM) */}
-        <div className="p-8 sm:p-10 pb-6 border-b-4 border-slate-950 bg-secondary/15 print:bg-transparent print:p-0 relative">
+        <div className="pb-6 border-b-4 border-slate-950 bg-white relative">
           
           <div className="flex flex-col md:flex-row items-stretch justify-between gap-6">
             
@@ -399,7 +419,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
 
               {/* Detalhes da Empresa */}
               <div className="space-y-1.5 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
-                <h1 className="text-xl font-black text-slate-955 uppercase tracking-tight leading-none mb-1.5">
+                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1.5">
                   {config.nome || 'MAZINHO CAR SERVICE'}
                 </h1>
                 
@@ -427,7 +447,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                   
                   <p className="flex items-center gap-1.5">
                     <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">Contato</span>
-                    <span className="font-semibold text-slate-955">{config.telefone || config.celular || '(24) 99989-0127'}</span>
+                    <span className="font-semibold text-slate-950">{config.telefone || config.celular || '(24) 99989-0127'}</span>
                   </p>
                   
                   <p className="flex items-center gap-1.5">
@@ -468,31 +488,31 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           </div>
           
           {/* Linha Fina Secundária para estilo "Timbrado" clássico */}
-          <div className="border-b border-slate-400 mt-4"></div>
+          <div className="border-b border-slate-300 mt-4"></div>
         </div>
 
-        <div className="p-8 space-y-8">
+        <div className="pt-6 space-y-6">
           {/* Dados Cliente/Veículo */}
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-8 pb-4 border-b border-slate-200">
             <div className="space-y-1">
-              <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Proprietário / Cliente</p>
-              <p className="text-sm font-bold text-foreground">{cliente?.nome || '—'}</p>
-              <p className="text-xs text-muted-foreground">{cliente?.telefone}</p>
-              {cliente?.cpfCnpj && <p className="text-[11px] font-mono text-muted-foreground">CPF/CNPJ: {cliente.cpfCnpj}</p>}
+              <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Proprietário / Cliente</p>
+              <p className="text-sm font-bold text-slate-900">{cliente?.nome || '—'}</p>
+              <p className="text-xs text-slate-700">{cliente?.telefone}</p>
+              {cliente?.cpfCnpj && <p className="text-[11px] font-mono text-slate-600">CPF/CNPJ: {cliente.cpfCnpj}</p>}
             </div>
             <div className="space-y-1">
-              <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Veículo Entregue</p>
-              <p className="text-sm font-bold text-foreground">{carro?.marca} {carro?.modelo} {carro?.ano ? `(${carro.ano})` : ''} — {carro?.cor}</p>
-              <p className="text-xs font-mono font-bold text-foreground">Placa: {carro?.placa}</p>
+              <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Veículo Entregue</p>
+              <p className="text-sm font-bold text-slate-900">{carro?.marca} {carro?.modelo} {carro?.ano ? `(${carro.ano})` : ''} — {carro?.cor}</p>
+              <p className="text-xs font-mono font-bold text-slate-900">Placa: {carro?.placa}</p>
             </div>
           </div>
 
           {/* Declaração de Recebimento */}
-          <div className="p-6 bg-secondary/50 border border-border rounded-xl space-y-3">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+          <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+            <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600" /> Termo de Responsabilidade e Conferência
             </h3>
-            <p className="text-xs text-foreground leading-relaxed">
+            <p className="text-xs text-slate-700 leading-relaxed">
               Declaro para os devidos fins que recebi o veículo acima descrito em perfeitas condições de uso, 
               tendo conferido a execução dos serviços solicitados e aprovados conforme orçamento. 
               Confirmo também o recebimento de todos os pertences listados no momento do check-in, 
@@ -501,55 +521,59 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           </div>
 
           {/* Itens Conferidos */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="space-y-3">
-              <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Serviços Executados</h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pb-4 border-b border-slate-200">
+            <div className="space-y-2">
+              <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Serviços Executados</h4>
               <div className="space-y-1.5">
-                {(currentOS.itens || []).map((item, i) => (
-                  <div key={i} className="flex items-center gap-2 text-xs text-foreground">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="font-medium">{item.descricao}</span>
-                  </div>
-                ))}
+                {(currentOS.itens || []).length > 0 ? (
+                  (currentOS.itens || []).map((item, i) => (
+                    <div key={i} className="flex items-center gap-2 text-xs text-slate-800">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="font-medium">{item.descricao}</span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-xs text-slate-500 italic">Nenhum serviço discriminado.</p>
+                )}
               </div>
             </div>
-            <div className="space-y-3">
-              <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Pertences Devolvidos</h4>
+            <div className="space-y-2">
+              <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Pertences Devolvidos</h4>
               {checkIn?.pertencesNoVeiculo ? (
-                <p className="text-xs text-foreground italic bg-secondary/30 p-3 rounded-lg border border-border">"{checkIn.pertencesNoVeiculo}"</p>
+                <p className="text-xs text-slate-800 italic bg-slate-50 p-3 rounded-lg border border-slate-200">"{checkIn.pertencesNoVeiculo}"</p>
               ) : (
-                <p className="text-xs text-muted-foreground italic">Nenhum pertence registrado no check-in.</p>
+                <p className="text-xs text-slate-500 italic">Nenhum pertence registrado no check-in.</p>
               )}
             </div>
           </div>
 
           {/* Observações de Saída (Exclusivamente Texto Limpo no Documento) */}
-          <div className="space-y-2">
-            <h4 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
-              <MessageSquare className="w-3.5 h-3.5 text-primary" /> Observações de Saída e Recomendações
+          <div className="space-y-2 pb-4 border-b border-slate-200">
+            <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-slate-700" /> Observações de Saída e Recomendações
             </h4>
-            <div className="min-h-[48px] p-3.5 bg-secondary/30 border border-border rounded-xl text-xs text-foreground leading-relaxed">
+            <div className="min-h-[48px] p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed">
               {observacoesTexto}
             </div>
           </div>
 
           {/* ÁREA DE ASSINATURAS (CLIENTE E RESPONSÁVEL) */}
-          <div className="pt-10 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12">
+          <div className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12">
             
             {/* Assinatura do Cliente */}
             <div className="flex flex-col items-center text-center space-y-2">
-              <div className="w-full max-w-sm h-24 border-b-2 border-foreground flex items-end justify-center relative pb-1">
+              <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
                 {clienteAssinaturaUrl ? (
                   <div className="relative group w-full flex justify-center">
                     <img 
                       src={clienteAssinaturaUrl} 
                       alt="Assinatura do Cliente" 
-                      className="max-h-20 max-w-full object-contain"
+                      className="max-h-16 max-w-full object-contain"
                     />
                     <button
                       type="button"
                       onClick={() => handleClearSignature('cliente')}
-                      className="absolute -top-3 -right-3 p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                      className="absolute -top-3 -right-3 p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm cursor-pointer"
                       title="Remover assinatura"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -558,6 +582,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                 ) : (
                   <button
                     type="button"
+                    data-print-hide="true"
                     onClick={() => setSignatureModal({
                       open: true,
                       type: 'cliente',
@@ -565,22 +590,22 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                       name: cliente?.nome || 'Cliente Consumidor',
                       role: 'Cliente / Proprietário'
                     })}
-                    className="text-xs text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                    className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
                   >
-                    <Pen className="w-4 h-4" /> Clique para assinar pelo celular/tablet
+                    <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                   </button>
                 )}
               </div>
 
               <div className="space-y-0.5 pt-1">
-                <p className="text-xs font-black text-foreground uppercase tracking-wide">
+                <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
                   Assinatura do Cliente
                 </p>
-                <p className="text-xs font-bold text-foreground">
+                <p className="text-xs font-bold text-slate-800">
                   {cliente?.nome || 'Assinatura do Cliente'}
                 </p>
                 {cliente?.cpfCnpj && (
-                  <p className="text-[10px] text-muted-foreground font-mono">
+                  <p className="text-[10px] text-slate-600 font-mono">
                     CPF/CNPJ: {cliente.cpfCnpj}
                   </p>
                 )}
@@ -594,18 +619,18 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
 
             {/* Assinatura do Responsável */}
             <div className="flex flex-col items-center text-center space-y-2">
-              <div className="w-full max-w-sm h-24 border-b-2 border-foreground flex items-end justify-center relative pb-1">
+              <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
                 {responsavelAssinaturaUrl ? (
                   <div className="relative group w-full flex justify-center">
                     <img 
                       src={responsavelAssinaturaUrl} 
                       alt="Assinatura do Responsável" 
-                      className="max-h-20 max-w-full object-contain"
+                      className="max-h-16 max-w-full object-contain"
                     />
                     <button
                       type="button"
                       onClick={() => handleClearSignature('responsavel')}
-                      className="absolute -top-3 -right-3 p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                      className="absolute -top-3 -right-3 p-1.5 bg-rose-500 hover:bg-rose-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm cursor-pointer"
                       title="Remover assinatura"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -614,6 +639,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                 ) : (
                   <button
                     type="button"
+                    data-print-hide="true"
                     onClick={() => setSignatureModal({
                       open: true,
                       type: 'responsavel',
@@ -621,21 +647,21 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                       name: responsavelEntrega,
                       role: 'Responsável Técnico / Entrega'
                     })}
-                    className="text-xs text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                    className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
                   >
-                    <Pen className="w-4 h-4" /> Clique para assinar pelo celular/tablet
+                    <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                   </button>
                 )}
               </div>
 
               <div className="space-y-0.5 pt-1">
-                <p className="text-xs font-black text-foreground uppercase tracking-wide">
+                <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
                   Responsável pela Entrega
                 </p>
-                <p className="text-xs font-bold text-foreground uppercase">
+                <p className="text-xs font-bold text-slate-800 uppercase">
                   {responsavelEntrega}
                 </p>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-[10px] text-slate-600">
                   {config.nome || 'Oficina Mecânica'}
                 </p>
                 {responsavelAssinaturaData && (
@@ -648,11 +674,11 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
 
           </div>
 
-          <div className="text-center pt-8 border-t border-border/40">
-            <p className="text-[10px] text-muted-foreground">
+          <div className="text-center pt-6 border-t border-slate-200">
+            <p className="text-[10px] text-slate-500">
               {config.horarioFuncionamento} • {config.telefone} • {config.email}
             </p>
-            <p className="text-[9px] text-muted-foreground mt-1 font-bold">Documento gerado via CARCONTROL em {new Date().toLocaleString('pt-BR')}</p>
+            <p className="text-[9px] text-slate-500 mt-1 font-bold">Documento gerado via CARCONTROL em {new Date().toLocaleString('pt-BR')}</p>
           </div>
         </div>
       </div>

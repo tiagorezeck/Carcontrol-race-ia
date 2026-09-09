@@ -775,6 +775,7 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
               ) : (
                 <button
                   type="button"
+                  data-print-hide="true"
                   onClick={() => setSignatureModal({
                     open: true,
                     type: 'cliente',
@@ -831,6 +832,7 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
               ) : (
                 <button
                   type="button"
+                  data-print-hide="true"
                   onClick={() => setSignatureModal({
                     open: true,
                     type: 'responsavel',

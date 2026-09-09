@@ -64,7 +64,7 @@ export function OSHeaderDetails({
   ];
 
   return (
-    <>
+    <div className="print:hidden">
       {/* BARRA SUPERIOR FIXA / STICKY COM OS BOTÕES DE NAVEGAÇÃO DA OS */}
       <div className="sticky top-2 z-30 bg-card/95 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-border/80 shadow-md mb-5 flex flex-wrap items-center justify-between gap-2 transition-all">
         {/* Lado Esquerdo: Botão Voltar */}
@@ -253,6 +253,6 @@ export function OSHeaderDetails({
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

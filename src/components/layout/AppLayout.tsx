@@ -241,23 +241,25 @@ export function AppLayout() {
         <div className="flex-1 overflow-x-auto overflow-y-auto scrollbar-thin p-4 lg:p-6 print:p-0">
           <Outlet />
         </div>
-        <CarlosWidget />
-        <CarlosLaunchModal 
-          isOpen={isLaunchModalOpen} 
-          onClose={() => setIsLaunchModalOpen(false)} 
-        />
-        <GoogleDriveModal 
-          isOpen={isDriveModalOpen} 
-          onClose={() => setIsDriveModalOpen(false)} 
-          onOpenCheckpoints={() => {
-            setIsDriveModalOpen(false);
-            setIsCheckpointsModalOpen(true);
-          }}
-        />
-        <CheckpointsModal 
-          isOpen={isCheckpointsModalOpen} 
-          onClose={() => setIsCheckpointsModalOpen(false)} 
-        />
+        <div className="print:hidden">
+          <CarlosWidget />
+          <CarlosLaunchModal 
+            isOpen={isLaunchModalOpen} 
+            onClose={() => setIsLaunchModalOpen(false)} 
+          />
+          <GoogleDriveModal 
+            isOpen={isDriveModalOpen} 
+            onClose={() => setIsDriveModalOpen(false)} 
+            onOpenCheckpoints={() => {
+              setIsDriveModalOpen(false);
+              setIsCheckpointsModalOpen(true);
+            }}
+          />
+          <CheckpointsModal 
+            isOpen={isCheckpointsModalOpen} 
+            onClose={() => setIsCheckpointsModalOpen(false)} 
+          />
+        </div>
       </main>
     </div>
   );
