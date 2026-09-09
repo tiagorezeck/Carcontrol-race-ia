@@ -12,7 +12,7 @@ import { MotorPrecificacaoTab } from '@/components/settings/MotorPrecificacaoTab
 import { UsuarioModal } from '@/components/settings/UsuarioModal';
 import { RHControlSubTab } from '@/components/settings/RHControlSubTab';
 import type { OficinaConfig, Usuario } from '@/types/mecanicaflow';
-import { maskCNPJ, maskCEP, maskPhone, normalizePhone } from '@/utils/dataStandardizationEngine';
+import { maskCNPJ, maskCEP, maskPhone, normalizePhone, extractPhoneCoreDigits } from '@/utils/dataStandardizationEngine';
 
 interface EmpresaTabProps {
   form: OficinaConfig;
@@ -158,7 +158,7 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Número oficial utilizado para notificações automáticas, disparo de cotações de autopeças e envio de orçamentos: <span className="font-bold text-foreground">({form.ddd || '24'}) {form.celular || '9 9989-0127'}</span>
+                      Número oficial utilizado para notificações automáticas, disparo de cotações de autopeças e envio de orçamentos: <span className="font-bold text-foreground">{form.celular || form.telefone || '+55 (24) 99989-0127'}</span>
                     </p>
                   </div>
                 </div>
@@ -197,7 +197,7 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                 </div>
               </div>
 
-              {/* Linha 2: Email, DDD, Celular */}
+              {/* Linha 2: Email e Celular / WhatsApp Completo */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div className="md:col-span-6 space-y-1.5">
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Email</label>
@@ -212,36 +212,22 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                   </div>
                 </div>
 
-                <div className="md:col-span-2 space-y-1.5">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">DDD</label>
-                  <input 
-                    value={form.ddd || ''} 
-                    maxLength={2}
-                    onChange={e => {
-                      const newDdd = e.target.value.replace(/\D/g, '');
-                      setForm({
-                        ...form, 
-                        ddd: newDdd
-                      });
-                    }} 
-                    className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-mono text-center font-bold text-foreground focus:ring-2 ring-primary/20 outline-none" 
-                    placeholder="24" 
-                  />
-                </div>
-
-                <div className="md:col-span-4 space-y-1.5">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Celular / WhatsApp (Envios e Recebimentos)</label>
+                <div className="md:col-span-6 space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Celular / WhatsApp (Número Completo)</label>
                   <div className="relative">
                     <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-500" />
                     <input 
                       value={form.celular || ''} 
                       onChange={e => {
                         const masked = maskPhone(e.target.value);
+                        const rawDigits = extractPhoneCoreDigits(e.target.value);
+                        const dddExtracted = rawDigits.length >= 2 ? rawDigits.slice(0, 2) : form.ddd;
                         setForm({
                           ...form, 
                           celular: masked,
                           telefone: masked,
-                          whatsapp: masked.replace(/\D/g, '')
+                          ddd: dddExtracted,
+                          whatsapp: rawDigits.length >= 10 ? `55${rawDigits}` : rawDigits
                         });
                       }} 
                       className="w-full pl-10 pr-3.5 py-2.5 bg-secondary/50 border border-border rounded-xl text-xs font-mono font-bold text-foreground focus:ring-2 ring-primary/20 outline-none" 

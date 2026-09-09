@@ -22,14 +22,28 @@ export const BRAZIL_VALID_DDDS = new Set([
 ]);
 
 /**
- * Extrai apenas os dígitos úteis de telefone removendo código 55 se já vier prefixado
+ * Extrai apenas os dígitos úteis de telefone (DDD + Número, 10 ou 11 dígitos)
+ * Trata o prefixo internacional +55 sem causar repetição de dígitos (ex: 55555555).
  */
 export function extractPhoneCoreDigits(val: string): string {
-  let digits = val.replace(/\D/g, '');
-  // Se começar com 55 e tiver mais que 11 dígitos, remove o 55 inicial para pegar DDD + número
+  if (!val) return '';
+  let str = val.trim();
+
+  // Se vier com prefixo internacional explícito (+55 ou + 55)
+  if (str.startsWith('+55') || str.startsWith('+ 55')) {
+    str = str.replace(/^\+\s*55\s*/, '');
+  } else if (/^55\s*\(/.test(str)) {
+    // Caso venha como "55 (XX)..." sem o sinal de '+'
+    str = str.replace(/^55\s*/, '');
+  }
+
+  let digits = str.replace(/\D/g, '');
+
+  // Se ainda tiver 12 ou 13 dígitos começando com 55 (ex: importação crua '5524999890127' ou '552433230000')
   if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
     digits = digits.slice(2);
   }
+
   return digits.slice(0, 11);
 }
 
@@ -43,8 +57,11 @@ export function maskPhone(val: string): string {
   const digits = extractPhoneCoreDigits(val);
   
   if (digits.length === 0) return '';
-  if (digits.length <= 2) {
+  if (digits.length < 2) {
     return `+55 (${digits}`;
+  }
+  if (digits.length === 2) {
+    return `+55 (${digits}) `;
   }
   if (digits.length <= 6) {
     return `+55 (${digits.slice(0, 2)}) ${digits.slice(2)}`;
