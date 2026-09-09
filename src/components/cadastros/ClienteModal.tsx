@@ -4,6 +4,13 @@ import { useApp } from '@/contexts/AppContext';
 import { VehicleLookupService } from '@/services/VehicleLookupService';
 import { FipeService, type FipeItem } from '@/services/FipeService';
 import type { Cliente, Carro } from '@/types/mecanicaflow';
+import { 
+  maskPhone, normalizePhone, validatePhone,
+  maskCpfCnpj, normalizeCpfCnpj, validateCpfCnpj,
+  maskCEP, normalizeCEP, validateCEP,
+  normalizeEmail, validateEmail,
+  maskPlate, normalizePlate, validatePlate
+} from '@/utils/dataStandardizationEngine';
 import { toast } from 'sonner';
 
 interface ClienteModalProps {
@@ -24,7 +31,7 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
 
   const [formData, setFormData] = useState(() => {
     if (cliente) {
-      const rawCpfCnpj = cliente.cpfCnpj || '';
+      const rawCpfCnpj = normalizeCpfCnpj(cliente.cpfCnpj || '');
       const digitsCpfCnpj = rawCpfCnpj.replace(/\D/g, '');
       const isPj = cliente.tipoPessoa === 'pj' || digitsCpfCnpj.length > 11;
       const parts = cliente.endereco?.split(',') || [];
@@ -33,10 +40,10 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
         tipoPessoa: (isPj ? 'pj' : 'pf') as 'pf' | 'pj',
         nome: cliente.nome || '',
         responsavel: cliente.responsavel || '',
-        telefone: cliente.telefone || '',
+        telefone: normalizePhone(cliente.telefone || ''),
         email: cliente.email || '',
         cpfCnpj: rawCpfCnpj,
-        cep: cliente.cep || '',
+        cep: normalizeCEP(cliente.cep || ''),
         rua: cliente.rua || parts[0]?.trim() || '',
         bairro: cliente.bairro || '',
         cidade: cliente.cidade || '',
@@ -63,7 +70,12 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
   });
 
   const [veiculos, setVeiculos] = useState<Partial<Carro>[]>(() => {
-    if (carrosExistentes && carrosExistentes.length > 0) return [...carrosExistentes];
+    if (carrosExistentes && carrosExistentes.length > 0) {
+      return carrosExistentes.map(c => ({
+        ...c,
+        placa: normalizePlate(c.placa)
+      }));
+    }
     return [{ placa: '', marca: '', modelo: '', motor: '', cilindradas: '', ano: new Date().getFullYear(), cor: '', km: 0 }];
   });
 
@@ -110,41 +122,8 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
     }
   };
 
-  const formatPhone = (v: string) => {
-    v = v.replace(/\D/g, '');
-    if (v.length > 11) v = v.slice(0, 11);
-    if (v.length > 10) return v.replace(/^(\d{2})(\d{5})(\d{4}).*/, '($1) $2-$3');
-    if (v.length > 2) return v.replace(/^(\d{2})(\d{0,5}).*/, '($1) $2');
-    return v.length > 0 ? `(${v}` : v;
-  };
-
-  const formatCpfCnpj = (v: string) => {
-    const digits = v.replace(/\D/g, '');
-    if (digits.length <= 11) {
-      return digits
-        .replace(/(\d{3})(\d)/, '$1.$2')
-        .replace(/(\d{3})(\d)/, '$1.$2')
-        .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-    } else {
-      const limited = digits.slice(0, 14);
-      return limited
-        .replace(/^(\d{2})(\d)/, '$1.$2')
-        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
-        .replace(/\.(\d{3})(\d)/, '.$1/$2')
-        .replace(/(\d{4})(\d)/, '$1-$2');
-    }
-  };
-
-  const formatCep = (v: string) => {
-    const digits = v.replace(/\D/g, '').slice(0, 8);
-    if (digits.length > 5) {
-      return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-    }
-    return digits;
-  };
-
   const handleCpfCnpjChange = (v: string) => {
-    const formatted = formatCpfCnpj(v);
+    const formatted = maskCpfCnpj(v);
     const digits = v.replace(/\D/g, '');
     const isPj = digits.length > 11;
     setFormData(prev => ({
@@ -215,20 +194,106 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
+    // 1. Validar Nome
+    if (!formData.nome.trim()) {
+      toast.error(formData.tipoPessoa === 'pj' ? 'Informe a Razão Social da empresa.' : 'Informe o Nome Completo do cliente.');
+      return;
+    }
+
+    // 2. Validar Responsável se PJ
+    if (formData.tipoPessoa === 'pj' && !formData.responsavel.trim()) {
+      toast.error('Informe o Nome do Responsável / Contato da empresa.');
+      return;
+    }
+
+    // 3. Validar Telefone (+55 obrigatório, DDD, celular/fixo)
+    const phoneCheck = validatePhone(formData.telefone, true);
+    if (!phoneCheck.valid) {
+      toast.error(phoneCheck.error || 'Telefone inválido.');
+      return;
+    }
+
+    // 4. Validar CPF / CNPJ matematicamente (se preenchido)
+    if (formData.cpfCnpj.trim()) {
+      const docCheck = validateCpfCnpj(formData.cpfCnpj, false);
+      if (!docCheck.valid) {
+        toast.error(docCheck.error || 'Documento CPF/CNPJ inválido.');
+        return;
+      }
+
+      // Validar se é único no sistema
+      const cleanDoc = formData.cpfCnpj.replace(/\D/g, '');
+      const docDuplicado = data.clientes.find(c => 
+        c.id !== cliente?.id && 
+        c.cpfCnpj && 
+        c.cpfCnpj.replace(/\D/g, '') === cleanDoc
+      );
+      if (docDuplicado) {
+        toast.error(`Já existe um cliente cadastrado com este documento: "${docDuplicado.nome}".`);
+        return;
+      }
+    }
+
+    // 5. Validar Email se preenchido
+    if (formData.email.trim()) {
+      const emailCheck = validateEmail(formData.email, false);
+      if (!emailCheck.valid) {
+        toast.error(emailCheck.error || 'E-mail inválido.');
+        return;
+      }
+    }
+
+    // 6. Validar CEP se preenchido
+    if (formData.cep.trim()) {
+      const cepCheck = validateCEP(formData.cep, false);
+      if (!cepCheck.valid) {
+        toast.error(cepCheck.error || 'CEP inválido.');
+        return;
+      }
+    }
+
+    // 7. Validar Veículos
+    const veiculosNormalizados: Partial<Carro>[] = [];
+    for (let i = 0; i < veiculos.length; i++) {
+      const v = veiculos[i];
+      if (v.placa || v.modelo || veiculos.length === 1) {
+        if (!v.placa?.trim()) {
+          toast.error(`Informe a placa do ${i + 1}º veículo.`);
+          return;
+        }
+        const plateCheck = validatePlate(v.placa, true);
+        if (!plateCheck.valid) {
+          toast.error(`Veículo ${i + 1}: ${plateCheck.error}`);
+          return;
+        }
+        veiculosNormalizados.push({
+          ...v,
+          placa: normalizePlate(v.placa),
+          km: Math.max(0, Number(v.km) || 0)
+        });
+      }
+    }
+
     // Concatena partes do endereço para exibição resumida
     const partesEndereco = [
-      formData.rua,
-      formData.numero ? `Nº ${formData.numero}` : '',
-      formData.complemento ? `(${formData.complemento})` : '',
-      formData.bairro,
-      formData.cidade,
-      formData.cep ? `CEP: ${formData.cep}` : ''
+      formData.rua.trim(),
+      formData.numero.trim() ? `Nº ${formData.numero.trim()}` : '',
+      formData.complemento.trim() ? `(${formData.complemento.trim()})` : '',
+      formData.bairro.trim(),
+      formData.cidade.trim(),
+      formData.cep.trim() ? `CEP: ${normalizeCEP(formData.cep)}` : ''
     ].filter(Boolean).join(', ');
 
     onSave({
       ...formData,
+      nome: formData.nome.trim(),
+      responsavel: formData.responsavel.trim() || undefined,
+      telefone: normalizePhone(formData.telefone),
+      cpfCnpj: normalizeCpfCnpj(formData.cpfCnpj) || undefined,
+      email: normalizeEmail(formData.email) || undefined,
+      cep: normalizeCEP(formData.cep) || undefined,
       endereco: partesEndereco
-    }, veiculos);
+    }, veiculosNormalizados);
   };
 
   return (
@@ -332,13 +397,16 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
               )}
 
               <div>
-                <label className="block text-xs font-bold text-foreground mb-1.5">Contato / Whatsapp *</label>
+                <label className="block text-xs font-bold text-foreground mb-1.5 flex items-center justify-between">
+                  <span>Contato / WhatsApp *</span>
+                  <span className="text-[10px] font-mono text-muted-foreground">+55 (XX) XXXXX-XXXX</span>
+                </label>
                 <input
                   required
                   value={formData.telefone}
-                  onChange={e => setFormData({ ...formData, telefone: formatPhone(e.target.value) })}
+                  onChange={e => setFormData({ ...formData, telefone: maskPhone(e.target.value) })}
                   className="w-full px-4 py-2.5 bg-secondary border border-border rounded-xl text-sm font-mono"
-                  placeholder="(11) 99999-9999"
+                  placeholder="+55 (24) 99999-9999"
                 />
               </div>
 
@@ -369,7 +437,7 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
                   <input
                     value={formData.cep}
                     onChange={e => {
-                      const val = formatCep(e.target.value);
+                      const val = maskCEP(e.target.value);
                       setFormData({ ...formData, cep: val });
                       if (val.replace(/\D/g, '').length === 8) {
                         handleCepLookup(val);
@@ -473,7 +541,7 @@ export function ClienteModal({ cliente, carrosExistentes = [], onSave, onClose }
                     <div className="col-span-2 sm:col-span-2 lg:col-span-2">
                       <label className="block text-[10px] font-bold text-muted-foreground mb-1 uppercase">Placa</label>
                       <div className="flex gap-1">
-                        <input value={v.placa || ''} onChange={e => updateVeiculo(index, 'placa', e.target.value.toUpperCase())} className="w-full px-3 py-2 bg-card border border-border rounded-lg text-xs font-mono" placeholder="ABC1D23" />
+                        <input value={v.placa || ''} onChange={e => updateVeiculo(index, 'placa', maskPlate(e.target.value))} className="w-full px-3 py-2 bg-card border border-border rounded-lg text-xs font-mono font-bold uppercase" placeholder="ABC1D23" maxLength={8} />
                         <button 
                           type="button" 
                           onClick={() => handleMagicLookup(index)} 

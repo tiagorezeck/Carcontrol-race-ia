@@ -243,12 +243,17 @@ export function ServicoKitModal({
         quantidade: p.quantidade,
         precoVenda: p.precoUnitarioEstimado,
         precoCusto: p.precoCustoEstimado,
-        categoria: p.categoriaSugerida || 'Peças & Insumos',
-        unidade: p.unidadeSugerida || 'UN'
+        categoria: p.categoriaSugerida,
+        unidade: p.unidadeSugerida,
+        imageUrl: p.imageUrl,
+        sku: p.sku,
+        grupo: p.grupoSugerido,
+        oem: p.oemSugerido
       })),
       servicoCadastrado?.id || servicoNome,
       data,
-      setData
+      setData,
+      carro
     );
 
     // Atualiza o estado local das peças vinculando os produtos criados
@@ -258,13 +263,18 @@ export function ServicoKitModal({
         return {
           ...item,
           produtoId: prodCriado.id,
-          cadastradoNoEstoque: true
+          cadastradoNoEstoque: true,
+          imageUrl: prodCriado.imageUrl,
+          sku: prodCriado.sku,
+          grupoSugerido: prodCriado.grupo,
+          categoriaSugerida: prodCriado.categoria,
+          unidadeSugerida: prodCriado.unidade
         };
       }
       return item;
     }));
 
-    toast.success(`Carlos IA cadastrou ${pecasNaoCadastradas.length} produto(s) no seu catálogo com sucesso!`);
+    toast.success(`Carlos IA cadastrou ${pecasNaoCadastradas.length} produto(s) no estoque com foto, marca, SKU e dados completos!`);
   };
 
   // Cálculos de totais
@@ -554,14 +564,24 @@ export function ServicoKitModal({
                   >
                     <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
                       
-                      {/* Checkbox + Nome da Peça Editável + Ação Dividir Par */}
-                      <div className="flex items-start sm:items-center gap-3 flex-1 min-w-[220px]">
+                      {/* Checkbox + Miniatura da Peça + Nome da Peça Editável + Ação Dividir Par */}
+                      <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-[220px]">
                         <input
                           type="checkbox"
                           checked={peca.selecionado}
                           onChange={() => handleTogglePeca(peca.id)}
                           className="w-4 h-4 rounded accent-primary cursor-pointer shrink-0 mt-1 sm:mt-0"
                         />
+                        {peca.imageUrl && (
+                          <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-border/70 bg-secondary/40 relative shadow-2xs">
+                            <img
+                              src={peca.imageUrl}
+                              alt={peca.nome}
+                              className="w-full h-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1 space-y-1.5">
                           {/* Campo Editável do Nome da Peça */}
                           <div className="flex items-center gap-2">
@@ -590,6 +610,13 @@ export function ServicoKitModal({
                             {peca.origem === 'cadastro' && (
                               <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" title={peca.detalhesOrigem}>
                                 ✅ Padrão Serviço
+                              </span>
+                            )}
+
+                            {/* Marca 1ª Linha Recomendada */}
+                            {peca.grupoSugerido && (
+                              <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-secondary text-foreground border border-border/80 flex items-center gap-1">
+                                🏷️ {peca.grupoSugerido}
                               </span>
                             )}
 

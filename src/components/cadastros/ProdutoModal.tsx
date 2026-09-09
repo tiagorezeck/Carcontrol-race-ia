@@ -8,6 +8,7 @@ import {
 import { useApp } from '@/contexts/AppContext';
 import { BarcodeScanner } from '@/components/ui/BarcodeScanner';
 import { ExternalLookupService } from '@/services/ExternalLookupService';
+import { matchAutomotiveTemplate, getAutomotivePartImageUrl } from '@/utils/automotiveCatalogIntelligence';
 import { toast } from 'sonner';
 import type { Produto } from '@/types/mecanicaflow';
 
@@ -97,18 +98,38 @@ export function ProdutoModal({ produto, onSave, onClose }: ProdutoModalProps) {
       const info = await lookupService.lookup(code, data.oficinaConfig);
       
       if (info) {
+        const resolvedImage = info.imageUrl || getAutomotivePartImageUrl(info.name || formData.nome || code, info.category);
         setFormData(prev => ({
           ...prev,
           nome: info.name || prev.nome,
           category: info.category || prev.category,
-          imageUrl: info.imageUrl || prev.imageUrl,
+          imageUrl: resolvedImage || prev.imageUrl,
           grupo: info.brand || prev.grupo,
           oem: info.oem || prev.oem || (searchType === 'oem' ? code : prev.oem),
           sku: searchType === 'sku' ? code : prev.sku
         }));
         toast.success(`Identificado via ${info.source}`);
       } else {
-        toast.error("Produto não identificado em nenhuma base.");
+        // Fallback inteligente Carlos IA por template e histórico
+        const template = matchAutomotiveTemplate(code) || matchAutomotiveTemplate(formData.nome);
+        if (template) {
+          setFormData(prev => ({
+            ...prev,
+            nome: prev.nome || template.canonicalName,
+            category: prev.category || template.categoria,
+            imageUrl: prev.imageUrl || template.imageUrl,
+            grupo: prev.grupo || template.grupo,
+            unidade: prev.unidade || template.unidade,
+            precoCusto: prev.precoCusto > 0 ? prev.precoCusto : template.precoCustoMedio,
+            precoVenda: prev.precoVenda > 0 ? prev.precoVenda : template.precoVendaMedio,
+            estoqueMinimo: prev.estoqueMinimo > 0 ? prev.estoqueMinimo : template.estoqueMinimo,
+            oem: prev.oem || template.oemPattern,
+            sku: searchType === 'sku' ? code : prev.sku
+          }));
+          toast.success("Identificado com Inteligência Automotiva Carlos IA!");
+        } else {
+          toast.error("Produto não identificado em nenhuma base.");
+        }
       }
     } catch (error: unknown) {
       console.error(error);

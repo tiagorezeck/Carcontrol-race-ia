@@ -24,6 +24,13 @@ import { ModuleImportExportTab } from '@/components/settings/ModuleImportExportT
 import { ChecklistTab } from '@/components/settings/ChecklistTab';
 import type { OficinaConfig } from '@/types/mecanicaflow';
 import { DEFAULT_AI_MODELS } from '@/types/mecanicaflow';
+import { toast } from 'sonner';
+import { 
+  validateCNPJ, normalizeCNPJ, 
+  validateCEP, normalizeCEP, 
+  validatePhone, normalizePhone, 
+  validateEmail, normalizeEmail 
+} from '@/utils/dataStandardizationEngine';
 
 // Hook exportado necessário para outros componentes do sistema
 export function useOficinaConfig() {
@@ -131,7 +138,47 @@ const ConfiguracoesPage = () => {
   const [form, setForm] = useState<OficinaConfig>(config);
 
   const handleSaveConfig = () => {
-    saveConfig(form);
+    if (activeTab === 'empresa') {
+      if (form.cnpj?.trim()) {
+        const cnpjCheck = validateCNPJ(form.cnpj, true);
+        if (!cnpjCheck.valid) {
+          toast.error(cnpjCheck.error || 'CNPJ da empresa inválido.');
+          return;
+        }
+      }
+      if (form.cep?.trim()) {
+        const cepCheck = validateCEP(form.cep, true);
+        if (!cepCheck.valid) {
+          toast.error(cepCheck.error || 'CEP da empresa inválido.');
+          return;
+        }
+      }
+      if (form.celular?.trim()) {
+        const phoneCheck = validatePhone(form.celular, true);
+        if (!phoneCheck.valid) {
+          toast.error(phoneCheck.error || 'Celular da empresa inválido.');
+          return;
+        }
+      }
+      if (form.email?.trim()) {
+        const emailCheck = validateEmail(form.email, false);
+        if (!emailCheck.valid) {
+          toast.error(emailCheck.error || 'E-mail da empresa inválido.');
+          return;
+        }
+      }
+    }
+
+    const normalizedForm: OficinaConfig = {
+      ...form,
+      cnpj: form.cnpj?.trim() ? normalizeCNPJ(form.cnpj) : form.cnpj,
+      cep: form.cep?.trim() ? normalizeCEP(form.cep) : form.cep,
+      celular: form.celular?.trim() ? normalizePhone(form.celular) : form.celular,
+      telefone: form.telefone?.trim() ? normalizePhone(form.telefone) : form.telefone,
+      email: form.email?.trim() ? normalizeEmail(form.email) : form.email,
+    };
+    saveConfig(normalizedForm);
+    toast.success('Configurações salvas e dados padronizados com sucesso!');
   };
 
   return (

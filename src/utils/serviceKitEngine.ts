@@ -1,5 +1,10 @@
 import type { MecanicaflowData, Servico, Produto, ServicoPecaPadrao, Carro, OrdemServico } from '@/types/mecanicaflow';
 import { findHistoricalPrice } from './pricingEngine';
+import { 
+  enrichProductWithCarlosIA, 
+  getAutomotivePartImageUrl, 
+  matchAutomotiveTemplate 
+} from './automotiveCatalogIntelligence';
 
 export interface KitPecaItem {
   id: string;
@@ -17,6 +22,10 @@ export interface KitPecaItem {
   cadastradoNoEstoque?: boolean;
   categoriaSugerida?: string;
   unidadeSugerida?: string;
+  imageUrl?: string;
+  sku?: string;
+  grupoSugerido?: string;
+  oemSugerido?: string;
 }
 
 /**
@@ -319,6 +328,7 @@ export function getKitPecasParaServico(
 
       const precoVenda = hist.hasHistoricalData ? hist.lastSalePrice : (prod?.precoVenda || 100);
       const precoCusto = hist.hasHistoricalData ? hist.lastCostPrice : (prod?.precoCusto || 65);
+      const template = matchAutomotiveTemplate(nomePeca);
 
       result.push({
         id: item.produtoId || crypto.randomUUID(),
@@ -331,8 +341,12 @@ export function getKitPecasParaServico(
         origem: 'cadastro',
         detalhesOrigem: 'Cadastrado nas peças padrão do serviço',
         cadastradoNoEstoque: !!prod,
-        categoriaSugerida: prod?.categoria || 'Peças & Insumos',
-        unidadeSugerida: prod?.unidade || 'UN'
+        categoriaSugerida: prod?.categoria || template?.categoria || 'Peças & Insumos',
+        unidadeSugerida: prod?.unidade || template?.unidade || 'UN',
+        imageUrl: prod?.imageUrl || getAutomotivePartImageUrl(nomePeca, prod?.categoria),
+        sku: prod?.sku || prod?.codigo || template?.skuPrefix,
+        grupoSugerido: prod?.grupo || template?.grupo,
+        oemSugerido: prod?.oem || template?.oemPattern
       });
     });
 
@@ -360,6 +374,8 @@ export function getKitPecasParaServico(
         ? histPrice.lastCostPrice 
         : (prod?.precoCusto || p.precoCusto || precoVenda * 0.65);
 
+      const template = matchAutomotiveTemplate(p.nome);
+
       result.push({
         id: prod?.id || crypto.randomUUID(),
         nome: p.nome,
@@ -371,8 +387,12 @@ export function getKitPecasParaServico(
         origem: 'historico_os',
         detalhesOrigem: `Recuperado do histórico da OS #${historicoOS.osNumero || 'anterior'}${historicoOS.veiculoDesc ? ` (${historicoOS.veiculoDesc})` : ''}`,
         cadastradoNoEstoque: !!prod,
-        categoriaSugerida: prod?.categoria || 'Peças & Insumos',
-        unidadeSugerida: prod?.unidade || 'UN'
+        categoriaSugerida: prod?.categoria || template?.categoria || 'Peças & Insumos',
+        unidadeSugerida: prod?.unidade || template?.unidade || 'UN',
+        imageUrl: prod?.imageUrl || getAutomotivePartImageUrl(p.nome, prod?.categoria),
+        sku: prod?.sku || prod?.codigo || template?.skuPrefix,
+        grupoSugerido: prod?.grupo || template?.grupo,
+        oemSugerido: prod?.oem || template?.oemPattern
       });
     });
 
@@ -435,6 +455,8 @@ export function getKitPecasParaServico(
       ? hist.lastCostPrice 
       : (prodSimilar?.precoCusto || item.custoSugerido || (precoVenda * 0.65));
 
+    const template = matchAutomotiveTemplate(item.nome);
+
     result.push({
       id: prodSimilar?.id || crypto.randomUUID(),
       nome: item.nome,
@@ -446,8 +468,12 @@ export function getKitPecasParaServico(
       origem: 'carlos_ia',
       detalhesOrigem: 'Recomendação técnica do Carlos IA (Sem histórico prévio na oficina)',
       cadastradoNoEstoque: !!prodSimilar,
-      categoriaSugerida: item.categoria || 'Peças & Insumos',
-      unidadeSugerida: item.unidade || 'UN'
+      categoriaSugerida: prodSimilar?.categoria || item.categoria || template?.categoria || 'Peças & Insumos',
+      unidadeSugerida: prodSimilar?.unidade || item.unidade || template?.unidade || 'UN',
+      imageUrl: prodSimilar?.imageUrl || getAutomotivePartImageUrl(item.nome, item.categoria),
+      sku: prodSimilar?.sku || prodSimilar?.codigo || template?.skuPrefix,
+      grupoSugerido: prodSimilar?.grupo || template?.grupo,
+      oemSugerido: prodSimilar?.oem || template?.oemPattern
     });
   });
 
@@ -457,6 +483,17 @@ export function getKitPecasParaServico(
 /**
  * Agente Carlos IA cadastra automaticamente as peças nos produtos da oficina
  * quando autorizado pelo usuário ("dar um ok")
+ * Completa TODOS os dados faltantes de forma profissional:
+ * - Foto / Imagem automotiva correspondente
+ * - Preço de Custo (Histórico real de compras/OS ou Média de mercado)
+ * - Preço de Venda (Histórico real de OS ou Margem de oficina sobre custo)
+ * - Categoria técnica precisa
+ * - Marca 1ª Linha recomendada (grupo)
+ * - Código SKU e Código OEM
+ * - Unidade de medida (UN, LT, JG, PAR, KIT)
+ * - Estoque mínimo e máximo recomendados
+ * - Fornecedor parceiro vinculado
+ * - Data de validade para fluidos/químicos
  */
 export function cadastrarPecasComCarlosIA(
   pecasParaCadastrar: Array<{
@@ -466,10 +503,17 @@ export function cadastrarPecasComCarlosIA(
     precoCusto?: number;
     categoria?: string;
     unidade?: string;
+    imageUrl?: string;
+    sku?: string;
+    codigo?: string;
+    oem?: string;
+    grupo?: string;
+    fornecedorId?: string;
   }>,
   servicoIdOuNome: string | undefined,
   data: MecanicaflowData,
-  setData: (updater: (prev: MecanicaflowData) => MecanicaflowData) => void
+  setData: (updater: (prev: MecanicaflowData) => MecanicaflowData) => void,
+  carro?: Carro | null
 ): Produto[] {
   const produtosNovos: Produto[] = [];
 
@@ -506,25 +550,24 @@ export function cadastrarPecasComCarlosIA(
       let prod = localizarProdutoNoCatalogo(p.nome, produtos);
 
       if (!prod) {
-        const precoCusto = p.precoCusto && p.precoCusto > 0 
-          ? p.precoCusto 
-          : (p.precoVenda ? Math.round(p.precoVenda * 0.65) : 65);
-
-        const precoVenda = p.precoVenda && p.precoVenda > 0 
-          ? p.precoVenda 
-          : 100;
-
-        prod = {
-          id: crypto.randomUUID(),
-          nome: p.nome.trim(),
-          categoria: p.categoria || 'Peças & Insumos',
-          precoCusto,
-          precoVenda,
-          estoque: 0,
-          estoqueMinimo: 1,
-          unidade: p.unidade || 'UN',
-          ativo: true
-        };
+        // Enriquecimento completo Carlos IA com histórico ou média e imagem
+        prod = enrichProductWithCarlosIA(
+          {
+            nome: p.nome,
+            precoCusto: p.precoCusto,
+            precoVenda: p.precoVenda,
+            categoria: p.categoria,
+            unidade: p.unidade,
+            grupo: p.grupo,
+            sku: p.sku,
+            codigo: p.codigo,
+            oem: p.oem,
+            imageUrl: p.imageUrl,
+            fornecedorId: p.fornecedorId
+          },
+          prev,
+          carro
+        );
 
         produtos.push(prod);
         produtosNovos.push(prod);

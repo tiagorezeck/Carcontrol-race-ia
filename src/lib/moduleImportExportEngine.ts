@@ -7,6 +7,13 @@ import type {
   Cliente, Carro, Fornecedor, PlanoContaItem, ContaBancaria, 
   Lead, OrdemServico, Compromisso, Despesa
 } from '@/types/mecanicaflow';
+import {
+  normalizePhone,
+  normalizeCpfCnpj,
+  normalizeCNPJ,
+  normalizePlate,
+  normalizeEmail
+} from '@/utils/dataStandardizationEngine';
 
 export type ModuleType = 
   | 'agenda'
@@ -108,8 +115,8 @@ export const MODULE_DEFINITIONS: Record<ModuleType, ModuleDefinition> = {
     dataKey: 'leads',
     headers: ['id', 'nome', 'telefone', 'email', 'origem', 'veiculoInteresse', 'statusId', 'vendedorResponsavel', 'valorEstimado', 'observacoes', 'dataCriacao', 'ultimaInteracao'],
     templateRows: [
-      { id: 'lead_001', nome: 'Roberto Almeida', telefone: '(24) 99123-4567', email: 'roberto@email.com', origem: 'WhatsApp / Google', veiculoInteresse: 'Corolla 2.0 Flex', statusId: 'novo', vendedorResponsavel: 'Atendente Comercial', valorEstimado: 850, observacoes: 'Pediu orçamento de revisão de 60 mil km', dataCriacao: '2026-08-10', ultimaInteracao: '2026-08-13' },
-      { id: 'lead_002', nome: 'Mariana Souza', telefone: '(24) 98877-6655', email: 'mariana@email.com', origem: 'Instagram', veiculoInteresse: 'HB20 1.0', statusId: 'proposta', vendedorResponsavel: 'Atendente Comercial', valorEstimado: 1200, observacoes: 'Troca de kit de embreagem', dataCriacao: '2026-08-11', ultimaInteracao: '2026-08-13' }
+      { id: 'lead_001', nome: 'Roberto Almeida', telefone: '+55 (24) 99123-4567', email: 'roberto@email.com', origem: 'WhatsApp / Google', veiculoInteresse: 'Corolla 2.0 Flex', statusId: 'novo', vendedorResponsavel: 'Atendente Comercial', valorEstimado: 850, observacoes: 'Pediu orçamento de revisão de 60 mil km', dataCriacao: '2026-08-10', ultimaInteracao: '2026-08-13' },
+      { id: 'lead_002', nome: 'Mariana Souza', telefone: '+55 (24) 98877-6655', email: 'mariana@email.com', origem: 'Instagram', veiculoInteresse: 'HB20 1.0', statusId: 'proposta', vendedorResponsavel: 'Atendente Comercial', valorEstimado: 1200, observacoes: 'Troca de kit de embreagem', dataCriacao: '2026-08-11', ultimaInteracao: '2026-08-13' }
     ]
   },
   painelPatio: {
@@ -121,8 +128,8 @@ export const MODULE_DEFINITIONS: Record<ModuleType, ModuleDefinition> = {
     dataKey: 'ordensServico',
     headers: ['osNumero', 'placa', 'veiculo', 'clienteNome', 'boxSlot', 'statusOficina', 'prioridade', 'mecanicoResponsavel', 'dataEntrada', 'previsaoEntrega', 'tempoDecorridoMinutos', 'valorTotal', 'observacoes'],
     templateRows: [
-      { osNumero: 1001, placa: 'ABC-1234', veiculo: 'Volkswagen Gol 1.6 MSI', clienteNome: 'Carlos Eduardo Silva', boxSlot: 'Box 01 - Elevador Rápido', statusOficina: 'Em Execução', prioridade: 'normal', mecanicoResponsavel: 'Carlos Mecânico', dataEntrada: '2026-08-13 08:30', previsaoEntrega: '2026-08-13 17:00', tempoDecorridoMinutos: 145, valorTotal: 650.00, observacoes: 'Veículo em teste de rodagem' },
-      { osNumero: 1002, placa: 'XYZ-9876', veiculo: 'Chevrolet Onix Plus 1.0', clienteNome: 'Transportes Rápido LTDA', boxSlot: 'Box 03 - Geometria 3D', statusOficina: 'Aguardando Peça', prioridade: 'alta', mecanicoResponsavel: 'Roberto Mecânico', dataEntrada: '2026-08-13 10:15', previsaoEntrega: '2026-08-14 12:00', tempoDecorridoMinutos: 60, valorTotal: 1280.00, observacoes: 'Aguardando chegada da bomba d água' }
+      { osNumero: 1001, placa: 'ABC1D23', veiculo: 'Volkswagen Gol 1.6 MSI', clienteNome: 'Carlos Eduardo Silva', boxSlot: 'Box 01 - Elevador Rápido', statusOficina: 'Em Execução', prioridade: 'normal', mecanicoResponsavel: 'Carlos Mecânico', dataEntrada: '2026-08-13 08:30', previsaoEntrega: '2026-08-13 17:00', tempoDecorridoMinutos: 145, valorTotal: 650.00, observacoes: 'Veículo em teste de rodagem' },
+      { osNumero: 1002, placa: 'XYZ9K76', veiculo: 'Chevrolet Onix Plus 1.0', clienteNome: 'Transportes Rápido LTDA', boxSlot: 'Box 03 - Geometria 3D', statusOficina: 'Aguardando Peça', prioridade: 'alta', mecanicoResponsavel: 'Roberto Mecânico', dataEntrada: '2026-08-13 10:15', previsaoEntrega: '2026-08-14 12:00', tempoDecorridoMinutos: 60, valorTotal: 1280.00, observacoes: 'Aguardando chegada da bomba d água' }
     ]
   },
   servicos: {
@@ -162,8 +169,8 @@ export const MODULE_DEFINITIONS: Record<ModuleType, ModuleDefinition> = {
     dataKey: 'clientes',
     headers: ['id', 'nome', 'telefone', 'email', 'cpfCnpj', 'endereco', 'cidade', 'observacoes'],
     templateRows: [
-      { id: 'cli_001', nome: 'Carlos Eduardo Silva', telefone: '(24) 99888-1122', email: 'carlos@email.com', cpfCnpj: '123.456.789-00', endereco: 'Rua das Flores, 100 - Barra Mansa/RJ', cidade: 'Barra Mansa', observacoes: 'Cliente preferencial da frota Gol' },
-      { id: 'cli_002', nome: 'Transportes Rápido LTDA', telefone: '(24) 3344-5566', email: 'contato@rapidoltda.com.br', cpfCnpj: '12.345.678/0001-90', endereco: 'Av. Industrial, 500 - Volta Redonda/RJ', cidade: 'Volta Redonda', observacoes: 'Pagamento faturado em 30 dias' }
+      { id: 'cli_001', nome: 'Carlos Eduardo Silva', telefone: '+55 (24) 99888-1122', email: 'carlos@email.com', cpfCnpj: '123.456.789-00', endereco: 'Rua das Flores, 100 - Barra Mansa/RJ', cidade: 'Barra Mansa', observacoes: 'Cliente preferencial da frota Gol' },
+      { id: 'cli_002', nome: 'Transportes Rápido LTDA', telefone: '+55 (24) 3344-5566', email: 'contato@rapidoltda.com.br', cpfCnpj: '12.345.678/0001-90', endereco: 'Av. Industrial, 500 - Volta Redonda/RJ', cidade: 'Volta Redonda', observacoes: 'Pagamento faturado em 30 dias' }
     ]
   },
   carros: {
@@ -175,8 +182,8 @@ export const MODULE_DEFINITIONS: Record<ModuleType, ModuleDefinition> = {
     dataKey: 'carros',
     headers: ['id', 'clienteId', 'clienteNome', 'placa', 'marca', 'modelo', 'ano', 'cor', 'km'],
     templateRows: [
-      { id: 'car_001', clienteId: 'cli_001', clienteNome: 'Carlos Eduardo Silva', placa: 'ABC-1234', marca: 'Volkswagen', modelo: 'Gol 1.6 MSI', ano: 2021, cor: 'Prata', km: 45200 },
-      { id: 'car_002', clienteId: 'cli_002', clienteNome: 'Transportes Rápido LTDA', placa: 'XYZ-9876', marca: 'Chevrolet', modelo: 'Onix Plus 1.0 Turbo', ano: 2023, cor: 'Preto', km: 28000 }
+      { id: 'car_001', clienteId: 'cli_001', clienteNome: 'Carlos Eduardo Silva', placa: 'ABC1D23', marca: 'Volkswagen', modelo: 'Gol 1.6 MSI', ano: 2021, cor: 'Prata', km: 45200 },
+      { id: 'car_002', clienteId: 'cli_002', clienteNome: 'Transportes Rápido LTDA', placa: 'XYZ9K76', marca: 'Chevrolet', modelo: 'Onix Plus 1.0 Turbo', ano: 2023, cor: 'Preto', km: 28000 }
     ]
   },
   ordensServico: {
@@ -188,7 +195,7 @@ export const MODULE_DEFINITIONS: Record<ModuleType, ModuleDefinition> = {
     dataKey: 'ordensServico',
     headers: ['id', 'numero', 'clienteId', 'clienteNome', 'carroId', 'placa', 'statusId', 'dataCriacao', 'previsaoEntrega', 'mecanicoId', 'valorTotal', 'observacoes'],
     templateRows: [
-      { id: 'os_1001', numero: 1001, clienteId: 'cli_001', clienteNome: 'Carlos Eduardo Silva', carroId: 'car_001', placa: 'ABC-1234', statusId: 'em_andamento', dataCriacao: '2026-08-13', previsaoEntrega: '2026-08-13', mecanicoId: 'mec_1', valorTotal: 430.00, observacoes: 'Troca de pastilhas e alinhamento' }
+      { id: 'os_1001', numero: 1001, clienteId: 'cli_001', clienteNome: 'Carlos Eduardo Silva', carroId: 'car_001', placa: 'ABC1D23', statusId: 'em_andamento', dataCriacao: '2026-08-13', previsaoEntrega: '2026-08-13', mecanicoId: 'mec_1', valorTotal: 430.00, observacoes: 'Troca de pastilhas e alinhamento' }
     ]
   },
   fornecedores: {
@@ -200,8 +207,8 @@ export const MODULE_DEFINITIONS: Record<ModuleType, ModuleDefinition> = {
     dataKey: 'fornecedores',
     headers: ['id', 'nome', 'cnpj', 'telefone', 'email', 'segmento', 'endereco', 'observacoes'],
     templateRows: [
-      { id: 'forn_001', nome: 'Distribuidora AutoPeças Sul', cnpj: '98.765.432/0001-10', telefone: '(24) 3322-1100', email: 'vendas@autopecessul.com.br', segmento: 'Peças em Geral', endereco: 'Rodovia Presidente Dutra, KM 270', observacoes: 'Entrega duas vezes ao dia' },
-      { id: 'forn_002', nome: 'Nacional Lubrificantes', cnpj: '45.678.910/0001-20', telefone: '(24) 99777-3344', email: 'atendimento@nacionallub.com.br', segmento: 'Óleos e Aditivos', endereco: 'Rua dos Postos, 45', observacoes: 'Desconto à vista no PIX' }
+      { id: 'forn_001', nome: 'Distribuidora AutoPeças Sul', cnpj: '98.765.432/0001-10', telefone: '+55 (24) 3322-1100', email: 'vendas@autopecessul.com.br', segmento: 'Peças em Geral', endereco: 'Rodovia Presidente Dutra, KM 270', observacoes: 'Entrega duas vezes ao dia' },
+      { id: 'forn_002', nome: 'Nacional Lubrificantes', cnpj: '45.678.910/0001-20', telefone: '+55 (24) 99777-3344', email: 'atendimento@nacionallub.com.br', segmento: 'Óleos e Aditivos', endereco: 'Rua dos Postos, 45', observacoes: 'Desconto à vista no PIX' }
     ]
   },
   planoContas: {
@@ -637,8 +644,8 @@ export function normalizeImportedRows(moduleId: ModuleType, rawRows: Record<stri
         const lead: Lead = {
           id,
           nome: String(row.nome || row.Nome || row.Cliente || 'Lead CRM').trim(),
-          telefone: String(row.telefone || row.Telefone || row.Celular || '').trim(),
-          email: String(row.email || row.Email || '').trim(),
+          telefone: (row.telefone || row.Telefone || row.Celular) ? normalizePhone(String(row.telefone || row.Telefone || row.Celular)) : '',
+          email: (row.email || row.Email) ? normalizeEmail(String(row.email || row.Email)) : '',
           origem: String(row.origem || row.Origem || 'WhatsApp').trim(),
           veiculoInteresse: String(row.veiculoInteresse || row.Veiculo || '').trim(),
           statusId: String(row.statusId || row.Status || 'novo').trim(),
@@ -735,12 +742,16 @@ export function normalizeImportedRows(moduleId: ModuleType, rawRows: Record<stri
       }
 
       case 'clientes': {
+        const rawPhone = String(row.telefone || row.Telefone || row.Celular || '').trim();
+        const rawDoc = String(row.cpfCnpj || row.CPF || row.CNPJ || '').trim();
+        const rawEmail = String(row.email || row.Email || '').trim();
+
         const cliente: Cliente = {
           id,
           nome: String(row.nome || row.Nome || row.Cliente || 'Cliente Sem Nome').trim(),
-          telefone: String(row.telefone || row.Telefone || row.Celular || '').trim(),
-          email: String(row.email || row.Email || '').trim(),
-          cpfCnpj: String(row.cpfCnpj || row.CPF || row.CNPJ || '').trim(),
+          telefone: rawPhone ? normalizePhone(rawPhone) : '',
+          email: rawEmail ? normalizeEmail(rawEmail) : '',
+          cpfCnpj: rawDoc ? normalizeCpfCnpj(rawDoc) : '',
           endereco: String(row.endereco || row.Endereco || '').trim(),
           cidade: String(row.cidade || row.Cidade || '').trim(),
           observacoes: String(row.observacoes || row.Observacoes || '').trim(),
@@ -750,10 +761,11 @@ export function normalizeImportedRows(moduleId: ModuleType, rawRows: Record<stri
       }
 
       case 'carros': {
+        const rawPlate = String(row.placa || row.Placa || '').trim();
         const carro: Carro = {
           id,
           clienteId: String(row.clienteId || row.ClienteId || '').trim(),
-          placa: String(row.placa || row.Placa || 'AAA-0000').toUpperCase().trim(),
+          placa: rawPlate ? normalizePlate(rawPlate) : 'ABC1D23',
           marca: String(row.marca || row.Marca || 'Outra').trim(),
           modelo: String(row.modelo || row.Modelo || 'Veículo').trim(),
           ano: parseNumber(row.ano || row.Ano, new Date().getFullYear()),
@@ -764,12 +776,16 @@ export function normalizeImportedRows(moduleId: ModuleType, rawRows: Record<stri
       }
 
       case 'fornecedores': {
+        const rawCnpj = String(row.cnpj || row.CNPJ || '').trim();
+        const rawPhone = String(row.telefone || row.Telefone || '').trim();
+        const rawEmail = String(row.email || row.Email || '').trim();
+
         const forn: Fornecedor = {
           id,
           nome: String(row.nome || row.Nome || row.RazaoSocial || 'Fornecedor Sem Nome').trim(),
-          cnpj: String(row.cnpj || row.CNPJ || '').trim(),
-          telefone: String(row.telefone || row.Telefone || '').trim(),
-          email: String(row.email || row.Email || '').trim(),
+          cnpj: rawCnpj ? normalizeCNPJ(rawCnpj) : '',
+          telefone: rawPhone ? normalizePhone(rawPhone) : '',
+          email: rawEmail ? normalizeEmail(rawEmail) : '',
           segmento: String(row.segmento || row.Segmento || 'Geral').trim(),
           endereco: String(row.endereco || row.Endereco || '').trim(),
           observacoes: String(row.observacoes || row.Observacoes || '').trim()

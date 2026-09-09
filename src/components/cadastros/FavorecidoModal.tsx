@@ -3,6 +3,10 @@ import { X, Save, Building2, Phone, Tag, FileText, Plus, Check, Receipt, CreditC
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
 import type { Favorecido, FavorecidoPagamentoHistorico } from '@/types/mecanicaflow';
+import {
+  maskPhone, normalizePhone, validatePhone,
+  maskCpfCnpj, normalizeCpfCnpj, validateCpfCnpj
+} from '@/utils/dataStandardizationEngine';
 
 interface FavorecidoModalProps {
   isOpen: boolean;
@@ -42,9 +46,9 @@ export function FavorecidoModal({
   useEffect(() => {
     if (initialData) {
       setNome(initialData.nome || '');
-      setTelefone(initialData.telefone || '');
+      setTelefone(initialData.telefone ? normalizePhone(initialData.telefone) : '');
       setCategoria(initialData.categoria || '');
-      setDocumento(initialData.documento || '');
+      setDocumento(initialData.documento ? normalizeCpfCnpj(initialData.documento) : '');
       setObservacoes(initialData.observacoes || '');
       setProdutosServicos(initialData.produtosServicos || (initialData.nome.toLowerCase().includes('saae') ? ['Água', 'Conta de Água', 'Taxa de Esgoto'] : []));
       setCategoriaPadraoId(initialData.categoriaPadraoId || '');
@@ -85,14 +89,32 @@ export function FavorecidoModal({
       return;
     }
 
+    // Validação telefone se preenchido
+    if (telefone.trim()) {
+      const phoneCheck = validatePhone(telefone, false);
+      if (!phoneCheck.valid) {
+        toast.error(phoneCheck.error || 'Telefone inválido.');
+        return;
+      }
+    }
+
+    // Validação CPF/CNPJ se preenchido
+    if (documento.trim()) {
+      const docCheck = validateCpfCnpj(documento, false);
+      if (!docCheck.valid) {
+        toast.error(docCheck.error || 'Documento CPF/CNPJ inválido.');
+        return;
+      }
+    }
+
     const catObj = data.planoContas?.find(p => p.codigo === categoriaPadraoId);
 
     onSave({
       id: initialData?.id,
       nome: nome.trim(),
-      telefone: telefone.trim() || undefined,
+      telefone: telefone.trim() ? normalizePhone(telefone) : undefined,
       categoria: categoria.trim() || undefined,
-      documento: documento.trim() || undefined,
+      documento: documento.trim() ? normalizeCpfCnpj(documento) : undefined,
       observacoes: observacoes.trim() || undefined,
       produtosServicos: produtosServicos.length > 0 ? produtosServicos : undefined,
       categoriaPadraoId: categoriaPadraoId || undefined,
@@ -315,16 +337,17 @@ export function FavorecidoModal({
               {/* Telefone / WhatsApp e Categoria */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-black uppercase text-muted-foreground block mb-1.5">
-                    Telefone / WhatsApp
+                  <label className="text-[10px] font-black uppercase text-muted-foreground block mb-1.5 flex items-center justify-between">
+                    <span>Telefone / WhatsApp</span>
+                    <span className="text-[9px] font-mono">+55 (XX) XXXXX-XXXX</span>
                   </label>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={telefone}
-                      onChange={e => setTelefone(e.target.value)}
-                      placeholder="(24) 99999-9999 ou 0800..."
+                      onChange={e => setTelefone(maskPhone(e.target.value))}
+                      placeholder="+55 (24) 99999-9999"
                       className="w-full pl-10 pr-4 py-2.5 bg-secondary border border-border rounded-xl text-foreground font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono"
                     />
                   </div>
@@ -354,7 +377,7 @@ export function FavorecidoModal({
                   <input
                     type="text"
                     value={documento}
-                    onChange={e => setDocumento(e.target.value)}
+                    onChange={e => setDocumento(maskCpfCnpj(e.target.value))}
                     placeholder="00.000.000/0001-00"
                     className="w-full pl-10 pr-4 py-2 bg-secondary border border-border rounded-xl text-foreground font-medium focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono"
                   />

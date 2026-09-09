@@ -10,6 +10,7 @@ import { sendSystemNotification } from '@/lib/systemNotifications';
 import { useDriveAutoSync } from '@/hooks/useDriveAutoSync';
 import { ensureYearlyRecurrences } from '@/utils/financialDates';
 import { sanitizeAndMigrateOSNumbers, formatOSNumber } from '@/utils/osNumber';
+import { auditAndSanitizeSystemData } from '@/utils/dataStandardizationEngine';
 import { toast } from 'sonner';
 import { differenceInMinutes, parseISO } from 'date-fns';
 
@@ -39,7 +40,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const rawOSList = Array.isArray(parsed.ordensServico) ? parsed.ordensServico : (sampleData.ordensServico || []);
         const sanitizedOSList = sanitizeAndMigrateOSNumbers(rawOSList);
 
-        return {
+        const combinedData: MecanicaflowData = {
           ...sampleData,
           ...parsed,
           vendas: Array.isArray(parsed.vendas) ? parsed.vendas : (sampleData.vendas || []),
@@ -78,12 +79,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
               : sampleData.configuracoesInterface.modulosAtivos
           }
         };
+
+        const audited = auditAndSanitizeSystemData(combinedData);
+        return audited.sanitizedData;
       } catch (e) {
         console.error("Erro ao carregar dados do localStorage", e);
-        return sampleData;
+        return auditAndSanitizeSystemData(sampleData).sanitizedData;
       }
     }
-    return sampleData;
+    return auditAndSanitizeSystemData(sampleData).sanitizedData;
   });
 
   useEffect(() => {

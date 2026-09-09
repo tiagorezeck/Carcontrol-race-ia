@@ -3,6 +3,11 @@
 import { useState } from 'react';
 import { X, Save, Plus, Trash2, Truck, User, Phone, Mail, Briefcase, MapPin } from 'lucide-react';
 import type { Fornecedor, ContatoFornecedor } from '@/types/mecanicaflow';
+import { 
+  maskPhone, normalizePhone, validatePhone,
+  maskCNPJ, normalizeCNPJ, validateCNPJ,
+  normalizeEmail, validateEmail
+} from '@/utils/dataStandardizationEngine';
 import { toast } from 'sonner';
 
 interface FornecedorModalProps {
@@ -14,8 +19,8 @@ interface FornecedorModalProps {
 export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModalProps) {
   const [formData, setFormData] = useState({
     nome: fornecedor?.nome || '',
-    cnpj: fornecedor?.cnpj || '',
-    telefone: fornecedor?.telefone || '',
+    cnpj: fornecedor?.cnpj ? normalizeCNPJ(fornecedor.cnpj) : '',
+    telefone: fornecedor?.telefone ? normalizePhone(fornecedor.telefone) : '',
     email: fornecedor?.email || '',
     segmento: fornecedor?.segmento || '',
     endereco: fornecedor?.endereco || '',
@@ -24,7 +29,11 @@ export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModal
   });
 
   const [contatos, setContatos] = useState<Partial<ContatoFornecedor>[]>(
-    fornecedor?.contatos || [{ id: crypto.randomUUID(), nome: '', cargo: 'Vendedor', telefone: '', email: '', mostrarAtalho: false }]
+    fornecedor?.contatos?.map(c => ({
+      ...c,
+      telefone: c.telefone ? normalizePhone(c.telefone) : '',
+      email: c.email ? normalizeEmail(c.email) : ''
+    })) || [{ id: crypto.randomUUID(), nome: '', cargo: 'Vendedor', telefone: '', email: '', mostrarAtalho: false }]
   );
 
   const addContato = () => {
@@ -52,11 +61,76 @@ export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModal
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.nome) {
+    if (!formData.nome.trim()) {
       toast.error("O nome do fornecedor é obrigatório.");
       return;
     }
-    onSave({ ...formData, contatos: (contatos.filter(c => c.nome) as ContatoFornecedor[]) });
+
+    // Validação CNPJ se preenchido
+    if (formData.cnpj.trim()) {
+      const cnpjCheck = validateCNPJ(formData.cnpj, false);
+      if (!cnpjCheck.valid) {
+        toast.error(cnpjCheck.error || 'CNPJ do fornecedor inválido.');
+        return;
+      }
+    }
+
+    // Validação Telefone se preenchido
+    if (formData.telefone.trim()) {
+      const phoneCheck = validatePhone(formData.telefone, false);
+      if (!phoneCheck.valid) {
+        toast.error(phoneCheck.error || 'Telefone principal inválido.');
+        return;
+      }
+    }
+
+    // Validação Email se preenchido
+    if (formData.email.trim()) {
+      const emailCheck = validateEmail(formData.email, false);
+      if (!emailCheck.valid) {
+        toast.error(emailCheck.error || 'E-mail do fornecedor inválido.');
+        return;
+      }
+    }
+
+    // Validar contatos
+    const contatosValidados: ContatoFornecedor[] = [];
+    for (let i = 0; i < contatos.length; i++) {
+      const c = contatos[i];
+      if (c.nome?.trim()) {
+        if (c.telefone?.trim()) {
+          const cPhoneCheck = validatePhone(c.telefone, false);
+          if (!cPhoneCheck.valid) {
+            toast.error(`Contato "${c.nome}": ${cPhoneCheck.error}`);
+            return;
+          }
+        }
+        if (c.email?.trim()) {
+          const cEmailCheck = validateEmail(c.email, false);
+          if (!cEmailCheck.valid) {
+            toast.error(`Contato "${c.nome}": ${cEmailCheck.error}`);
+            return;
+          }
+        }
+        contatosValidados.push({
+          id: c.id || crypto.randomUUID(),
+          nome: c.nome.trim(),
+          cargo: c.cargo || 'Vendedor',
+          telefone: c.telefone?.trim() ? normalizePhone(c.telefone) : undefined,
+          email: c.email?.trim() ? normalizeEmail(c.email) : undefined,
+          mostrarAtalho: !!c.mostrarAtalho
+        });
+      }
+    }
+
+    onSave({ 
+      ...formData,
+      nome: formData.nome.trim(),
+      cnpj: formData.cnpj.trim() ? normalizeCNPJ(formData.cnpj) : undefined,
+      telefone: formData.telefone.trim() ? normalizePhone(formData.telefone) : undefined,
+      email: formData.email.trim() ? normalizeEmail(formData.email) : undefined,
+      contatos: contatosValidados 
+    });
   };
 
   return (
@@ -101,17 +175,20 @@ export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModal
                 <label className="text-[10px] font-black text-muted-foreground uppercase">CNPJ</label>
                 <input 
                   value={formData.cnpj} 
-                  onChange={e => setFormData({...formData, cnpj: e.target.value})}
+                  onChange={e => setFormData({...formData, cnpj: maskCNPJ(e.target.value)})}
                   placeholder="00.000.000/0000-00"
                   className="w-full px-4 py-2.5 bg-secondary border border-border rounded-xl text-sm font-mono focus:ring-2 focus:ring-primary/50 outline-none"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[10px] font-black text-muted-foreground uppercase">Telefone Principal</label>
+                <label className="text-[10px] font-black text-muted-foreground uppercase flex items-center justify-between">
+                  <span>Telefone Principal</span>
+                  <span className="text-[9px] font-mono">+55 (XX) XXXXX-XXXX</span>
+                </label>
                 <input 
                   value={formData.telefone} 
-                  onChange={e => setFormData({...formData, telefone: e.target.value})}
-                  placeholder="(00) 0000-0000"
+                  onChange={e => setFormData({...formData, telefone: maskPhone(e.target.value)})}
+                  placeholder="+55 (00) 00000-0000"
                   className="w-full px-4 py-2.5 bg-secondary border border-border rounded-xl text-sm font-mono focus:ring-2 focus:ring-primary/50 outline-none"
                 />
               </div>
@@ -226,8 +303,8 @@ export function FornecedorModal({ fornecedor, onSave, onClose }: FornecedorModal
                         <Phone className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground" />
                         <input 
                           value={contato.telefone} 
-                          onChange={e => updateContato(contato.id!, 'telefone', e.target.value)}
-                          placeholder="(00) 00000-0000"
+                          onChange={e => updateContato(contato.id!, 'telefone', maskPhone(e.target.value))}
+                          placeholder="+55 (00) 00000-0000"
                           className="w-full pl-8 pr-3 py-1.5 bg-card border border-border rounded-lg text-xs font-mono focus:ring-1 focus:ring-primary/50 outline-none"
                         />
                       </div>

@@ -6,14 +6,14 @@ import {
   Trash2, CheckCircle2, ArrowRight, Percent, Calendar, FileText, X,
   ShieldCheck, Package, Eye, Edit, Pencil, Printer, Sliders, MessageCircle,
   CreditCard, FileCode, Check, DollarSign, Image as ImageIcon, Send,
-  Trophy, Bot, Sparkles, Zap, TrendingDown, FileSpreadsheet, Upload, MousePointer, UserPlus
+  Trophy, Bot, Sparkles, Zap, TrendingDown, FileSpreadsheet, Upload, MousePointer, UserPlus, History
 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { toast } from 'sonner';
 import type { OrdemServico, ItemOS, TipoItem, Fornecedor, Produto, StatusPeca, Servico } from '@/types/mecanicaflow';
 import { ProposalDocument } from '@/components/checkin/ProposalDocument';
 import { ServicoKitModal } from '@/components/checkin/ServicoKitModal';
-import { findHistoricalPrice, estimateMarketPriceWithCarlos, type MarketEstimateResult } from '@/utils/pricingEngine';
+import { findHistoricalPrice, estimateMarketPriceWithCarlos, findLatestStockPurchasePrice, type MarketEstimateResult } from '@/utils/pricingEngine';
 import { getKitPecasParaServico, cadastrarPecasComCarlosIA } from '@/utils/serviceKitEngine';
 import { formatOSNumber } from '@/utils/osNumber';
 
@@ -176,6 +176,10 @@ export function OSCotacaoTab({
 
     return merged;
   }, [data.fornecedores]);
+
+  // Estado do Botão Histórico (Analisar no estoque o último valor de compra)
+  const [historicoEstoqueAtivo, setHistoricoEstoqueAtivo] = useState(false);
+  const [celulasPreenchidasPeloHistorico, setCelulasPreenchidasPeloHistorico] = useState<Array<{ itemId: string; fornId: string }>>([]);
 
   // Estado de fornecedores marcados/habilitados para o comparativo de cotações nesta OS
   const [fornecedoresMarcados, setFornecedoresMarcados] = useState<string[]>(() => {
@@ -391,7 +395,7 @@ export function OSCotacaoTab({
     const totaisPorFornecedor: Record<string, number> = {};
     fornecedoresCotação.forEach(f => {
       totaisPorFornecedor[f.id] = pecasAtivas.reduce((acc, p) => {
-        const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, p.valorCusto || 0, p.qualidade || '1ª Linha');
+        const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, 0, p.qualidade || '1ª Linha');
         const liq = getCustoLiquidoCell(cell);
         return acc + (liq * p.quantidade);
       }, 0);
@@ -413,9 +417,9 @@ export function OSCotacaoTab({
     pecasAtivas.forEach(p => {
       let menor: { fornId: string; fornNome: string; precoLiquido: number; cell: CotacaoItemFornecedor } | null = null;
       fornecedoresCotação.forEach(f => {
-        const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, p.valorCusto || 0, p.qualidade || '1ª Linha');
+        const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, 0, p.qualidade || '1ª Linha');
         const liq = getCustoLiquidoCell(cell);
-        if (!menor || liq < menor.precoLiquido) {
+        if (liq > 0 && (!menor || liq < menor.precoLiquido)) {
           menor = { fornId: f.id, fornNome: f.nome, precoLiquido: liq, cell };
         }
       });
@@ -502,37 +506,169 @@ export function OSCotacaoTab({
         const forn = fornecedoresCotação.find(f => f.id === fornId);
         if (forn) {
           const itemOS = pecaItens.find(i => i.id === itemId);
-          const cell = getCotacaoCell(cotacoesMatriz, itemId, forn.id, itemOS?.valorCusto || 0, itemOS?.qualidade || '1ª Linha');
+          const cell = getCotacaoCell(cotacoesMatriz, itemId, forn.id, 0, itemOS?.qualidade || '1ª Linha');
+          if (cell.precoCusto > 0) {
+            return { fornId: forn.id, fornNome: forn.nome, cell };
+          }
+        }
+      }
+    }
+
+    if (estrategiaCotacao === 'melhor_total' && analiseMatriz.campeaoGeral && analiseMatriz.campeaoGeral.total > 0) {
+      const fornId = analiseMatriz.campeaoGeral.id;
+      const forn = fornecedoresCotação.find(f => f.id === fornId);
+      if (forn) {
+        const itemOS = pecaItens.find(i => i.id === itemId);
+        const cell = getCotacaoCell(cotacoesMatriz, itemId, forn.id, 0, itemOS?.qualidade || '1ª Linha');
+        if (cell.precoCusto > 0) {
           return { fornId: forn.id, fornNome: forn.nome, cell };
         }
       }
     }
 
-    if (estrategiaCotacao === 'melhor_total' && analiseMatriz.campeaoGeral) {
-      const fornId = analiseMatriz.campeaoGeral.id;
-      const forn = fornecedoresCotação.find(f => f.id === fornId);
-      if (forn) {
-        const itemOS = pecaItens.find(i => i.id === itemId);
-        const cell = getCotacaoCell(cotacoesMatriz, itemId, forn.id, itemOS?.valorCusto || 0, itemOS?.qualidade || '1ª Linha');
-        return { fornId: forn.id, fornNome: forn.nome, cell };
-      }
-    }
-
-    // Default: Rateio
+    // Default: Rateio (somente se houver cotação válida com preço > 0)
     const menor = analiseMatriz.menorPrecoPorItem[itemId];
-    if (menor) {
+    if (menor && menor.precoLiquido > 0) {
       return { fornId: menor.fornId, fornNome: menor.fornNome, cell: menor.cell };
     }
 
-    // Fallback
-    const firstForn = fornecedoresCotação[0];
-    if (firstForn) {
-      const itemOS = pecaItens.find(i => i.id === itemId);
-      const cell = getCotacaoCell(cotacoesMatriz, itemId, firstForn.id, itemOS?.valorCusto || 0, itemOS?.qualidade || '1ª Linha');
-      return { fornId: firstForn.id, fornNome: firstForn.nome, cell };
-    }
-
+    // Sem vencedor enquanto todas as cotações estiverem zeradas
     return null;
+  };
+
+  // Função para Alternar o Histórico de Compras do Estoque
+  const handleToggleHistoricoEstoque = () => {
+    if (historicoEstoqueAtivo) {
+      // DESABILITAR: Reverter células preenchidas pelo histórico para 0 (zeradas)
+      setHistoricoEstoqueAtivo(false);
+
+      setCotacoesMatriz(prev => {
+        const next = { ...prev };
+        celulasPreenchidasPeloHistorico.forEach(({ itemId, fornId }) => {
+          if (next[itemId]?.[fornId]) {
+            next[itemId] = {
+              ...next[itemId],
+              [fornId]: {
+                ...next[itemId][fornId],
+                precoCusto: 0,
+                desconto: 0,
+              }
+            };
+          }
+        });
+        return next;
+      });
+
+      if (selectedOS.cotacoesFornecedores) {
+        const updated = selectedOS.cotacoesFornecedores.map(c => {
+          const wasFilled = celulasPreenchidasPeloHistorico.some(
+            item => item.itemId === c.itemOSId && item.fornId === c.fornecedorId
+          );
+          if (wasFilled) {
+            return { ...c, precoCusto: 0, desconto: 0 };
+          }
+          return c;
+        });
+        handleUpdateOS(selectedOS.id, { cotacoesFornecedores: updated });
+      }
+
+      setCelulasPreenchidasPeloHistorico([]);
+      toast.info("Histórico de estoque desativado. Peças mantidas zeradas para cotação manual ou anexo de orçamento.");
+    } else {
+      // HABILITAR: Analisar no estoque qual foi o último valor de compra desse produto
+      const pecasAtivas = pecaItens.filter(p => !p.desmarcado);
+      if (pecasAtivas.length === 0) {
+        toast.warning("Nenhuma peça ativa na OS para analisar histórico de compra.");
+        return;
+      }
+
+      let preenchidasCount = 0;
+      const novasCelulas: Array<{ itemId: string; fornId: string }> = [];
+      const fornecedoresParaAdicionar = new Set<string>();
+
+      // Se não há nenhum fornecedor na planilha, habilita os padrões
+      if (fornecedoresMarcados.length === 0 && listaAutopeças.length > 0) {
+        listaAutopeças.slice(0, 3).forEach(f => fornecedoresParaAdicionar.add(f.id));
+      }
+
+      pecasAtivas.forEach(p => {
+        const hist = findLatestStockPurchasePrice(data, p.descricao, p.produtoId);
+        if (hist && hist.valorCompra > 0 && hist.fornecedorId) {
+          if (!fornecedoresMarcados.includes(hist.fornecedorId)) {
+            fornecedoresParaAdicionar.add(hist.fornecedorId);
+          }
+        }
+      });
+
+      if (fornecedoresParaAdicionar.size > 0) {
+        setFornecedoresMarcados(prev => Array.from(new Set([...prev, ...Array.from(fornecedoresParaAdicionar)])));
+      }
+
+      setCotacoesMatriz(prev => {
+        const next = { ...prev };
+        const currentCotacoes = [...(selectedOS.cotacoesFornecedores || [])];
+
+        pecasAtivas.forEach(p => {
+          const hist = findLatestStockPurchasePrice(data, p.descricao, p.produtoId);
+          if (hist && hist.valorCompra > 0) {
+            // Se o histórico encontrou o fornecedor que vendeu, usa ele; senão usa o primeiro da lista
+            let targetFornId = hist.fornecedorId;
+            if (!targetFornId || !fornecedoresCotação.some(f => f.id === targetFornId)) {
+              targetFornId = fornecedoresCotação[0]?.id || (listaAutopeças[0]?.id);
+            }
+
+            if (targetFornId) {
+              if (!next[p.id]) next[p.id] = {};
+              const cellPrev = next[p.id][targetFornId];
+
+              // Só substitui se a célula estava zerada
+              if (!cellPrev || cellPrev.precoCusto === 0) {
+                next[p.id] = {
+                  ...next[p.id],
+                  [targetFornId]: {
+                    precoCusto: hist.valorCompra,
+                    desconto: 0,
+                    tipoDesconto: 'porcentagem',
+                    qualidade: p.qualidade || '1ª Linha'
+                  }
+                };
+                novasCelulas.push({ itemId: p.id, fornId: targetFornId });
+                preenchidasCount++;
+
+                const idx = currentCotacoes.findIndex(c => c.itemOSId === p.id && c.fornecedorId === targetFornId);
+                const fornObj = listaAutopeças.find(f => f.id === targetFornId) || customSuppliers.find(f => f.id === targetFornId);
+                if (idx >= 0) {
+                  currentCotacoes[idx] = {
+                    ...currentCotacoes[idx],
+                    precoCusto: hist.valorCompra,
+                  };
+                } else {
+                  currentCotacoes.push({
+                    id: crypto.randomUUID(),
+                    itemOSId: p.id,
+                    fornecedorId: targetFornId,
+                    fornecedorNome: fornObj?.nome || 'Fornecedor',
+                    precoCusto: hist.valorCompra,
+                  });
+                }
+              }
+            }
+          }
+        });
+
+        handleUpdateOS(selectedOS.id, { cotacoesFornecedores: currentCotacoes });
+        return next;
+      });
+
+      setHistoricoEstoqueAtivo(true);
+      setCelulasPreenchidasPeloHistorico(novasCelulas);
+
+      if (preenchidasCount > 0) {
+        toast.success(`Histórico de estoque ativado! ${preenchidasCount} peça(s) preenchidas com o último valor de compra registrado.`);
+      } else {
+        toast.info("Nenhum histórico anterior de compras encontrado no estoque para estas peças. Permanece zerado.");
+      }
+    }
   };
 
   const handleAplicarCotacaoSelecionadaNoOrcamento = () => {
@@ -2109,6 +2245,32 @@ export function OSCotacaoTab({
               <UserPlus className="w-4 h-4" /> + Fornecedor
             </button>
 
+            {/* Botão Histórico ao lado de Fornecedores */}
+            <button
+              type="button"
+              onClick={handleToggleHistoricoEstoque}
+              className={`flex-1 md:flex-none px-3.5 py-2.5 rounded-xl text-xs font-black uppercase transition-all flex items-center justify-center gap-2 whitespace-nowrap border cursor-pointer ${
+                historicoEstoqueAtivo
+                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 border-amber-500 shadow-md shadow-amber-500/25 ring-2 ring-amber-400/40 font-black'
+                  : 'bg-secondary/60 hover:bg-secondary text-muted-foreground border-border/80'
+              }`}
+              title={
+                historicoEstoqueAtivo
+                  ? 'Histórico de Estoque: HABILITADO. Clique para desabilitar e manter os valores zerados.'
+                  : 'Histórico de Estoque: DESABILITADO. Clique para analisar no estoque o último valor de compra desse produto e preencher as peças.'
+              }
+            >
+              <History className={`w-4 h-4 ${historicoEstoqueAtivo ? 'text-slate-950 stroke-[2.5]' : 'text-muted-foreground'}`} />
+              <span>Histórico</span>
+              <span className={`text-[9px] px-1.5 py-0.5 rounded font-black tracking-wider uppercase ${
+                historicoEstoqueAtivo
+                  ? 'bg-slate-950/20 text-slate-950'
+                  : 'bg-background/80 text-muted-foreground border border-border/60'
+              }`}>
+                {historicoEstoqueAtivo ? 'Habilitado' : 'Desabilitado'}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowUploadDocModal(true)}
@@ -2333,7 +2495,7 @@ export function OSCotacaoTab({
 
                   // Cálculos de comparação de preços do item entre fornecedores
                   const itemQuotes = fornecedoresCotação.map(f => {
-                    const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, p.valorCusto || 0, p.qualidade || '1ª Linha');
+                    const cell = getCotacaoCell(cotacoesMatriz, p.id, f.id, 0, p.qualidade || '1ª Linha');
                     const liq = getCustoLiquidoCell(cell);
                     const bruto = Number(cell.precoCusto) || 0;
                     return { fornId: f.id, cell, liq, bruto };
@@ -2346,8 +2508,8 @@ export function OSCotacaoTab({
                     <tr key={p.id} className="hover:bg-secondary/20 transition-colors">
                       <td className="p-3.5 font-bold text-foreground uppercase">
                         <div>{p.descricao}</div>
-                        <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
-                          Tipo atual: <span className="font-semibold text-primary">{p.qualidade || '1ª Linha'}</span>
+                        <div className="text-[10px] font-normal text-muted-foreground mt-0.5 flex items-center gap-2">
+                          <span>Tipo: <span className="font-semibold text-primary">{p.qualidade || '1ª Linha'}</span></span>
                         </div>
                       </td>
 
@@ -2359,31 +2521,28 @@ export function OSCotacaoTab({
                         const q = itemQuotes.find(item => item.fornId === f.id)!;
                         const cell = q.cell;
                         const custoLiq = q.liq;
-                        const isWinner = winner?.fornId === f.id;
                         const isZerado = q.bruto === 0 || custoLiq === 0;
+                        const isWinner = !isZerado && winner?.fornId === f.id && custoLiq > 0;
                         const isMaisCaro = !isZerado && !isWinner && validPrices.length > 1 && custoLiq === maxPrice;
+                        const isFromHistorico = historicoEstoqueAtivo && celulasPreenchidasPeloHistorico.some(c => c.itemId === p.id && c.fornId === f.id);
 
                         // Estilos de Cor Conforme Especificado:
-                        // 1. SELECIONADO = VERDE
-                        // 2. ZERADO = VERMELHO
+                        // 1. SELECIONADO / VENCEDOR COM VALOR = VERDE
+                        // 2. ZERADO = NEUTRO / PONTILHADO (Aguardando cotação)
                         // 3. MAIS CARO = AMARELO
-                        // 4. RESTO = PRETO / NEUTRO
+                        // 4. RESTO = CARD PADRÃO
                         let cellClass = "bg-card border border-border/80 text-foreground hover:border-primary/50";
                         let btnClass = "bg-secondary/80 text-foreground border-border/80 hover:bg-primary/10";
-                        let statusBadgeText = `R$ ${custoLiq.toFixed(2)}`;
 
                         if (isWinner) {
                           cellClass = "bg-emerald-500/15 border-2 border-emerald-500 text-emerald-950 dark:text-emerald-200 shadow-xs";
                           btnClass = "bg-emerald-600 text-white border-emerald-600 font-black shadow-xs";
-                          statusBadgeText = `✓ R$ ${custoLiq.toFixed(2)}`;
                         } else if (isZerado) {
-                          cellClass = "bg-rose-500/10 border-2 border-rose-500/60 text-rose-800 dark:text-rose-300";
-                          btnClass = "bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 font-bold";
-                          statusBadgeText = "R$ 0,00";
+                          cellClass = "bg-secondary/20 border border-dashed border-border/80 text-muted-foreground hover:border-primary/50";
+                          btnClass = "bg-secondary/60 text-muted-foreground border-border/60 font-medium";
                         } else if (isMaisCaro) {
                           cellClass = "bg-amber-500/15 border-2 border-amber-500/80 text-amber-950 dark:text-amber-200 font-bold";
                           btnClass = "bg-amber-500/25 text-amber-800 dark:text-amber-200 border-amber-500/50 font-bold";
-                          statusBadgeText = `R$ ${custoLiq.toFixed(2)}`;
                         }
 
                         return (
@@ -2441,6 +2600,12 @@ export function OSCotacaoTab({
                                   R$ {custoLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </div>
                               </div>
+
+                              {isFromHistorico && (
+                                <div className="w-full flex items-center justify-center gap-1 text-[9px] font-black text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded py-0.5">
+                                  <History className="w-2.5 h-2.5" /> Última Compra Estoque
+                                </div>
+                              )}
 
                               {/* Bottom Selector & Quality row */}
                               <div className="pt-2 border-t border-dashed border-muted-foreground/20 w-full flex items-center justify-between gap-1 text-[10px]">
@@ -3240,8 +3405,21 @@ export function OSCotacaoTab({
                               : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
                           }`}
                         >
+                          {p.imageUrl && (
+                            <img
+                              src={p.imageUrl}
+                              alt=""
+                              className="w-4 h-4 rounded-md object-cover shrink-0"
+                              referrerPolicy="no-referrer"
+                            />
+                          )}
                           <span>{p.nome}</span>
                           <span className="text-[10px] text-muted-foreground font-mono">({p.quantidade}x)</span>
+                          {p.grupoSugerido && (
+                            <span className="text-[9px] px-1 py-0.2 rounded bg-secondary text-foreground/80 font-semibold">
+                              {p.grupoSugerido.split(' / ')[0]}
+                            </span>
+                          )}
                           {p.cadastradoNoEstoque ? (
                             <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-black">✓ Estoque</span>
                           ) : (
@@ -3257,14 +3435,14 @@ export function OSCotacaoTab({
                         <div className="flex items-start gap-2.5">
                           <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
                           <div className="space-y-1 flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-black text-foreground">Carlos IA — Catálogo Automático</span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-black text-foreground">Carlos IA — Cadastro Completo Ideal</span>
                               <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-600 dark:text-purple-400 font-bold uppercase">
                                 {naoCadastradas.length} pendente(s)
                               </span>
                             </div>
                             <p className="text-[11px] text-muted-foreground leading-relaxed">
-                              Busquei no catálogo de produtos e <strong className="text-foreground">{naoCadastradas.length} peça(s)</strong> deste serviço não constam no seu cadastro. Deseja que eu cadastre nos produtos automaticamente?
+                              {naoCadastradas.length === 1 ? 'Esta peça não consta' : 'Estas peças não constam'} no catálogo. Posso cadastrar com <strong>foto, marca 1ª linha, código/SKU e valores de histórico ou mercado</strong> automaticamente?
                             </p>
                           </div>
                           <button
@@ -3276,14 +3454,19 @@ export function OSCotacaoTab({
                                   quantidade: p.quantidade,
                                   precoVenda: p.precoUnitarioEstimado,
                                   precoCusto: p.precoCustoEstimado,
-                                  categoria: p.categoriaSugerida || 'Peças & Insumos',
-                                  unidade: p.unidadeSugerida || 'UN'
+                                  categoria: p.categoriaSugerida,
+                                  unidade: p.unidadeSugerida,
+                                  imageUrl: p.imageUrl,
+                                  sku: p.sku,
+                                  grupo: p.grupoSugerido,
+                                  oem: p.oemSugerido
                                 })),
                                 servCadastrado?.id || novoServicoNome.trim(),
                                 data,
-                                setData
+                                setData,
+                                carro
                               );
-                              toast.success(`Carlos IA: ${naoCadastradas.length} peça(s) cadastradas no estoque de produtos com sucesso!`);
+                              toast.success(`Carlos IA cadastrou ${naoCadastradas.length} peça(s) no estoque com foto, marca e dados completos!`);
                             }}
                             className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm shrink-0 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                           >

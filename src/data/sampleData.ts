@@ -349,16 +349,16 @@ export const initialData: MecanicaflowData = {
   oportunidades: [],
   ordensServico: [],
   fornecedores: [
-    { id: 'forn-1', nome: 'VR BRUNO', telefone: '24993336010', segmento: 'Autopeças', limiteCrediario: 15000 },
-    { id: 'forn-2', nome: 'ENERGY VITOR', telefone: '21995759920', segmento: 'Autopeças', limiteCrediario: 10000 },
-    { id: 'forn-3', nome: 'Nafil Tom', telefone: '24999983956', segmento: 'Autopeças', limiteCrediario: 8000 },
-    { id: 'forn-4', nome: 'ROTATIVO ITALO', telefone: '24998572465', segmento: 'Autopeças', limiteCrediario: 12000 }
+    { id: 'forn-1', nome: 'VR BRUNO', telefone: '+55 (24) 99333-6010', segmento: 'Autopeças', limiteCrediario: 15000 },
+    { id: 'forn-2', nome: 'ENERGY VITOR', telefone: '+55 (21) 99575-9920', segmento: 'Autopeças', limiteCrediario: 10000 },
+    { id: 'forn-3', nome: 'Nafil Tom', telefone: '+55 (24) 99998-3956', segmento: 'Autopeças', limiteCrediario: 8000 },
+    { id: 'forn-4', nome: 'ROTATIVO ITALO', telefone: '+55 (24) 99857-2465', segmento: 'Autopeças', limiteCrediario: 12000 }
   ],
   favorecidos: [
     { 
       id: 'fav-1', 
       nome: 'SAAE', 
-      telefone: '2433230000', 
+      telefone: '+55 (24) 3323-0000', 
       categoria: 'Água e Esgoto', 
       produtosServicos: ['Água', 'Conta de Água', 'Taxa de Esgoto', 'SAAE'],
       categoriaPadraoId: '3.1.04',
@@ -368,7 +368,7 @@ export const initialData: MecanicaflowData = {
     { 
       id: 'fav-2', 
       nome: 'Light', 
-      telefone: '08000210196', 
+      telefone: '+55 (21) 3211-0196', 
       categoria: 'Energia Elétrica', 
       produtosServicos: ['Energia Elétrica', 'Conta de Luz', 'Luz', 'Light'],
       categoriaPadraoId: '3.1.05',
@@ -378,7 +378,7 @@ export const initialData: MecanicaflowData = {
     { 
       id: 'fav-3', 
       nome: 'Zamix', 
-      telefone: '2433408000', 
+      telefone: '+55 (24) 3340-8000', 
       categoria: 'Internet / Telefonia', 
       produtosServicos: ['Internet', 'Fibra Óptica', 'Telefonia', 'Zamix'],
       categoriaPadraoId: '3.1.06',
@@ -388,7 +388,7 @@ export const initialData: MecanicaflowData = {
     { 
       id: 'fav-4', 
       nome: 'Bom Sabor', 
-      telefone: '24999990000', 
+      telefone: '+55 (24) 99999-0000', 
       categoria: 'Padaria / Alimentação', 
       produtosServicos: ['Padaria', 'Café', 'Lanches', 'Alimentação', 'Café da Manhã'],
       categoriaPadraoId: '3.1.08',
@@ -400,7 +400,7 @@ export const initialData: MecanicaflowData = {
     { 
       id: 'fav-1', 
       nome: 'SAAE', 
-      telefone: '2433230000', 
+      telefone: '+55 (24) 3323-0000', 
       categoria: 'Água e Esgoto', 
       produtosServicos: ['Água', 'Conta de Água', 'Taxa de Esgoto', 'SAAE'],
       categoriaPadraoId: '3.1.04',
@@ -410,7 +410,7 @@ export const initialData: MecanicaflowData = {
     { 
       id: 'fav-2', 
       nome: 'Light', 
-      telefone: '08000210196', 
+      telefone: '+55 (21) 3211-0196', 
       categoria: 'Energia Elétrica', 
       produtosServicos: ['Energia Elétrica', 'Conta de Luz', 'Luz', 'Light'],
       categoriaPadraoId: '3.1.05',
@@ -420,7 +420,7 @@ export const initialData: MecanicaflowData = {
     { 
       id: 'fav-3', 
       nome: 'Zamix', 
-      telefone: '2433408000', 
+      telefone: '+55 (24) 3340-8000', 
       categoria: 'Internet / Telefonia', 
       produtosServicos: ['Internet', 'Fibra Óptica', 'Telefonia', 'Zamix'],
       categoriaPadraoId: '3.1.06',
@@ -430,7 +430,7 @@ export const initialData: MecanicaflowData = {
     { 
       id: 'fav-4', 
       nome: 'Bom Sabor', 
-      telefone: '24999990000', 
+      telefone: '+55 (24) 99999-0000', 
       categoria: 'Padaria / Alimentação', 
       produtosServicos: ['Padaria', 'Café', 'Lanches', 'Alimentação', 'Café da Manhã'],
       categoriaPadraoId: '3.1.08',
@@ -505,12 +505,12 @@ export const initialData: MecanicaflowData = {
   oficinaConfig: {
     nome: 'MAZINHO CAR SERVICE',
     cnpj: '07.045.964/0001-03',
-    cep: '27.333-262',
+    cep: '27333-262',
     email: 'juliano.action@gmail.com',
     ddd: '24',
-    celular: '9 9989-0127',
-    telefone: '(24) 99989-0127',
-    whatsapp: '24999890127',
+    celular: '+55 (24) 99989-0127',
+    telefone: '+55 (24) 99989-0127',
+    whatsapp: '+55 (24) 99989-0127',
     endereco: 'Rua João Alvarenga',
     numero: '612',
     complemento: 'Cajueiro',

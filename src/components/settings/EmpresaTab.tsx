@@ -12,6 +12,7 @@ import { MotorPrecificacaoTab } from '@/components/settings/MotorPrecificacaoTab
 import { UsuarioModal } from '@/components/settings/UsuarioModal';
 import { RHControlSubTab } from '@/components/settings/RHControlSubTab';
 import type { OficinaConfig, Usuario } from '@/types/mecanicaflow';
+import { maskCNPJ, maskCEP, maskPhone, normalizePhone } from '@/utils/dataStandardizationEngine';
 
 interface EmpresaTabProps {
   form: OficinaConfig;
@@ -179,7 +180,7 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">CPF/CNPJ*</label>
                   <input 
                     value={form.cnpj || ''} 
-                    onChange={e => setForm({...form, cnpj: e.target.value})} 
+                    onChange={e => setForm({...form, cnpj: maskCNPJ(e.target.value)})} 
                     className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-foreground focus:ring-2 ring-primary/20 outline-none" 
                     placeholder="07.045.964/0001-03" 
                   />
@@ -189,9 +190,9 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">CEP da Empresa*</label>
                   <input 
                     value={form.cep || ''} 
-                    onChange={e => setForm({...form, cep: e.target.value})} 
+                    onChange={e => setForm({...form, cep: maskCEP(e.target.value)})} 
                     className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-mono text-foreground focus:ring-2 ring-primary/20 outline-none" 
-                    placeholder="27.333-262" 
+                    placeholder="27333-262" 
                   />
                 </div>
               </div>
@@ -215,14 +216,12 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">DDD</label>
                   <input 
                     value={form.ddd || ''} 
+                    maxLength={2}
                     onChange={e => {
-                      const newDdd = e.target.value;
-                      const cel = form.celular || '';
+                      const newDdd = e.target.value.replace(/\D/g, '');
                       setForm({
                         ...form, 
-                        ddd: newDdd,
-                        telefone: `(${newDdd}) ${cel}`,
-                        whatsapp: `${newDdd}${cel}`.replace(/\D/g, '')
+                        ddd: newDdd
                       });
                     }} 
                     className="w-full bg-secondary/50 border border-border rounded-xl px-3.5 py-2.5 text-xs font-mono text-center font-bold text-foreground focus:ring-2 ring-primary/20 outline-none" 
@@ -237,17 +236,16 @@ export function EmpresaTab({ form, setForm, onSave }: EmpresaTabProps) {
                     <input 
                       value={form.celular || ''} 
                       onChange={e => {
-                        const newCel = e.target.value;
-                        const ddd = form.ddd || '24';
+                        const masked = maskPhone(e.target.value);
                         setForm({
                           ...form, 
-                          celular: newCel,
-                          telefone: `(${ddd}) ${newCel}`,
-                          whatsapp: `${ddd}${newCel}`.replace(/\D/g, '')
+                          celular: masked,
+                          telefone: masked,
+                          whatsapp: masked.replace(/\D/g, '')
                         });
                       }} 
                       className="w-full pl-10 pr-3.5 py-2.5 bg-secondary/50 border border-border rounded-xl text-xs font-mono font-bold text-foreground focus:ring-2 ring-primary/20 outline-none" 
-                      placeholder="9 9989-0127" 
+                      placeholder="+55 (24) 99989-0127" 
                     />
                   </div>
                 </div>

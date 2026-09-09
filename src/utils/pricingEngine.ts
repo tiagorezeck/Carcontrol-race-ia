@@ -520,3 +520,184 @@ export async function estimateServiceLaborWithCarlos(
   };
 }
 
+export interface InfoUltimoValorCompraEstoque {
+  valorCompra: number;
+  fornecedorId?: string;
+  fornecedorNome?: string;
+  dataCompra?: string;
+  origem: 'compra_estoque' | 'pedido_compra' | 'cadastro_produto' | 'historico_peca' | 'historico_os';
+  produtoNome?: string;
+  detalhe?: string;
+}
+
+/**
+ * Analisa o estoque e históricos de compras da oficina para identificar
+ * qual foi o último valor de compra real de um produto/peça.
+ */
+export function findLatestStockPurchasePrice(
+  data: MecanicaflowData,
+  itemDescricao: string,
+  produtoId?: string
+): InfoUltimoValorCompraEstoque | null {
+  if (!itemDescricao && !produtoId) return null;
+
+  const normItemDesc = normalizeString(itemDescricao || '');
+  const keywords = normItemDesc.split(/\s+/).filter(w => w.length >= 3);
+
+  // 1. Procurar produto no catálogo de estoque
+  const produtos = data.produtos || [];
+  let matchingProd = produtoId ? produtos.find(p => p.id === produtoId) : null;
+  if (!matchingProd && normItemDesc) {
+    matchingProd = produtos.find(p => {
+      const normNome = normalizeString(p.nome || '');
+      if (normNome === normItemDesc) return true;
+      if (p.codigo && normItemDesc.includes(p.codigo.toLowerCase())) return true;
+      if (p.sku && normItemDesc.includes(p.sku.toLowerCase())) return true;
+      return false;
+    });
+  }
+  if (!matchingProd && keywords.length >= 2) {
+    matchingProd = produtos.find(p => {
+      const normNome = normalizeString(p.nome || '');
+      const matches = keywords.filter(kw => normNome.includes(kw)).length;
+      return matches >= Math.min(2, keywords.length);
+    });
+  }
+
+  // 2. Verificar Compras registradas no Estoque (data.compras)
+  const compras = data.compras || [];
+  if (matchingProd) {
+    const comprasDoProduto: Array<{ custo: number; dataCompra: string; fornecedorId?: string }> = [];
+    compras.forEach(c => {
+      const it = (c.itens || []).find(item => item.produtoId === matchingProd!.id);
+      if (it && it.custo > 0) {
+        comprasDoProduto.push({
+          custo: it.custo,
+          dataCompra: c.dataCompra,
+          fornecedorId: c.fornecedorId,
+        });
+      }
+    });
+
+    if (comprasDoProduto.length > 0) {
+      comprasDoProduto.sort((a, b) => new Date(b.dataCompra).getTime() - new Date(a.dataCompra).getTime());
+      const lastCompra = comprasDoProduto[0];
+      const forn = (data.fornecedores || []).find(f => f.id === lastCompra.fornecedorId);
+      return {
+        valorCompra: lastCompra.custo,
+        fornecedorId: lastCompra.fornecedorId,
+        fornecedorNome: forn?.nome,
+        dataCompra: lastCompra.dataCompra,
+        origem: 'compra_estoque',
+        produtoNome: matchingProd.nome,
+        detalhe: `Última compra de estoque em ${new Date(lastCompra.dataCompra).toLocaleDateString('pt-BR')}`
+      };
+    }
+  }
+
+  // 3. Verificar Pedidos de Compra (data.pedidosCompra)
+  const pedidos = data.pedidosCompra || [];
+  const pedidosComItem: Array<{ custo: number; dataPedido: string; fornecedorId?: string }> = [];
+  pedidos.forEach(p => {
+    (p.itens || []).forEach(it => {
+      const isMatch = (matchingProd && it.produtoId === matchingProd.id) ||
+        (normItemDesc && normalizeString(it.descricao || '') === normItemDesc);
+      if (isMatch && it.valorCusto > 0) {
+        pedidosComItem.push({
+          custo: it.valorCusto,
+          dataPedido: p.dataPedido,
+          fornecedorId: p.fornecedorId,
+        });
+      }
+    });
+  });
+
+  if (pedidosComItem.length > 0) {
+    pedidosComItem.sort((a, b) => new Date(b.dataPedido).getTime() - new Date(a.dataPedido).getTime());
+    const lastPed = pedidosComItem[0];
+    const forn = (data.fornecedores || []).find(f => f.id === lastPed.fornecedorId);
+    return {
+      valorCompra: lastPed.custo,
+      fornecedorId: lastPed.fornecedorId,
+      fornecedorNome: forn?.nome,
+      dataCompra: lastPed.dataPedido,
+      origem: 'pedido_compra',
+      produtoNome: matchingProd?.nome || itemDescricao,
+      detalhe: `Último pedido de compra em ${new Date(lastPed.dataPedido).toLocaleDateString('pt-BR')}`
+    };
+  }
+
+  // 4. Se encontrou no cadastro de produtos e tem precoCusto > 0
+  if (matchingProd && matchingProd.precoCusto && matchingProd.precoCusto > 0) {
+    const forn = (data.fornecedores || []).find(f => f.id === matchingProd!.fornecedorId);
+    return {
+      valorCompra: matchingProd.precoCusto,
+      fornecedorId: matchingProd.fornecedorId,
+      fornecedorNome: forn?.nome,
+      origem: 'cadastro_produto',
+      produtoNome: matchingProd.nome,
+      detalhe: 'Custo de compra no cadastro de produtos'
+    };
+  }
+
+  // 5. Verificar data.historicoPrecosPecas (cotações e compras anteriores de fornecedores)
+  const historicoPecas = data.historicoPrecosPecas || [];
+  const matchesHist: Array<{ custo: number; data: string; fornecedorId?: string }> = [];
+  historicoPecas.forEach(h => {
+    const normH = normalizeString(h.descricao || '');
+    if ((normH === normItemDesc || (normH && normItemDesc.includes(normH))) && h.valorCusto > 0) {
+      matchesHist.push({
+        custo: h.valorCusto,
+        data: h.data,
+        fornecedorId: h.fornecedorId,
+      });
+    }
+  });
+
+  if (matchesHist.length > 0) {
+    matchesHist.sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime());
+    const lastH = matchesHist[0];
+    const forn = (data.fornecedores || []).find(f => f.id === lastH.fornecedorId);
+    return {
+      valorCompra: lastH.custo,
+      fornecedorId: lastH.fornecedorId,
+      fornecedorNome: forn?.nome,
+      dataCompra: lastH.data,
+      origem: 'historico_peca',
+      produtoNome: itemDescricao,
+      detalhe: `Histórico de compra anterior (${new Date(lastH.data).toLocaleDateString('pt-BR')})`
+    };
+  }
+
+  // 6. Verificar Ordens de Serviço Anteriores (onde a peça teve custo registrado)
+  const anterioresOS: Array<{ custo: number; data: string }> = [];
+  (data.ordensServico || []).forEach(os => {
+    (os.itens || []).forEach(it => {
+      if (it.tipo === 'peca' && !it.desmarcado && it.valorCusto && it.valorCusto > 0) {
+        const normDesc = normalizeString(it.descricao || '');
+        if (normDesc === normItemDesc) {
+          anterioresOS.push({
+            custo: it.valorCusto,
+            data: os.dataAbertura || os.dataEntrada || '',
+          });
+        }
+      }
+    });
+  });
+
+  if (anterioresOS.length > 0) {
+    anterioresOS.sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime());
+    const lastOS = anterioresOS[0];
+    return {
+      valorCompra: lastOS.custo,
+      dataCompra: lastOS.data,
+      origem: 'historico_os',
+      produtoNome: itemDescricao,
+      detalhe: 'Custo da última OS com esta peça'
+    };
+  }
+
+  return null;
+}
+
+
