@@ -439,10 +439,10 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           {/* Tarja Decorativa Superior */}
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-950 -mt-10 sm:-mt-10 print:hidden rounded-t-3xl"></div>
           
-          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6 pt-2">
+          <div className="flex flex-row items-start justify-between gap-6 pt-2">
             
             {/* Bloco Esquerdo: Identidade da Oficina */}
-            <div className="flex flex-col sm:flex-row items-stretch gap-5 flex-1">
+            <div className="flex flex-row items-start gap-4 sm:gap-5 flex-1 min-w-0">
               
               {/* Logo ou Emblema */}
               <div className="shrink-0 flex items-center justify-center">
@@ -510,16 +510,16 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
             </div>
 
             {/* Bloco Direito: Identificação do Documento (Proposta) */}
-            <div className="flex flex-col justify-between items-start md:items-end text-left md:text-right shrink-0 border-l-2 md:border-l-0 md:border-r-0 border-slate-950 pl-4 md:pl-0 pt-2 md:pt-0">
-              <div className="bg-slate-950 text-white px-3 py-1.5 rounded-lg mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider">ORÇAMENTO / PROPOSTA COMERCIAL</span>
+            <div className="flex flex-col items-end text-right shrink-0">
+              <div className="bg-slate-950 text-white px-3.5 py-1.5 rounded-full mb-2">
+                <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider">ORÇAMENTO / PROPOSTA COMERCIAL</span>
               </div>
               <div>
-                <h2 className="text-2xl font-black text-slate-950 tracking-tight leading-none">
+                <h2 className="text-2xl font-black text-slate-950 tracking-tight leading-none font-mono">
                   OS Nº {numeroOSFormatado}
                 </h2>
-                <div className="mt-1 flex items-center md:justify-end gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
+                <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-blue-600"></span>
                   <p className="text-[11px] font-black text-slate-700 uppercase tracking-wider">
                     Estágio: {statusOSFormatado}
                   </p>

@@ -394,10 +394,10 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
         {/* 1. CABEÇALHO COMPLETO TIMBRADO ("PAPEL TIMBRADO" PREMIUM) */}
         <div className="print-section pb-4 border-b-4 border-slate-950 bg-white relative">
           
-          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6">
+          <div className="flex flex-row items-start justify-between gap-6">
             
             {/* Bloco Esquerdo: Identidade da Oficina */}
-            <div className="flex flex-col sm:flex-row items-stretch gap-5 flex-1 text-left">
+            <div className="flex flex-row items-start gap-4 sm:gap-5 flex-1 min-w-0 text-left">
               
               {/* Logo ou Emblema */}
               <div className="shrink-0 flex items-center justify-center">
@@ -465,12 +465,12 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             </div>
 
             {/* Bloco Direito: Identificação do Documento (Finalização) */}
-            <div className="flex flex-col justify-between items-start md:items-end text-left md:text-right shrink-0 border-l-2 md:border-l-0 md:border-r-0 border-slate-950 pl-4 md:pl-0 pt-2 md:pt-0">
-              <div className="bg-slate-950 text-white px-3 py-1.5 rounded-lg mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider">TERMO DE RETIRADA & ENTREGA</span>
+            <div className="flex flex-col items-end text-right shrink-0">
+              <div className="bg-slate-950 text-white px-3.5 py-1.5 rounded-full mb-2">
+                <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider">TERMO DE RETIRADA & ENTREGA</span>
               </div>
-              <div className="space-y-1 text-left md:text-right">
-                <h2 className="text-2xl font-black text-slate-950 tracking-tight leading-none">
+              <div className="space-y-1 text-right">
+                <h2 className="text-2xl font-black text-slate-950 tracking-tight leading-none font-mono">
                   OS Nº {String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0')}
                 </h2>
                 <p className="text-[11px] text-slate-500 font-bold mt-1">
