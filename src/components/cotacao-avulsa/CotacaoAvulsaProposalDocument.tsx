@@ -290,22 +290,27 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
   const isAssinadoResponsavel = !!currentCA.assinaturaResponsavelUrl;
 
   return (
-    <div className="max-w-4xl mx-auto w-full space-y-6 animate-in fade-in duration-300">
+    <div className="max-w-4xl mx-auto w-full space-y-6 print:space-y-0 print:p-0 print:m-0 print:max-w-none animate-in fade-in duration-300">
       {/* Estilos Globais de Impressão A4 */}
       <style dangerouslySetInnerHTML={{ __html: `
         @media print {
           @page {
             size: A4 portrait;
-            margin: 12mm 12mm 12mm 12mm;
+            margin: 8mm 10mm 10mm 10mm;
           }
-          body {
-            background-color: white !important;
-            color: black !important;
+          html, body {
+            background-color: #ffffff !important;
+            background: #ffffff !important;
+            color: #000000 !important;
             font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
-          .no-print, header, nav, aside, footer {
+          .print-break-avoid, .print-section {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+          }
+          .no-print, [data-print-hide="true"], header, nav, aside, footer, .sticky {
             display: none !important;
           }
           .print-container {
@@ -313,9 +318,26 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
             max-width: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
-            background: white !important;
+            background: #ffffff !important;
             box-shadow: none !important;
             border: none !important;
+            border-radius: 0 !important;
+          }
+          .print-page-footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 9px;
+            color: #64748b;
+            border-top: 1px solid #cbd5e1;
+            padding-top: 4px;
+            display: block !important;
+          }
+          .print-page-footer::after {
+            counter-increment: page;
+            content: "Proposta Comercial " attr(data-os) "  |  Página " counter(page);
           }
         }
       `}} />
@@ -416,15 +438,18 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
         className="print-container bg-white text-slate-900 p-8 sm:p-12 shadow-2xl border border-slate-200 rounded-3xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
       >
         
+        {/* Rodapé impresso dinâmico */}
+        <div className="hidden print-page-footer" data-os={currentCA.codigo}></div>
+
         {/* 1. CABEÇALHO COMPLETO TIMBRADO ("PAPEL TIMBRADO" OFICIAL) */}
-        <div className="border-b-4 border-slate-950 pb-5 mb-5 relative">
+        <div className="print-section border-b-4 border-slate-950 pb-4 mb-4 relative">
           {/* Tarja Decorativa Superior */}
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-950 -mt-8 sm:-mt-12 print:hidden rounded-t-3xl"></div>
           
-          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6 pt-3">
+          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6 pt-2">
             
             {/* Bloco Esquerdo: Identidade da Oficina com Logo Oficial */}
-            <div className="flex flex-col sm:flex-row items-stretch gap-6 flex-1">
+            <div className="flex flex-col sm:flex-row items-stretch gap-5 flex-1">
               
               {/* Logo ou Emblema */}
               <div className="shrink-0 flex items-center justify-center">
@@ -432,12 +457,12 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
                   <img 
                     src={config.logoUrl} 
                     alt={config.nome || "Logo"} 
-                    className="h-28 w-auto max-w-[140px] object-contain rounded-lg"
+                    className="h-20 sm:h-24 w-auto max-w-[130px] object-contain rounded-lg"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-24 h-24 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
-                    <Wrench className="w-8 h-8 text-slate-800 mb-1" />
+                  <div className="w-20 h-20 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
+                    <Wrench className="w-7 h-7 text-slate-800 mb-1" />
                     <span className="text-[9px] font-black uppercase tracking-tight leading-none">{config.nome || 'OFICINA'}</span>
                     <span className="text-[7px] text-slate-500 uppercase font-bold tracking-widest mt-0.5">Premium Service</span>
                   </div>
@@ -445,12 +470,12 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
               </div>
 
               {/* Detalhes da Empresa */}
-              <div className="space-y-1.5 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
-                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1.5">
+              <div className="space-y-1 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
+                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1">
                   {config.nome || 'MAZINHO CAR SERVICE'}
                 </h1>
                 
-                <div className="flex flex-col gap-1 text-[11px] leading-tight">
+                <div className="flex flex-col gap-0.5 text-[11px] leading-tight">
                   <p className="flex items-center gap-1.5">
                     <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">CNPJ</span>
                     <span className="font-medium text-slate-800">{config.cnpj || '07.045.964/0001-03'}</span>
@@ -512,11 +537,11 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
           </div>
           
           {/* Linha Fina Secundária para estilo "Timbrado" clássico */}
-          <div className="border-b border-slate-400 mt-2.5"></div>
+          <div className="border-b border-slate-400 mt-2"></div>
         </div>
 
         {/* 2. META BAR (RESPONSÁVEL, DATA ABERTURA, DATA ÚLTIMA EDIÇÃO, VIGÊNCIA) */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 py-2.5 border-b border-slate-900 text-[11px] font-bold text-slate-800 items-center">
+        <div className="print-section grid grid-cols-1 sm:grid-cols-4 gap-2 py-2 border-b border-slate-900 text-[11px] font-bold text-slate-800 items-center">
           <div>
             <span className="text-slate-900 font-extrabold uppercase">Responsável:</span> {responsavelComercial}
           </div>
@@ -549,7 +574,7 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
         </div>
 
         {/* 3. DADOS DO CLIENTE */}
-        <div className="py-4 border-b border-slate-200 space-y-2">
+        <div className="print-section py-3 border-b border-slate-200 space-y-1.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide">
               Dados do Cliente
@@ -559,7 +584,7 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
             </span>
           </div>
           
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-1.5 gap-x-4 text-[12px] text-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-1 gap-x-4 text-[12px] text-slate-800">
             <div className="sm:col-span-2">
               <span className="font-bold text-slate-900">Nome:</span> {currentCA.clienteNome || 'Cliente Balcão'}
             </div>
@@ -576,12 +601,12 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
         </div>
 
         {/* 4. DADOS DO VEÍCULO */}
-        <div className="py-4 border-b border-slate-300 space-y-2">
+        <div className="print-section py-3 border-b border-slate-300 space-y-1.5">
           <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide">
             Dados do Veículo sob Estimativa
           </h3>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-1.5 gap-x-4 text-[12px] text-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-1 gap-x-4 text-[12px] text-slate-800">
             <div>
               <span className="font-bold text-slate-900">Placa:</span> <span className="font-mono font-bold uppercase">{currentCA.veiculoPlaca || 'A/C'}</span>
             </div>
@@ -602,7 +627,7 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
               <span className="font-bold text-slate-900">Motor / Combustível:</span> {currentCA.veiculoMotorizacao || '—'}
             </div>
 
-            <div className="col-span-2 sm:col-span-3 pt-1 text-[11px] text-slate-600">
+            <div className="col-span-2 sm:col-span-3 pt-0.5 text-[11px] text-slate-600">
               <span className="font-bold text-slate-900">Descrição:</span> {currentCA.veiculoMarca ? `${currentCA.veiculoMarca} ` : ''}{currentCA.veiculoModelo} {currentCA.veiculoAno ? `- ${currentCA.veiculoAno}` : ''} {currentCA.veiculoPlaca ? `(Placa: ${currentCA.veiculoPlaca})` : ''}
             </div>
           </div>
@@ -610,14 +635,14 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
 
         {/* 5. TABELA DE SERVIÇOS */}
         {servicos.length > 0 && (
-          <div className="mt-6 space-y-2">
+          <div className="print-section mt-4 space-y-1.5">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-700 text-white font-bold text-left">
-                  <th className="py-2.5 px-3 uppercase tracking-wide">Serviços / Mão de Obra</th>
-                  <th className="py-2.5 px-3 text-center uppercase tracking-wide w-24">Quantidade</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-32">Preço Unitário</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-32">Preço Total</th>
+                  <th className="py-2 px-2.5 uppercase tracking-wide">Serviços / Mão de Obra</th>
+                  <th className="py-2 px-2.5 text-center uppercase tracking-wide w-24">Quantidade</th>
+                  <th className="py-2 px-2.5 text-right uppercase tracking-wide w-32">Preço Unitário</th>
+                  <th className="py-2 px-2.5 text-right uppercase tracking-wide w-32">Preço Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -625,14 +650,14 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
                   const subTotal = getCAItemSubtotal(s);
                   const descUnitario = s.desconto ? (s.tipoDesconto === 'valor' ? s.desconto : ((s.valorUnitario || 0) * s.desconto) / 100) : 0;
                   return (
-                    <tr key={s.id || idx} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                        <span className="text-slate-600 text-sm">🔧</span>
+                    <tr key={s.id || idx} className="print-break-avoid hover:bg-slate-50/80 transition-colors">
+                      <td className="py-2 px-2.5 font-semibold text-slate-900 flex items-center gap-1.5">
+                        <span className="text-slate-600 text-xs">🔧</span>
                         <span>{s.descricao}</span>
                       </td>
-                      <td className="py-3 px-3 text-center font-bold text-slate-800">{s.quantidade} un.</td>
-                      <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(s.valorUnitario || 0)}</td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                      <td className="py-2 px-2.5 text-center font-bold text-slate-800">{s.quantidade} un.</td>
+                      <td className="py-2 px-2.5 text-right font-mono font-medium text-slate-800">{formatBRL(s.valorUnitario || 0)}</td>
+                      <td className="py-2 px-2.5 text-right font-mono font-bold text-slate-900">
                         {formatBRL(subTotal)}
                         {descUnitario > 0 && (
                           <span className="block text-[10px] font-normal text-rose-600">(-{formatBRL(descUnitario * (s.quantidade || 1))})</span>
@@ -648,16 +673,16 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
 
         {/* 6. TABELA DE PEÇAS */}
         {pecas.length > 0 && (
-          <div className="mt-6 space-y-2">
+          <div className="print-section mt-4 space-y-1.5">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-700 text-white font-bold text-left">
-                  <th className="py-2.5 px-3 uppercase tracking-wide">Peças & Materiais</th>
-                  <th className="py-2.5 px-3 text-center uppercase tracking-wide w-28">Qualidade</th>
-                  <th className="py-2.5 px-3 text-center uppercase tracking-wide w-20">Quantidade</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Preço Unitário</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Desconto</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Preço Total</th>
+                  <th className="py-2 px-2.5 uppercase tracking-wide">Peças & Materiais</th>
+                  <th className="py-2 px-2.5 text-center uppercase tracking-wide w-28">Qualidade</th>
+                  <th className="py-2 px-2.5 text-center uppercase tracking-wide w-20">Quantidade</th>
+                  <th className="py-2 px-2.5 text-right uppercase tracking-wide w-28">Preço Unitário</th>
+                  <th className="py-2 px-2.5 text-right uppercase tracking-wide w-28">Desconto</th>
+                  <th className="py-2 px-2.5 text-right uppercase tracking-wide w-28">Preço Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -665,26 +690,26 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
                   const subTotal = getCAItemSubtotal(p);
                   const descUnitario = p.desconto ? (p.tipoDesconto === 'valor' ? p.desconto : ((p.valorUnitario || 0) * p.desconto) / 100) : 0;
                   return (
-                    <tr key={p.id || idx} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                        <span className="text-slate-600 text-sm">⚙️</span>
+                    <tr key={p.id || idx} className="print-break-avoid hover:bg-slate-50/80 transition-colors">
+                      <td className="py-2 px-2.5 font-semibold text-slate-900 flex items-center gap-1.5">
+                        <span className="text-slate-600 text-xs">⚙️</span>
                         <span>{p.descricao}</span>
                       </td>
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-2 px-2.5 text-center">
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold border border-slate-200">
                           {p.qualidade === 'original' ? 'Original' : p.qualidade === 'paralela' ? 'Paralela' : p.qualidade === 'usada' ? 'Usada' : '1ª Linha'}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-center font-bold text-slate-800">{p.quantidade} un.</td>
-                      <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(p.valorUnitario || 0)}</td>
-                      <td className="py-3 px-3 text-right font-mono text-slate-500">
+                      <td className="py-2 px-2.5 text-center font-bold text-slate-800">{p.quantidade} un.</td>
+                      <td className="py-2 px-2.5 text-right font-mono font-medium text-slate-800">{formatBRL(p.valorUnitario || 0)}</td>
+                      <td className="py-2 px-2.5 text-right font-mono text-slate-500">
                         {descUnitario > 0 ? (
                           <span className="text-rose-600 font-bold">{formatBRL(descUnitario * (p.quantidade || 1))}</span>
                         ) : (
                           '0,00'
                         )}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
+                      <td className="py-2 px-2.5 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
                     </tr>
                   );
                 })}
@@ -696,9 +721,9 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
         {/* 7. RESUMO DE VALORES E TOTAIS */}
         <div 
           id="proposta-resumo-valores-totais"
-          className={`mt-8 pt-4 border-t border-b border-dotted border-slate-400 grid grid-cols-1 ${
+          className={`print-section mt-6 pt-3 border-t border-b border-dotted border-slate-400 grid grid-cols-1 ${
             totals.totalDescontos > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
-          } gap-4 pb-4`}
+          } gap-3 pb-3`}
         >
           <div id="bloco-total-servicos">
             <span className="text-xs font-bold text-slate-800 block">Valor Total dos Serviços</span>
@@ -733,10 +758,10 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
         </div>
 
         {/* Condições Comerciais e Observações */}
-        <div className="mt-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2">
-          <span className="font-bold text-slate-900 uppercase block mb-1">Condições Comerciais & Observações:</span>
+        <div className="print-section mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+          <span className="font-bold text-slate-900 uppercase block mb-0.5">Condições Comerciais & Observações:</span>
           
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
             {currentCA.formaPagamento && (
               <p>💳 <span className="font-bold text-slate-900">Condição de Pagamento:</span> {currentCA.formaPagamento}</p>
             )}
@@ -751,17 +776,17 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
         </div>
 
         {/* 8. SEÇÃO DE ASSINATURAS (CLIENTE E RESPONSÁVEL COMERCIAL) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-12 mt-16 pt-4">
+        <div className="print-section grid grid-cols-1 sm:grid-cols-2 gap-8 mt-8 pt-2">
           
           {/* Assinatura do Cliente */}
-          <div className="flex flex-col items-center text-center space-y-2">
-            <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+          <div className="flex flex-col items-center text-center space-y-1.5">
+            <div className="w-full max-w-sm h-16 border-b border-slate-900 flex items-end justify-center relative pb-1">
               {isAssinadoCliente ? (
                 <div className="relative group flex flex-col items-center justify-end w-full">
                   <img 
                     src={currentCA.assinaturaClienteUrl} 
                     alt="Assinatura Cliente" 
-                    className="max-h-16 max-w-full object-contain"
+                    className="max-h-14 max-w-full object-contain"
                   />
                   <button
                     type="button"
@@ -783,14 +808,14 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
                     name: currentCA.clienteNome || 'Cliente Consumidor',
                     role: 'Cliente / Contratante'
                   })}
-                  className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                  className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-1 hover:underline print:hidden cursor-pointer"
                 >
                   <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                 </button>
               )}
             </div>
 
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 pt-0.5">
               <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
                 Assinatura do Cliente
               </p>
@@ -811,14 +836,14 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
           </div>
 
           {/* Assinatura do Responsável Comercial */}
-          <div className="flex flex-col items-center text-center space-y-2">
-            <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+          <div className="flex flex-col items-center text-center space-y-1.5">
+            <div className="w-full max-w-sm h-16 border-b border-slate-900 flex items-end justify-center relative pb-1">
               {isAssinadoResponsavel ? (
                 <div className="relative group flex flex-col items-center justify-end w-full">
                   <img 
                     src={currentCA.assinaturaResponsavelUrl} 
                     alt="Assinatura Responsável" 
-                    className="max-h-16 max-w-full object-contain"
+                    className="max-h-14 max-w-full object-contain"
                   />
                   <button
                     type="button"
@@ -840,14 +865,14 @@ export function CotacaoAvulsaProposalDocument({ cotacao, onClose, onConvertToOS 
                     name: responsavelComercial,
                     role: 'Comercial / Atendimento'
                   })}
-                  className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                  className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-1 hover:underline print:hidden cursor-pointer"
                 >
                   <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                 </button>
               )}
             </div>
 
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 pt-0.5">
               <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
                 Assinatura do Responsável
               </p>

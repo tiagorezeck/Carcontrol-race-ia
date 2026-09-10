@@ -310,25 +310,25 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
     : 'Em Serviço';
 
   return (
-    <div className="max-w-4xl mx-auto w-full space-y-6 animate-in fade-in duration-300">
+    <div className="max-w-4xl mx-auto w-full space-y-6 print:space-y-0 print:p-0 print:m-0 print:max-w-none animate-in fade-in duration-300">
       
       {/* Estilos Globais de Impressão A4, Quebras de Páginas e Numeração */}
       <style dangerouslySetInnerHTML={{ __html: `
         @media print {
           @page {
             size: A4 portrait;
-            margin: 10mm 12mm 15mm 12mm;
+            margin: 8mm 10mm 10mm 10mm;
           }
-          body {
-            counter-reset: page;
-            background-color: white !important;
-            color: black !important;
+          html, body {
+            background-color: #ffffff !important;
+            background: #ffffff !important;
+            color: #000000 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
-          .print-break-avoid {
-            page-break-inside: avoid;
-            break-inside: avoid;
+          .print-break-avoid, .print-section {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
           }
           .print\\:hidden, [data-print-hide="true"], .no-print, header, nav, aside, .sticky {
             display: none !important;
@@ -341,7 +341,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
             box-shadow: none !important;
             border: none !important;
             border-radius: 0 !important;
-            background: white !important;
+            background: #ffffff !important;
           }
           /* Rodapé com numeração de página dinâmico no print */
           .print-page-footer {
@@ -353,7 +353,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
             font-size: 9px;
             color: #64748b;
             border-top: 1px solid #cbd5e1;
-            padding-top: 6px;
+            padding-top: 4px;
             display: block !important;
           }
           .print-page-footer::after {
@@ -398,7 +398,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           {/* WhatsApp com Link de Assinatura */}
           <button
             onClick={handleSendWhatsApp}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all"
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
             title="Enviar link para o cliente assinar via WhatsApp"
           >
             <Smartphone className="w-3.5 h-3.5" />
@@ -408,7 +408,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           {/* Copiar Link */}
           <button
             onClick={handleCopyLink}
-            className="px-3 py-2 border border-border text-foreground hover:bg-secondary rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+            className="px-3 py-2 border border-border text-foreground hover:bg-secondary rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
             title="Copiar link de assinatura"
           >
             <Share2 className="w-3.5 h-3.5" />
@@ -418,7 +418,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           {/* Imprimir */}
           <button
             onClick={handlePrint}
-            className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-md shadow-primary/20 transition-all"
+            className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-md shadow-primary/20 transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4" /> Imprimir Proposta
           </button>
@@ -428,21 +428,21 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
       {/* DOCUMENTO FORMAL (ESTILO DA IMAGEM OFICIAL) */}
       <div 
         id="proposta-documento-oficial"
-        className="printable-document bg-white text-slate-900 p-8 sm:p-12 shadow-2xl border border-slate-200 rounded-3xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
+        className="printable-document bg-white text-slate-900 p-8 sm:p-10 shadow-2xl border border-slate-200 rounded-3xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
       >
         
         {/* Rodapé impresso dinâmico */}
         <div className="hidden print-page-footer" data-os={numeroOSFormatado}></div>
 
         {/* 1. CABEÇALHO COMPLETO TIMBRADO ("PAPEL TIMBRADO" PREMIUM) */}
-        <div className="border-b-4 border-slate-950 pb-5 mb-5 relative">
+        <div className="print-section border-b-4 border-slate-950 pb-4 mb-4 relative">
           {/* Tarja Decorativa Superior */}
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-950 -mt-12 sm:-mt-12 print:hidden rounded-t-3xl"></div>
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-950 -mt-10 sm:-mt-10 print:hidden rounded-t-3xl"></div>
           
-          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6 pt-3">
+          <div className="flex flex-col md:flex-row items-stretch justify-between gap-6 pt-2">
             
             {/* Bloco Esquerdo: Identidade da Oficina */}
-            <div className="flex flex-col sm:flex-row items-stretch gap-6 flex-1">
+            <div className="flex flex-col sm:flex-row items-stretch gap-5 flex-1">
               
               {/* Logo ou Emblema */}
               <div className="shrink-0 flex items-center justify-center">
@@ -450,12 +450,12 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                   <img 
                     src={config.logoUrl} 
                     alt={config.nome || "Logo"} 
-                    className="h-28 w-auto max-w-[140px] object-contain rounded-lg"
+                    className="h-20 sm:h-24 w-auto max-w-[130px] object-contain rounded-lg"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-24 h-24 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
-                    <Wrench className="w-8 h-8 text-slate-800 mb-1" />
+                  <div className="w-20 h-20 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
+                    <Wrench className="w-7 h-7 text-slate-800 mb-1" />
                     <span className="text-[9px] font-black uppercase tracking-tight leading-none">{config.nome || 'OFICINA'}</span>
                     <span className="text-[7px] text-slate-500 uppercase font-bold tracking-widest mt-0.5">Premium Service</span>
                   </div>
@@ -463,12 +463,12 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
               </div>
 
               {/* Detalhes da Empresa */}
-              <div className="space-y-1.5 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
-                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1.5">
+              <div className="space-y-1 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
+                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1">
                   {config.nome || 'MAZINHO CAR SERVICE'}
                 </h1>
                 
-                <div className="flex flex-col gap-1 text-[11px] leading-tight">
+                <div className="flex flex-col gap-0.5 text-[11px] leading-tight">
                   <p className="flex items-center gap-1.5">
                     <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">CNPJ</span>
                     <span className="font-medium text-slate-800">{config.cnpj || '07.045.964/0001-03'}</span>
@@ -492,7 +492,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                   
                   <p className="flex items-center gap-1.5">
                     <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">Contato</span>
-                    <span className="font-semibold text-slate-955">{config.telefone || config.celular || '(24) 99989-0127'}</span>
+                    <span className="font-semibold text-slate-950">{config.telefone || config.celular || '(24) 99989-0127'}</span>
                   </p>
                   
                   <p className="flex items-center gap-1.5">
@@ -515,7 +515,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                 <span className="text-[10px] font-black uppercase tracking-wider">ORÇAMENTO / PROPOSTA COMERCIAL</span>
               </div>
               <div>
-                <h2 className="text-2xl font-black text-slate-955 tracking-tight leading-none">
+                <h2 className="text-2xl font-black text-slate-950 tracking-tight leading-none">
                   OS Nº {numeroOSFormatado}
                 </h2>
                 <div className="mt-1 flex items-center md:justify-end gap-1.5">
@@ -530,11 +530,11 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           </div>
           
           {/* Linha Fina Secundária para estilo "Timbrado" clássico */}
-          <div className="border-b border-slate-400 mt-2.5"></div>
+          <div className="border-b border-slate-300 mt-2"></div>
         </div>
 
         {/* 2. META BAR (RESPONSÁVEL, DATA ABERTURA, DATA ÚLTIMA EDIÇÃO, VIGÊNCIA) */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 py-2.5 border-b border-slate-900 text-[11px] font-bold text-slate-800 items-center">
+        <div className="print-section grid grid-cols-1 sm:grid-cols-4 gap-2 py-2 border-b border-slate-900 text-[11px] font-bold text-slate-800 items-center">
           <div>
             <span className="text-slate-900 font-extrabold uppercase">Responsável:</span> {responsavelComercial}
           </div>
@@ -567,12 +567,12 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
         </div>
 
         {/* 3. DADOS DO CLIENTE */}
-        <div className="py-4 border-b border-slate-200 space-y-2">
+        <div className="print-section py-3 border-b border-slate-200 space-y-1.5">
           <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide">
             Dados do Cliente
           </h3>
           
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-1.5 gap-x-4 text-[12px] text-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-1 gap-x-4 text-[11px] text-slate-800">
             <div className="sm:col-span-2">
               <span className="font-bold text-slate-900">Nome:</span> {cliente?.nome || 'Cliente Balcão'}
             </div>
@@ -592,12 +592,12 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
         </div>
 
         {/* 4. DADOS DO VEÍCULO */}
-        <div className="py-4 border-b border-slate-300 space-y-2">
+        <div className="print-section py-3 border-b border-slate-300 space-y-1.5">
           <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide">
             Dados do Veículo
           </h3>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-1.5 gap-x-4 text-[12px] text-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-1 gap-x-4 text-[11px] text-slate-800">
             <div>
               <span className="font-bold text-slate-900">Placa:</span> <span className="font-mono font-bold uppercase">{carro?.placa || os.placa || 'LPS-2230'}</span>
             </div>
@@ -636,14 +636,14 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
 
         {/* 5. TABELA DE SERVIÇOS */}
         {servicos.length > 0 && (
-          <div className="mt-6 space-y-2">
+          <div className="print-section mt-4 space-y-1.5">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-700 text-white font-bold text-left">
-                  <th className="py-2.5 px-3 uppercase tracking-wide">Serviços</th>
-                  <th className="py-2.5 px-3 text-center uppercase tracking-wide w-24">Quantidade</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-32">Preço Unitário</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-32">Preço Total</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 uppercase tracking-wide">Serviços</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 text-center uppercase tracking-wide w-24">Quantidade</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 text-right uppercase tracking-wide w-28">Preço Unitário</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 text-right uppercase tracking-wide w-28">Preço Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -651,14 +651,14 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                   const subTotal = getItemSubtotal(s);
                   const descItem = getItemDiscountInReais(s);
                   return (
-                    <tr key={s.id || idx} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                        <span className="text-slate-600 text-sm">🔧</span>
+                    <tr key={s.id || idx} className="hover:bg-slate-50/80 transition-colors print-break-avoid">
+                      <td className="py-1.5 sm:py-2 px-2.5 font-semibold text-slate-900 flex items-center gap-1.5">
+                        <span className="text-slate-600 text-xs">🔧</span>
                         <span>{s.descricao}</span>
                       </td>
-                      <td className="py-3 px-3 text-center font-bold text-slate-800">{s.quantidade} un.</td>
-                      <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(s.valorUnitario || 0)}</td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                      <td className="py-1.5 sm:py-2 px-2.5 text-center font-bold text-slate-800">{s.quantidade} un.</td>
+                      <td className="py-1.5 sm:py-2 px-2.5 text-right font-mono font-medium text-slate-800">{formatBRL(s.valorUnitario || 0)}</td>
+                      <td className="py-1.5 sm:py-2 px-2.5 text-right font-mono font-bold text-slate-900">
                         {formatBRL(subTotal)}
                         {descItem > 0 && (
                           <span className="block text-[10px] font-normal text-rose-600">(-{formatBRL(descItem)})</span>
@@ -674,16 +674,16 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
 
         {/* 6. TABELA DE PEÇAS */}
         {pecas.length > 0 && (
-          <div className="mt-6 space-y-2">
+          <div className="print-section mt-4 space-y-1.5">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-700 text-white font-bold text-left">
-                  <th className="py-2.5 px-3 uppercase tracking-wide">Peças</th>
-                  <th className="py-2.5 px-3 uppercase tracking-wide">Descrição</th>
-                  <th className="py-2.5 px-3 text-center uppercase tracking-wide w-20">Quantidade</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Preço Unitário</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Desconto Unitário</th>
-                  <th className="py-2.5 px-3 text-right uppercase tracking-wide w-28">Preço Total</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 uppercase tracking-wide">Peças</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 uppercase tracking-wide">Descrição</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 text-center uppercase tracking-wide w-20">Quantidade</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 text-right uppercase tracking-wide w-24">Preço Unitário</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 text-right uppercase tracking-wide w-24">Desconto Unit.</th>
+                  <th className="py-1.5 sm:py-2 px-2.5 text-right uppercase tracking-wide w-24">Preço Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -692,22 +692,22 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                   const descItem = getItemDiscountInReais(p);
                   const descUnitario = (p.quantidade && p.quantidade > 0) ? (descItem / p.quantidade) : descItem;
                   return (
-                    <tr key={p.id || idx} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-3 font-semibold text-slate-900 flex items-center gap-2">
-                        <span className="text-slate-600 text-sm">⚙️</span>
+                    <tr key={p.id || idx} className="hover:bg-slate-50/80 transition-colors print-break-avoid">
+                      <td className="py-1.5 sm:py-2 px-2.5 font-semibold text-slate-900 flex items-center gap-1.5">
+                        <span className="text-slate-600 text-xs">⚙️</span>
                         <span>{p.descricao}</span>
                       </td>
-                      <td className="py-3 px-3 text-slate-500 text-[11px]">—</td>
-                      <td className="py-3 px-3 text-center font-bold text-slate-800">{p.quantidade} un.</td>
-                      <td className="py-3 px-3 text-right font-mono font-medium text-slate-800">{formatBRL(p.valorUnitario || 0)}</td>
-                      <td className="py-3 px-3 text-right font-mono text-slate-500">
+                      <td className="py-1.5 sm:py-2 px-2.5 text-slate-500 text-[11px]">—</td>
+                      <td className="py-1.5 sm:py-2 px-2.5 text-center font-bold text-slate-800">{p.quantidade} un.</td>
+                      <td className="py-1.5 sm:py-2 px-2.5 text-right font-mono font-medium text-slate-800">{formatBRL(p.valorUnitario || 0)}</td>
+                      <td className="py-1.5 sm:py-2 px-2.5 text-right font-mono text-slate-500">
                         {descUnitario > 0 ? (
                           <span className="text-rose-600 font-bold">{formatBRL(descUnitario)}</span>
                         ) : (
                           '0,00'
                         )}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
+                      <td className="py-1.5 sm:py-2 px-2.5 text-right font-mono font-bold text-slate-900">{formatBRL(subTotal)}</td>
                     </tr>
                   );
                 })}
@@ -719,9 +719,9 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
         {/* 7. RESUMO DE VALORES E TOTAIS */}
         <div 
           id="proposta-resumo-valores-totais"
-          className={`mt-8 pt-4 border-t border-b border-dotted border-slate-400 grid grid-cols-1 ${
+          className={`print-section mt-5 pt-3 border-t border-b border-dotted border-slate-400 grid grid-cols-1 ${
             totalDescontos > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
-          } gap-4 pb-4`}
+          } gap-3 pb-3`}
         >
           <div id="bloco-total-servicos">
             <span className="text-xs font-bold text-slate-800 block">Valor Total dos Serviços</span>
@@ -757,29 +757,29 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
 
         {/* Observações e Condições de Garantia se houver */}
         {os.observacoes && (
-          <div className="mt-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-            <span className="font-bold text-slate-900 uppercase block mb-1">Observações Gerais:</span>
+          <div className="print-section mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+            <span className="font-bold text-slate-900 uppercase block mb-0.5">Observações Gerais:</span>
             {os.observacoes}
           </div>
         )}
 
         {/* 8. SEÇÃO DE ASSINATURAS (CLIENTE E RESPONSÁVEL COMERCIAL) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-12 mt-16 pt-4">
+        <div className="print-section grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12 mt-8 pt-2">
           
           {/* Assinatura do Cliente */}
-          <div className="flex flex-col items-center text-center space-y-2">
-            <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+          <div className="flex flex-col items-center text-center space-y-1.5">
+            <div className="w-full max-w-sm h-16 border-b border-slate-900 flex items-end justify-center relative pb-1">
               {clienteAssinaturaUrl ? (
                 <div className="relative group">
                   <img 
                     src={clienteAssinaturaUrl} 
                     alt="Assinatura Cliente" 
-                    className="max-h-16 max-w-full object-contain"
+                    className="max-h-14 max-w-full object-contain"
                   />
                   <button
                     type="button"
                     onClick={() => handleClearSignature('cliente')}
-                    className="absolute -top-3 -right-3 p-1 bg-rose-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                    className="absolute -top-3 -right-3 p-1 bg-rose-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm cursor-pointer"
                     title="Remover assinatura"
                   >
                     <Trash2 className="w-3 h-3" />
@@ -796,7 +796,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                     name: cliente?.nome || 'Cliente Consumidor',
                     role: 'Cliente'
                   })}
-                  className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                  className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-1 hover:underline print:hidden cursor-pointer"
                 >
                   <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                 </button>
@@ -824,19 +824,19 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
           </div>
 
           {/* Assinatura do Responsável Comercial */}
-          <div className="flex flex-col items-center text-center space-y-2">
-            <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+          <div className="flex flex-col items-center text-center space-y-1.5">
+            <div className="w-full max-w-sm h-16 border-b border-slate-900 flex items-end justify-center relative pb-1">
               {responsavelAssinaturaUrl ? (
                 <div className="relative group">
                   <img 
                     src={responsavelAssinaturaUrl} 
                     alt="Assinatura Responsável" 
-                    className="max-h-16 max-w-full object-contain"
+                    className="max-h-14 max-w-full object-contain"
                   />
                   <button
                     type="button"
                     onClick={() => handleClearSignature('responsavel')}
-                    className="absolute -top-3 -right-3 p-1 bg-rose-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm"
+                    className="absolute -top-3 -right-3 p-1 bg-rose-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity print:hidden shadow-sm cursor-pointer"
                     title="Remover assinatura"
                   >
                     <Trash2 className="w-3 h-3" />
@@ -853,7 +853,7 @@ export function ProposalDocument({ os, proposta, checkIn, cliente, carro, mecani
                     name: responsavelComercial,
                     role: 'Comercial / Atendimento'
                   })}
-                  className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                  className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-1 hover:underline print:hidden cursor-pointer"
                 >
                   <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                 </button>

@@ -198,24 +198,40 @@
 @media print {
   @page {
     size: A4 portrait;
-    margin: 10mm 12mm 15mm 12mm;
+    margin: 8mm 10mm 10mm 10mm;
   }
 
-  html, body {
-    background: white !important;
-    background-color: white !important;
-    color: black !important;
+  html, 
+  body, 
+  #root, 
+  #root > div, 
+  main, 
+  .min-h-screen,
+  .bg-background,
+  .bg-card,
+  .bg-muted,
+  .bg-secondary,
+  .bg-slate-50,
+  .bg-slate-100,
+  .bg-slate-900 {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
     width: 100% !important;
-    height: auto !important;
+    max-width: 100% !important;
     min-height: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
     overflow: visible !important;
-    font-size: 11px;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+    box-shadow: none !important;
+    border: none !important;
   }
 
   * {
     color-scheme: light !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   /* Universal hide for print */
@@ -227,7 +243,8 @@
   aside,
   .sidebar,
   .sticky,
-  button:not(.allow-print) {
+  button:not(.allow-print),
+  select:not(.allow-print) {
     display: none !important;
   }
 
@@ -240,12 +257,18 @@
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
-    background: white !important;
-    color: black !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
     display: block !important;
+    font-size: 11px;
+    line-height: 1.25;
   }
 
-  .print-break-avoid {
+  .print-break-avoid,
+  .break-inside-avoid,
+  tr,
+  .print-section {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }

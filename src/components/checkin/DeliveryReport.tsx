@@ -192,24 +192,24 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
   const observacoesTexto = currentOS.observacoesSaida || currentOS.observacoes || 'Veículo conferido e entregue em perfeitas condições de uso, sem ressalvas.';
 
   return (
-    <div className="max-w-4xl mx-auto w-full space-y-4">
+    <div className="max-w-4xl mx-auto w-full space-y-4 print:space-y-0 print:p-0 print:m-0 print:max-w-none">
       {/* Estilos Globais de Impressão A4, Quebras de Páginas e Numeração */}
       <style dangerouslySetInnerHTML={{ __html: `
         @media print {
           @page {
             size: A4 portrait;
-            margin: 10mm 12mm 15mm 12mm;
+            margin: 8mm 10mm 10mm 10mm;
           }
-          body {
-            counter-reset: page;
-            background-color: white !important;
-            color: black !important;
+          html, body {
+            background-color: #ffffff !important;
+            background: #ffffff !important;
+            color: #000000 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
-          .print-break-avoid {
-            page-break-inside: avoid;
-            break-inside: avoid;
+          .print-break-avoid, .print-section {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
           }
           .print\\:hidden, [data-print-hide="true"], .no-print, header, nav, aside, .sticky {
             display: none !important;
@@ -222,7 +222,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             box-shadow: none !important;
             border: none !important;
             border-radius: 0 !important;
-            background: white !important;
+            background: #ffffff !important;
           }
           /* Rodapé com numeração de página dinâmico no print */
           .print-page-footer {
@@ -234,7 +234,7 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             font-size: 9px;
             color: #64748b;
             border-top: 1px solid #cbd5e1;
-            padding-top: 6px;
+            padding-top: 4px;
             display: block !important;
           }
           .print-page-footer::after {
@@ -385,19 +385,19 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
       {/* Documento Formal Limpo */}
       <div 
         id="termo-entrega-documento-oficial"
-        className="printable-document bg-white text-slate-900 border border-slate-200 rounded-3xl p-8 sm:p-12 shadow-2xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
+        className="printable-document bg-white text-slate-900 border border-slate-200 rounded-3xl p-8 sm:p-10 shadow-2xl max-w-4xl w-full mx-auto print:shadow-none print:border-0 print:p-0 print:m-0 print:max-w-none print:text-black font-sans leading-tight relative"
       >
         
         {/* Rodapé impresso dinâmico */}
         <div className="hidden print-page-footer" data-os={String(currentOS.numero || currentOS.id.slice(0, 4)).padStart(4, '0')}></div>
 
         {/* 1. CABEÇALHO COMPLETO TIMBRADO ("PAPEL TIMBRADO" PREMIUM) */}
-        <div className="pb-6 border-b-4 border-slate-950 bg-white relative">
+        <div className="print-section pb-4 border-b-4 border-slate-950 bg-white relative">
           
           <div className="flex flex-col md:flex-row items-stretch justify-between gap-6">
             
             {/* Bloco Esquerdo: Identidade da Oficina */}
-            <div className="flex flex-col sm:flex-row items-stretch gap-6 flex-1 text-left">
+            <div className="flex flex-col sm:flex-row items-stretch gap-5 flex-1 text-left">
               
               {/* Logo ou Emblema */}
               <div className="shrink-0 flex items-center justify-center">
@@ -405,12 +405,12 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                   <img 
                     src={config.logoUrl} 
                     alt={config.nome || "Logo"} 
-                    className="h-28 w-auto max-w-[140px] object-contain rounded-lg"
+                    className="h-20 sm:h-24 w-auto max-w-[130px] object-contain rounded-lg"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-24 h-24 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
-                    <Wrench className="w-8 h-8 text-slate-800 mb-1" />
+                  <div className="w-20 h-20 bg-slate-100 text-slate-900 rounded-xl flex flex-col items-center justify-center p-2 text-center border border-slate-200">
+                    <Wrench className="w-7 h-7 text-slate-800 mb-1" />
                     <span className="text-[9px] font-black uppercase tracking-tight leading-none">{config.nome || 'OFICINA'}</span>
                     <span className="text-[7px] text-slate-500 uppercase font-bold tracking-widest mt-0.5">Premium Service</span>
                   </div>
@@ -418,12 +418,12 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
               </div>
 
               {/* Detalhes da Empresa */}
-              <div className="space-y-1.5 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
-                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1.5">
+              <div className="space-y-1 flex-1 text-slate-800 text-[11px] sm:text-[12px] flex flex-col justify-center">
+                <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight leading-none mb-1">
                   {config.nome || 'MAZINHO CAR SERVICE'}
                 </h1>
                 
-                <div className="flex flex-col gap-1 text-[11px] leading-tight">
+                <div className="flex flex-col gap-0.5 text-[11px] leading-tight">
                   <p className="flex items-center gap-1.5">
                     <span className="font-extrabold text-slate-950 uppercase text-[9px] bg-slate-200 px-1.5 py-0.5 rounded-sm">CNPJ</span>
                     <span className="font-medium text-slate-800">{config.cnpj || '07.045.964/0001-03'}</span>
@@ -476,9 +476,9 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                 <p className="text-[11px] text-slate-500 font-bold mt-1">
                   Data de Emissão: {new Date().toLocaleDateString('pt-BR')}
                 </p>
-                <div className="pt-2">
+                <div className="pt-1.5">
                   <p className="text-[10px] text-slate-500 uppercase tracking-widest font-black leading-none">Valor total</p>
-                  <p className="text-xl font-black font-mono text-emerald-700 leading-none mt-1">
+                  <p className="text-xl font-black font-mono text-emerald-700 leading-none mt-0.5">
                     R$ {total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 </div>
@@ -488,19 +488,19 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           </div>
           
           {/* Linha Fina Secundária para estilo "Timbrado" clássico */}
-          <div className="border-b border-slate-300 mt-4"></div>
+          <div className="border-b border-slate-300 mt-2"></div>
         </div>
 
-        <div className="pt-6 space-y-6">
+        <div className="pt-4 space-y-4">
           {/* Dados Cliente/Veículo */}
-          <div className="grid grid-cols-2 gap-8 pb-4 border-b border-slate-200">
-            <div className="space-y-1">
+          <div className="print-section grid grid-cols-2 gap-4 pb-3 border-b border-slate-200">
+            <div className="space-y-0.5">
               <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Proprietário / Cliente</p>
               <p className="text-sm font-bold text-slate-900">{cliente?.nome || '—'}</p>
               <p className="text-xs text-slate-700">{cliente?.telefone}</p>
               {cliente?.cpfCnpj && <p className="text-[11px] font-mono text-slate-600">CPF/CNPJ: {cliente.cpfCnpj}</p>}
             </div>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Veículo Entregue</p>
               <p className="text-sm font-bold text-slate-900">{carro?.marca} {carro?.modelo} {carro?.ano ? `(${carro.ano})` : ''} — {carro?.cor}</p>
               <p className="text-xs font-mono font-bold text-slate-900">Placa: {carro?.placa}</p>
@@ -508,9 +508,9 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           </div>
 
           {/* Declaração de Recebimento */}
-          <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-            <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" /> Termo de Responsabilidade e Conferência
+          <div className="print-section p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+            <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Termo de Responsabilidade e Conferência
             </h3>
             <p className="text-xs text-slate-700 leading-relaxed">
               Declaro para os devidos fins que recebi o veículo acima descrito em perfeitas condições de uso, 
@@ -521,13 +521,13 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           </div>
 
           {/* Itens Conferidos */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pb-4 border-b border-slate-200">
-            <div className="space-y-2">
+          <div className="print-section grid grid-cols-1 sm:grid-cols-2 gap-4 pb-3 border-b border-slate-200">
+            <div className="space-y-1.5">
               <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Serviços Executados</h4>
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 {(currentOS.itens || []).length > 0 ? (
                   (currentOS.itens || []).map((item, i) => (
-                    <div key={i} className="flex items-center gap-2 text-xs text-slate-800">
+                    <div key={i} className="flex items-center gap-1.5 text-xs text-slate-800">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <span className="font-medium">{item.descricao}</span>
                     </div>
@@ -537,10 +537,10 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                 )}
               </div>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Pertences Devolvidos</h4>
               {checkIn?.pertencesNoVeiculo ? (
-                <p className="text-xs text-slate-800 italic bg-slate-50 p-3 rounded-lg border border-slate-200">"{checkIn.pertencesNoVeiculo}"</p>
+                <p className="text-xs text-slate-800 italic bg-slate-50 p-2.5 rounded-lg border border-slate-200">"{checkIn.pertencesNoVeiculo}"</p>
               ) : (
                 <p className="text-xs text-slate-500 italic">Nenhum pertence registrado no check-in.</p>
               )}
@@ -548,27 +548,27 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
           </div>
 
           {/* Observações de Saída (Exclusivamente Texto Limpo no Documento) */}
-          <div className="space-y-2 pb-4 border-b border-slate-200">
+          <div className="print-section space-y-1 pb-3 border-b border-slate-200">
             <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
               <MessageSquare className="w-3.5 h-3.5 text-slate-700" /> Observações de Saída e Recomendações
             </h4>
-            <div className="min-h-[48px] p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed">
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed">
               {observacoesTexto}
             </div>
           </div>
 
           {/* ÁREA DE ASSINATURAS (CLIENTE E RESPONSÁVEL) */}
-          <div className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12">
+          <div className="print-section pt-4 grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-10">
             
             {/* Assinatura do Cliente */}
-            <div className="flex flex-col items-center text-center space-y-2">
-              <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+            <div className="flex flex-col items-center text-center space-y-1.5">
+              <div className="w-full max-w-sm h-16 border-b border-slate-900 flex items-end justify-center relative pb-1">
                 {clienteAssinaturaUrl ? (
                   <div className="relative group w-full flex justify-center">
                     <img 
                       src={clienteAssinaturaUrl} 
                       alt="Assinatura do Cliente" 
-                      className="max-h-16 max-w-full object-contain"
+                      className="max-h-14 max-w-full object-contain"
                     />
                     <button
                       type="button"
@@ -590,14 +590,14 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                       name: cliente?.nome || 'Cliente Consumidor',
                       role: 'Cliente / Proprietário'
                     })}
-                    className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                    className="text-[11px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1.5 mb-1 hover:underline print:hidden cursor-pointer"
                   >
                     <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                   </button>
                 )}
               </div>
 
-              <div className="space-y-0.5 pt-1">
+              <div className="space-y-0.5 pt-0.5">
                 <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
                   Assinatura do Cliente
                 </p>
@@ -618,14 +618,14 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
             </div>
 
             {/* Assinatura do Responsável */}
-            <div className="flex flex-col items-center text-center space-y-2">
-              <div className="w-full max-w-sm h-20 border-b border-slate-900 flex items-end justify-center relative pb-1">
+            <div className="flex flex-col items-center text-center space-y-1.5">
+              <div className="w-full max-w-sm h-16 border-b border-slate-900 flex items-end justify-center relative pb-1">
                 {responsavelAssinaturaUrl ? (
                   <div className="relative group w-full flex justify-center">
                     <img 
                       src={responsavelAssinaturaUrl} 
                       alt="Assinatura do Responsável" 
-                      className="max-h-16 max-w-full object-contain"
+                      className="max-h-14 max-w-full object-contain"
                     />
                     <button
                       type="button"
@@ -647,14 +647,14 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
                       name: responsavelEntrega,
                       role: 'Responsável Técnico / Entrega'
                     })}
-                    className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-2 hover:underline print:hidden cursor-pointer"
+                    className="text-[11px] text-purple-600 hover:text-purple-800 font-bold flex items-center gap-1.5 mb-1 hover:underline print:hidden cursor-pointer"
                   >
                     <Pen className="w-3.5 h-3.5" /> Clique para assinar pelo celular/tablet
                   </button>
                 )}
               </div>
 
-              <div className="space-y-0.5 pt-1">
+              <div className="space-y-0.5 pt-0.5">
                 <p className="text-xs font-black text-slate-900 uppercase tracking-wide">
                   Responsável pela Entrega
                 </p>
@@ -674,11 +674,11 @@ export function DeliveryReport({ os, checkIn, cliente, carro, mecanico, onClose 
 
           </div>
 
-          <div className="text-center pt-6 border-t border-slate-200">
+          <div className="print-section text-center pt-4 border-t border-slate-200">
             <p className="text-[10px] text-slate-500">
               {config.horarioFuncionamento} • {config.telefone} • {config.email}
             </p>
-            <p className="text-[9px] text-slate-500 mt-1 font-bold">Documento gerado via CARCONTROL em {new Date().toLocaleString('pt-BR')}</p>
+            <p className="text-[9px] text-slate-500 mt-0.5 font-bold">Documento gerado via CARCONTROL em {new Date().toLocaleString('pt-BR')}</p>
           </div>
         </div>
       </div>
