@@ -51,7 +51,7 @@ export class MarketingAIService {
 
     // 3. Tentar gerar com Gemini se API Key disponível
     const config = data.oficinaConfig || {};
-    const activeModel = config.aiModels?.find(m => m.isActive) || { provider: 'google', modelId: 'gemini-3.7-flash', name: 'Google Gemini' };
+    const activeModel = config.aiModels?.find(m => m.isActive) || { provider: 'google', modelId: 'gemini-3.8-flash', name: 'Google Gemini 3.8 Flash' };
     const envObj = (typeof process !== 'undefined' && process.env) ? (process.env as Record<string, string | undefined>) : {};
     const apiKey = (activeModel.provider === 'google' ? config.geminiApiKey : config.openRouterApiKey)
       ?.trim() || import.meta.env.VITE_GEMINI_API_KEY || envObj.GEMINI_API_KEY || envObj.VITE_GEMINI_API_KEY || "";

@@ -9,7 +9,7 @@ export interface InsightRequest {
 
 export class AIInsightService {
   async getDashboardInsight(request: InsightRequest, config: OficinaConfig): Promise<string | null> {
-    const activeModel = config.aiModels?.find(m => m.isActive) || { provider: 'google', modelId: 'gemini-2.5-flash', name: 'Google Gemini 2.5 Flash' };
+    const activeModel = config.aiModels?.find(m => m.isActive) || { provider: 'google', modelId: 'gemini-3.8-flash', name: 'Google Gemini 3.8 Flash' };
     const envObj = (typeof process !== 'undefined' && process.env) ? (process.env as Record<string, string | undefined>) : {};
     const apiKey = (activeModel.provider === 'google' ? config.geminiApiKey : config.openRouterApiKey)
       ?.trim() || import.meta.env.VITE_GEMINI_API_KEY || envObj.GEMINI_API_KEY || envObj.VITE_GEMINI_API_KEY || "";
@@ -42,7 +42,7 @@ JSON DE MÉTRICAS: ${JSON.stringify(request.data)}`;
   }
 
   private async callGemini(prompt: string, key: string, model: CustomAIModel): Promise<string | null> {
-    const modelClean = (model.modelId || 'gemini-2.5-flash').replace(/^models\//, '');
+    const modelClean = (model.modelId || 'gemini-3.8-flash').replace(/^models\//, '');
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelClean}:generateContent?key=${key}`;
     
     const res = await fetch(url, {

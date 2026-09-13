@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from 'react';
 import type { MecanicaflowData, OrdemServico, StatusHistoryEntry, TipoTempoAudit } from '@/types/mecanicaflow';
+import { ensureLatestAIModels } from '@/types/mecanicaflow';
 import { initialData as sampleData } from '@/data/sampleData';
 import { calculateOSDeadlineStats } from '@/lib/deadlineUtils';
 import { getOverdueTasksAndParts } from '@/lib/overdueTaskManager';
@@ -70,6 +71,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           sugestoesIAMarketing: Array.isArray(parsed.sugestoesIAMarketing) ? parsed.sugestoesIAMarketing : (sampleData.sugestoesIAMarketing || []),
           cotacoesAvulsas: Array.isArray(parsed.cotacoesAvulsas) ? parsed.cotacoesAvulsas : (sampleData.cotacoesAvulsas || []),
           contadorCotacaoAvulsa: typeof parsed.contadorCotacaoAvulsa === 'number' ? parsed.contadorCotacaoAvulsa : 0,
+          oficinaConfig: {
+            ...sampleData.oficinaConfig,
+            ...(parsed.oficinaConfig || {}),
+            aiModels: ensureLatestAIModels(parsed.oficinaConfig?.aiModels || sampleData.oficinaConfig?.aiModels)
+          },
           configuracoesInterface: {
             atalhosCabecalho: parsed.configuracoesInterface?.atalhosCabecalho || sampleData.configuracoesInterface.atalhosCabecalho,
             modulosAtivos: parsed.configuracoesInterface?.modulosAtivos?.length 

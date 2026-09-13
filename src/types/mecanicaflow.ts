@@ -801,12 +801,42 @@ export interface CustomAIModel {
 
 export const DEFAULT_AI_MODELS: CustomAIModel[] = [
   {
+    id: 'gemini-3.8-flash-native',
+    modelId: 'gemini-3.8-flash',
+    name: 'Google Gemini 3.8 Flash (Padrão)',
+    provider: 'google',
+    isActive: true,
+    description: 'Modelo de última geração ultrarrápido do Google para diagnósticos, peças, orçamentos e inteligência operacional.',
+    maxOutputTokens: 8192,
+    contextWindow: 1000000,
+  },
+  {
+    id: 'gemini-3.8-pro-native',
+    modelId: 'gemini-3.8-pro',
+    name: 'Google Gemini 3.8 Pro',
+    provider: 'google',
+    isActive: false,
+    description: 'Modelo avançado do Google com raciocínio profundo para consultoria de gestão e análises complexas.',
+    maxOutputTokens: 8192,
+    contextWindow: 2000000,
+  },
+  {
+    id: 'gemini-3.7-flash-native',
+    modelId: 'gemini-3.7-flash',
+    name: 'Google Gemini 3.7 Flash',
+    provider: 'google',
+    isActive: false,
+    description: 'Modelo de alta velocidade e resposta ágil.',
+    maxOutputTokens: 8192,
+    contextWindow: 1000000,
+  },
+  {
     id: 'gemini-2.5-flash-native',
     modelId: 'gemini-2.5-flash',
     name: 'Google Gemini 2.5 Flash',
     provider: 'google',
-    isActive: true,
-    description: 'Modelo ultrarrápido nativo do Google para diagnósticos, peças e fluxo financeiro.',
+    isActive: false,
+    description: 'Modelo de geração anterior para diagnósticos e fluxo financeiro.',
     maxOutputTokens: 8192,
     contextWindow: 1000000,
   },
@@ -816,31 +846,63 @@ export const DEFAULT_AI_MODELS: CustomAIModel[] = [
     name: 'Google Gemini 2.5 Pro',
     provider: 'google',
     isActive: false,
-    description: 'Modelo avançado do Google com raciocínio profundo para consultoria de gestão.',
-    maxOutputTokens: 8192,
-    contextWindow: 2000000,
-  },
-  {
-    id: 'gemini-1.5-flash-native',
-    modelId: 'gemini-1.5-flash',
-    name: 'Google Gemini 1.5 Flash',
-    provider: 'google',
-    isActive: false,
-    description: 'Modelo leve de alta performance do Google.',
-    maxOutputTokens: 4096,
-    contextWindow: 1000000,
-  },
-  {
-    id: 'gemini-1.5-pro-native',
-    modelId: 'gemini-1.5-pro',
-    name: 'Google Gemini 1.5 Pro',
-    provider: 'google',
-    isActive: false,
-    description: 'Modelo analítico completo do Google.',
+    description: 'Modelo avançado da série 2.5 do Google.',
     maxOutputTokens: 8192,
     contextWindow: 2000000,
   }
 ];
+
+export function ensureLatestAIModels(existingModels?: CustomAIModel[]): CustomAIModel[] {
+  if (!existingModels || existingModels.length === 0) {
+    return DEFAULT_AI_MODELS;
+  }
+
+  const has38Flash = existingModels.some(m => m.modelId === 'gemini-3.8-flash');
+  const has38Pro = existingModels.some(m => m.modelId === 'gemini-3.8-pro');
+
+  if (has38Flash && has38Pro) {
+    const hasAnyActive = existingModels.some(m => m.isActive);
+    if (!hasAnyActive) {
+      return existingModels.map(m => ({
+        ...m,
+        isActive: m.modelId === 'gemini-3.8-flash'
+      }));
+    }
+    return existingModels;
+  }
+
+  let updated = [...existingModels];
+
+  if (!has38Flash) {
+    updated = updated.map(m => ({ ...m, isActive: false }));
+    updated.unshift({
+      id: 'gemini-3.8-flash-native',
+      modelId: 'gemini-3.8-flash',
+      name: 'Google Gemini 3.8 Flash (Padrão)',
+      provider: 'google',
+      isActive: true,
+      description: 'Modelo de última geração ultrarrápido do Google para diagnósticos, peças, orçamentos e inteligência operacional.',
+      maxOutputTokens: 8192,
+      contextWindow: 1000000,
+    });
+  }
+
+  if (!has38Pro) {
+    const flashIndex = updated.findIndex(m => m.modelId === 'gemini-3.8-flash');
+    updated.splice(flashIndex >= 0 ? flashIndex + 1 : 1, 0, {
+      id: 'gemini-3.8-pro-native',
+      modelId: 'gemini-3.8-pro',
+      name: 'Google Gemini 3.8 Pro',
+      provider: 'google',
+      isActive: false,
+      description: 'Modelo avançado do Google com raciocínio profundo para consultoria de gestão e análises complexas.',
+      maxOutputTokens: 8192,
+      contextWindow: 2000000,
+    });
+  }
+
+  return updated;
+}
 
 export interface OficinaConfig {
   nome: string;

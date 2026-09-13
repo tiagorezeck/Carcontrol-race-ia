@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import { 
   Key, Globe, Zap, Info, Save, Plus, Trash2, 
-  ShieldCheck, X, Edit2, Code2, Cpu, Car, Cloud
+  ShieldCheck, X, Edit2, Code2, Cpu, Car, Cloud, RotateCcw
 } from 'lucide-react';
 import { useOficinaConfig } from '@/pages/ConfiguracoesPage';
 import { GoogleDriveCard } from './GoogleDriveCard';
 import { toast } from 'sonner';
-import type { CustomAIModel } from '@/types/mecanicaflow';
+import { DEFAULT_AI_MODELS, type CustomAIModel } from '@/types/mecanicaflow';
 
 export function IntegracoesTab() {
   const { config, saveConfig } = useOficinaConfig();
@@ -73,6 +73,13 @@ export function IntegracoesTab() {
   const toggleActive = (id: string) => {
     saveConfig({ ...config, aiModels: (config.aiModels || []).map(m => ({ ...m, isActive: m.id === id })) });
     toast.success("Modelo padrão alterado.");
+  };
+
+  const handleResetDefaultModels = () => {
+    if (confirm("Deseja restaurar os modelos padrão da Google com o Gemini 3.8 Flash como principal?")) {
+      saveConfig({ ...config, aiModels: DEFAULT_AI_MODELS });
+      toast.success("Modelos Gemini 3.8 restaurados com sucesso!");
+    }
   };
 
   return (
@@ -178,12 +185,21 @@ export function IntegracoesTab() {
               <p className="text-xs text-muted-foreground">Configure os modelos que farão a busca inteligente</p>
             </div>
           </div>
-          <button 
-            onClick={() => setShowAddModal(true)}
-            className="touch-button flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-bold text-xs"
-          >
-            <Plus className="w-4 h-4" /> Novo Modelo
-          </button>
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={handleResetDefaultModels}
+              className="touch-button flex items-center gap-1.5 px-3 py-2 bg-secondary text-foreground hover:bg-secondary/80 rounded-xl font-bold text-xs transition-all"
+              title="Restaurar lista de modelos padrão do Google Gemini 3.8"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-primary" /> Restaurar Gemini 3.8
+            </button>
+            <button 
+              onClick={() => setShowAddModal(true)}
+              className="touch-button flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-bold text-xs"
+            >
+              <Plus className="w-4 h-4" /> Novo Modelo
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4">
@@ -247,7 +263,7 @@ export function IntegracoesTab() {
                     required
                     value={formData.modelId}
                     onChange={e => setFormData({...formData, modelId: e.target.value})}
-                    placeholder={formData.provider === 'google' ? "ex: gemini-1.5-pro" : "ex: anthropic/claude-3-opus"}
+                    placeholder={formData.provider === 'google' ? "ex: gemini-3.8-flash" : "ex: anthropic/claude-3-opus"}
                     className="w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-sm font-mono focus:ring-2 ring-primary/20 outline-none"
                   />
                </div>
