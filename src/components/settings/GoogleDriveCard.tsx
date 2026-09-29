@@ -59,11 +59,16 @@ export function GoogleDriveCard() {
               <Cloud className="w-8 h-8 text-white" />
             </div>
             <div>
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight leading-tight">
-                Banco de Dados & Checkpoints no Drive
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight leading-tight">
+                  Banco de Dados & Checkpoints no Drive
+                </h2>
+                <span className="px-2.5 py-0.5 bg-white/20 text-white rounded-full text-[10px] font-black uppercase tracking-wider backdrop-blur-md">
+                  Motor v2.0 Enterprise
+                </span>
+              </div>
               <p className="text-xs sm:text-sm text-blue-100/90 mt-1 max-w-xl font-medium">
-                Sincronize e crie pontos de restauração salvos com data e hora na sua conta Google.
+                Persistência NoSQL mestre no Google Drive com espelhamento em lote de 9 abas no Google Sheets e proteção LockService.
               </p>
             </div>
           </div>

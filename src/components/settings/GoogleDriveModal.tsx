@@ -4,7 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { 
   Cloud, Folder, Check, X, Copy, Download, Upload, 
   History, Share2, RefreshCw, Code2, ShieldCheck, Zap, ExternalLink,
-  AlertTriangle, CheckCircle2, HelpCircle, Info, FileSpreadsheet
+  AlertTriangle, CheckCircle2, HelpCircle, Info, FileSpreadsheet,
+  Key, Lock, Eye, EyeOff, Shield
 } from 'lucide-react';
 import { 
   getDriveConfig, 
@@ -16,6 +17,7 @@ import {
   connectAndSyncDrive,
   testGoogleDriveConnection,
   createShareableAppUrl,
+  updateScriptApiSecret,
   GOOGLE_APPS_SCRIPT_CODE
 } from '@/services/googleDriveService';
 import { useApp } from '@/contexts/AppContext';
@@ -30,10 +32,13 @@ interface GoogleDriveModalProps {
 export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleDriveModalProps) {
   const { data, setData } = useApp();
   const [webappUrl, setWebappUrl] = useState('');
+  const [apiSecret, setApiSecret] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
   const [autoSync, setAutoSync] = useState(true);
   const [lastSync, setLastSync] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [updatingSecret, setUpdatingSecret] = useState(false);
   const [diagnosticResult, setDiagnosticResult] = useState<{
     tested: boolean;
     success?: boolean;
@@ -44,6 +49,7 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
     if (isOpen) {
       const config = getDriveConfig();
       setWebappUrl(config.webappUrl || '');
+      setApiSecret(config.apiSecret || '');
       setAutoSync(config.autoSync !== false);
       setLastSync(config.lastSyncTimestamp);
       setDiagnosticResult({ tested: false });
@@ -56,6 +62,12 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
       toast.error(validation.error || "Informe a URL do WebApp do Google Apps Script.");
       return;
     }
+
+    // Salva URL e Token no config
+    saveDriveConfig({ 
+      webappUrl: validation.cleanedUrl, 
+      apiSecret: apiSecret.trim() 
+    });
 
     setLoading(true);
     setDiagnosticResult({ tested: false });
@@ -91,9 +103,11 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
       return;
     }
 
+    saveDriveConfig({ apiSecret: apiSecret.trim() });
+
     setTesting(true);
     try {
-      const testRes = await testGoogleDriveConnection(validation.cleanedUrl);
+      const testRes = await testGoogleDriveConnection(validation.cleanedUrl, apiSecret.trim());
       setDiagnosticResult({
         tested: true,
         success: testRes.success,
@@ -117,6 +131,24 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
     }
   };
 
+  const handleSyncSecretToScript = async () => {
+    const validation = validateWebAppUrl(webappUrl);
+    if (!validation.isValid) {
+      toast.error("Informe e conecte a URL do WebApp primeiro.");
+      return;
+    }
+
+    setUpdatingSecret(true);
+    try {
+      const res = await updateScriptApiSecret(validation.cleanedUrl, apiSecret.trim());
+      toast.success(res.message);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Falha ao sincronizar chave secreta.");
+    } finally {
+      setUpdatingSecret(false);
+    }
+  };
+
   const handleManualPull = async () => {
     const validation = validateWebAppUrl(webappUrl);
     if (!validation.isValid) {
@@ -124,11 +156,18 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
       return;
     }
 
+    saveDriveConfig({ apiSecret: apiSecret.trim() });
     setLoading(true);
     try {
       const remoteData = await fetchFromGoogleDrive<Record<string, unknown>>(validation.cleanedUrl);
       if (remoteData) {
-        saveDriveConfig({ webappUrl: validation.cleanedUrl, autoSync: true, syncStatus: 'synced', lastSyncTimestamp: Date.now() });
+        saveDriveConfig({ 
+          webappUrl: validation.cleanedUrl, 
+          apiSecret: apiSecret.trim(),
+          autoSync: true, 
+          syncStatus: 'synced', 
+          lastSyncTimestamp: Date.now() 
+        });
         setData(prev => ({ ...prev, ...(remoteData as object) }));
         setLastSync(Date.now());
         toast.success("☁️ Banco raiz baixado do Google Drive com sucesso!");
@@ -149,11 +188,12 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
       return;
     }
 
+    saveDriveConfig({ apiSecret: apiSecret.trim() });
     setLoading(true);
     try {
       const res = await pushToGoogleDrive(validation.cleanedUrl, data);
       setLastSync(res.timestamp);
-      toast.success("📤 Banco de dados enviado e salvo com sucesso no seu Google Drive!");
+      toast.success("📤 Banco de dados e planilhas atualizados no seu Google Drive com sucesso!");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Erro ao enviar banco de dados.");
     } finally {
@@ -184,7 +224,7 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
-    toast.success("📋 Código do Apps Script copiado para a área de transferência!");
+    toast.success("📋 Código do Apps Script v2.0 Enterprise copiado para a área de transferência!");
   };
 
   if (!isOpen) return null;
@@ -192,6 +232,8 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
   const dateFormatted = lastSync 
     ? new Date(lastSync).toLocaleString('pt-BR')
     : 'Nunca sincronizado';
+
+  const currentDriveConfig = getDriveConfig();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -204,8 +246,13 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
               <Cloud className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-foreground tracking-tight">Banco de Dados no Google Drive</h2>
-              <p className="text-xs text-muted-foreground">Sincronização em nuvem e pontos de restauração automáticos</p>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-black text-foreground tracking-tight">Banco de Dados no Google Drive</h2>
+                <span className="px-2 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 rounded-md text-[10px] font-black uppercase tracking-wider">
+                  Motor v2.0 Enterprise
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">Persistência NoSQL mestre no Drive + Espelhamento em Lote no Sheets + LockService</p>
             </div>
           </div>
           <button 
@@ -219,22 +266,33 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
         {/* Folder / Status Box */}
         <div className="bg-secondary/40 border border-border rounded-3xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-amber-500/10 text-amber-600 rounded-2xl">
+            <div className="p-3 bg-amber-500/10 text-amber-600 rounded-2xl shrink-0">
               <Folder className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-black text-sm text-foreground flex items-center gap-2">
-                <span>Pasta: CarControl_Data / carcontrol_db.json</span>
+              <h3 className="font-black text-sm text-foreground flex flex-wrap items-center gap-2">
+                <span>Pasta: MECANICAFLOW_DATABASE / database_root.json</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Última Sincronização: <strong className="text-foreground">{dateFormatted}</strong>
               </p>
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-md text-[9px] font-black uppercase">
+                  9 Abas Espelhadas em Sheets
+                </span>
+                <span className="px-2 py-0.5 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-md text-[9px] font-black uppercase">
+                  CacheService &lt;100ms
+                </span>
+                <span className="px-2 py-0.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-md text-[9px] font-black uppercase">
+                  LockService 30s
+                </span>
+              </div>
             </div>
           </div>
 
           <button
             onClick={handleToggleAutoSync}
-            className={`px-4 py-2 rounded-2xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+            className={`px-4 py-2 rounded-2xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
               autoSync
                 ? 'bg-emerald-500/15 text-emerald-600 border border-emerald-500/30'
                 : 'bg-muted text-muted-foreground border border-border'
@@ -250,16 +308,16 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-3xl p-4 flex flex-col justify-between gap-3">
               <div>
-                <span className="font-black text-xs uppercase text-emerald-600 dark:text-emerald-400 block flex items-center gap-1.5">
+                <span className="font-black text-xs uppercase text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                   <FileSpreadsheet className="w-4 h-4" />
                   <span>Google Sheets</span>
                 </span>
                 <span className="text-[10px] text-muted-foreground block mt-1">
-                  Abra as planilhas e tabelas do banco diretamente no Google.
+                  Visualize Ordens de Serviço, Clientes, Peças e Financeiro em tempo real.
                 </span>
               </div>
               <a
-                href={getDriveConfig().spreadsheetUrl || "https://drive.google.com"}
+                href={currentDriveConfig.spreadsheetUrl || "https://drive.google.com"}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm text-center"
@@ -271,12 +329,12 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
 
             <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-3xl p-4 flex flex-col justify-between gap-3">
               <div>
-                <span className="font-black text-xs uppercase text-indigo-600 dark:text-indigo-400 block flex items-center gap-1.5">
+                <span className="font-black text-xs uppercase text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                   <History className="w-4 h-4" />
                   <span>Restauração</span>
                 </span>
                 <span className="text-[10px] text-muted-foreground block mt-1">
-                  Gere cópias duplicadas do banco ou restaure versões anteriores.
+                  Gere pontos manuais de restauração com foto das planilhas no Drive.
                 </span>
               </div>
               <button
@@ -290,12 +348,12 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
 
             <div className="bg-sky-500/5 border border-sky-500/20 rounded-3xl p-4 flex flex-col justify-between gap-3">
               <div>
-                <span className="font-black text-xs uppercase text-sky-600 dark:text-sky-400 block flex items-center gap-1.5">
+                <span className="font-black text-xs uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
                   <Share2 className="w-4 h-4" />
                   <span>Outros Aparelhos</span>
                 </span>
                 <span className="text-[10px] text-muted-foreground block mt-1">
-                  Copie este link para abrir conectado em celulares ou outros PCs.
+                  Copie o link pronto para abrir no celular da oficina já conectado.
                 </span>
               </div>
               <button
@@ -309,80 +367,93 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
           </div>
         )}
 
-        {/* Passo a Passo Visual para Configuração */}
-        <div className="bg-blue-500/5 border border-blue-500/20 rounded-3xl p-5 space-y-4">
-          <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-black text-xs uppercase tracking-wider">
-            <Info className="w-4 h-4" />
-            <span>Passo a Passo Rápido (3 Minutos)</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div className="bg-card/70 border border-border/70 rounded-2xl p-3.5 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px]">1</span>
-                <strong className="font-bold text-foreground">Criar Script</strong>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Clique no botão <strong>COPIAR CÓDIGO</strong> abaixo e abra <a href="https://script.new" target="_blank" rel="noopener noreferrer" className="text-blue-500 underline font-bold">script.new</a> para colar o código no editor.
-              </p>
+        {/* WebApp URL & API Secret Section */}
+        <div className="bg-card border border-border rounded-3xl p-5 space-y-4 shadow-xs">
+          {/* Campo 1: WebApp URL */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-black uppercase tracking-wider text-foreground block flex items-center gap-1.5">
+                <span>URL do WebApp (Google Apps Script)</span>
+              </label>
+              {webappUrl && (
+                <button
+                  onClick={handleTestConnection}
+                  disabled={testing || loading}
+                  className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {testing ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
+                  <span>Testar Conexão / Ping</span>
+                </button>
+              )}
             </div>
 
-            <div className="bg-card/70 border border-border/70 rounded-2xl p-3.5 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px]">2</span>
-                <strong className="font-bold text-foreground">Implantar WebApp</strong>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Clique em <strong>Implantar &gt; Nova implantação</strong>. No ícone de engrenagem, selecione <strong>App da Web</strong>.
-              </p>
-            </div>
-
-            <div className="bg-card/70 border border-border/70 rounded-2xl p-3.5 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px]">3</span>
-                <strong className="font-bold text-foreground">Acesso & URL</strong>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Em <em>Quem pode acessar</em> selecione <strong className="text-emerald-600 dark:text-emerald-400">Qualquer pessoa</strong>. Conclua, copie a URL gerada (termina em <code className="text-primary font-mono font-bold">/exec</code>) e cole abaixo!
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* WebApp URL Input Section */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-black uppercase tracking-wider text-muted-foreground block">
-              URL do WebApp do Apps Script
-            </label>
-            {webappUrl && (
+            <div className="flex flex-col sm:flex-row items-stretch gap-2">
+              <input
+                type="text"
+                value={webappUrl}
+                onChange={(e) => setWebappUrl(e.target.value)}
+                placeholder="https://script.google.com/macros/s/.../exec"
+                className="flex-1 bg-secondary/50 border border-border rounded-2xl px-4 py-3 text-xs font-mono text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
+              />
               <button
-                onClick={handleTestConnection}
-                disabled={testing || loading}
-                className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                onClick={handleConnectAndSync}
+                disabled={loading}
+                className="px-6 py-3 bg-primary hover:bg-primary/90 text-white rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all shrink-0 cursor-pointer disabled:opacity-50"
               >
-                {testing ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
-                <span>Testar Conexão / Ping</span>
+                {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+                <span>CONECTAR & SINCRONIZAR</span>
               </button>
-            )}
+            </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch gap-2">
-            <input
-              type="text"
-              value={webappUrl}
-              onChange={(e) => setWebappUrl(e.target.value)}
-              placeholder="https://script.google.com/macros/s/.../exec"
-              className="flex-1 bg-secondary/50 border border-border rounded-2xl px-4 py-3 text-xs font-mono text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
-            />
-            <button
-              onClick={handleConnectAndSync}
-              disabled={loading}
-              className="px-6 py-3 bg-primary hover:bg-primary/90 text-white rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all shrink-0 cursor-pointer disabled:opacity-50"
-            >
-              {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-              <span>CONECTAR & SINCRONIZAR</span>
-            </button>
+          {/* Campo 2: API Secret / Token de Proteção */}
+          <div className="space-y-2 pt-2 border-t border-border/60">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <Key className="w-3.5 h-3.5 text-primary" />
+                <span>Token de Segurança / API Secret (Opcional)</span>
+              </label>
+              {apiSecret && (
+                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                  <Shield className="w-3 h-3" />
+                  <span>Proteção Ativa</span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch gap-2">
+              <div className="relative flex-1">
+                <input
+                  type={showSecret ? "text" : "password"}
+                  value={apiSecret}
+                  onChange={(e) => setApiSecret(e.target.value)}
+                  placeholder="Defina uma senha secreta para proteger o script (ex: oficina_secreta_2026)"
+                  className="w-full bg-secondary/50 border border-border rounded-2xl px-4 py-2.5 pr-10 text-xs font-mono text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSecret(!showSecret)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+
+              {webappUrl && (
+                <button
+                  onClick={handleSyncSecretToScript}
+                  disabled={updatingSecret || loading}
+                  className="px-4 py-2.5 bg-secondary hover:bg-secondary/80 text-foreground border border-border rounded-2xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all shrink-0 cursor-pointer disabled:opacity-50"
+                  title="Configura esta chave secreta diretamente no ScriptProperties do Apps Script"
+                >
+                  {updatingSecret ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5 text-primary" />}
+                  <span>SINCRONIZAR NO SCRIPT</span>
+                </button>
+              )}
+            </div>
+            <p className="text-[10px] text-muted-foreground">
+              Se você definir um token, o Google Apps Script rejeitará qualquer requisição não autorizada com HTTP 401. Deixe em branco se preferir acesso público aberto.
+            </p>
           </div>
 
           {/* Diagnostic Result Banner */}
@@ -430,13 +501,13 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
           </button>
         </div>
 
-        {/* Code Box: Código do Apps Script */}
+        {/* Code Box: Código do Apps Script v2.0 Enterprise */}
         <div className="border border-border rounded-3xl overflow-hidden bg-slate-950 text-slate-100 p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
             <div className="flex items-center gap-2">
               <Code2 className="w-4 h-4 text-primary" />
               <span className="text-xs font-black uppercase tracking-wider text-slate-300">
-                Código Atualizado do Apps Script
+                Código Apps Script v2.0 Enterprise (MecanicaFlow)
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -484,7 +555,7 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
           </div>
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Abra <a href="https://script.new" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300 underline font-bold inline-flex items-center gap-0.5">script.new <ExternalLink className="w-3 h-3 inline" /></a>, cole este código e implante como <strong className="text-slate-200">App da Web</strong> com acesso para <strong className="text-emerald-400">Qualquer pessoa</strong>. Em seguida, cole a URL gerada acima para sincronizar seu banco instantaneamente.
+            Abra <a href="https://script.new" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300 underline font-bold inline-flex items-center gap-0.5">script.new <ExternalLink className="w-3 h-3 inline" /></a>, cole este código completo e implante como <strong className="text-slate-200">App da Web</strong> (Executar como: <em>Eu</em>; Quem pode acessar: <strong className="text-emerald-400">Qualquer pessoa</strong>). Em seguida, cole a URL gerada acima para sincronizar seu banco instantaneamente.
           </p>
 
           <pre className="p-3.5 bg-slate-900/90 rounded-xl text-[10px] font-mono text-emerald-400 overflow-x-auto max-h-48 scrollbar-thin border border-slate-800/80">
@@ -496,3 +567,4 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
     </div>
   );
 }
+

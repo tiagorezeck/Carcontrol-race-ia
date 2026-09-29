@@ -3,6 +3,7 @@ import { initialData } from '@/data/sampleData';
 
 export interface DriveConfig {
   webappUrl: string;
+  apiSecret?: string;
   autoSync: boolean;
   folderName: string;
   lastSyncTimestamp?: number;
@@ -12,6 +13,8 @@ export interface DriveConfig {
   multiUserMerge?: boolean;
   spreadsheetUrl?: string;
   spreadsheetName?: string;
+  securedWithToken?: boolean;
+  engineVersion?: string;
 }
 
 export interface DriveFileInfo {
@@ -26,13 +29,15 @@ export const STORAGE_DRIVE_CONFIG_KEY = 'carcontrol_drive_config';
 
 export const DEFAULT_DRIVE_CONFIG: DriveConfig = {
   webappUrl: '',
+  apiSecret: '',
   autoSync: true,
-  folderName: 'CarControl_Data',
+  folderName: 'MecanicaFlow_Data',
   lastSyncTimestamp: undefined,
   syncStatus: 'offline',
-  currentFileName: 'carcontrol_db.json',
+  currentFileName: 'database_root.json',
   isReadOnly: false,
-  multiUserMerge: true
+  multiUserMerge: true,
+  engineVersion: '2.0-Enterprise'
 };
 
 // Obter configurações do localStorage
@@ -208,7 +213,7 @@ const handleScriptResponse = async (response: Response): Promise<Record<string, 
   }
 };
 
-// Enviando estado/banco para o Drive (Push com Smart Merge no Servidor)
+// Enviando estado/banco para o Drive (Push com Smart Merge no Servidor e Suporte a Token)
 export const pushToGoogleDrive = async <T>(
   url: string,
   state: T
@@ -218,6 +223,7 @@ export const pushToGoogleDrive = async <T>(
     throw new Error(validation.error);
   }
   const cleanUrl = validation.cleanedUrl;
+  const config = getDriveConfig();
 
   const now = Date.now();
   const payloadState = {
@@ -229,12 +235,16 @@ export const pushToGoogleDrive = async <T>(
     const response = await fetch(cleanUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'save', data: payloadState }),
+      body: JSON.stringify({ 
+        action: 'save', 
+        apiToken: config.apiSecret || undefined,
+        data: payloadState 
+      }),
       redirect: 'follow'
     });
 
     const result = await handleScriptResponse(response);
-    if (result.status === 'error') {
+    if (result.status === 'error' || result.status === 'unauthorized') {
       throw new Error((result.message as string) || 'Erro retornado pelo script do Google Drive.');
     }
 
@@ -243,17 +253,17 @@ export const pushToGoogleDrive = async <T>(
         webappUrl: cleanUrl,
         lastSyncTimestamp: now,
         syncStatus: 'synced',
-        currentFileName: 'carcontrol_db.json',
+        currentFileName: 'database_root.json',
         isReadOnly: false,
         spreadsheetUrl: result.spreadsheetUrl as string,
-        spreadsheetName: (result.spreadsheetName as string) || 'CARCONTROL_DATABASE'
+        spreadsheetName: (result.spreadsheetName as string) || 'MECANICAFLOW_PLANILHAS'
       });
     } else {
       saveDriveConfig({
         webappUrl: cleanUrl,
         lastSyncTimestamp: now,
         syncStatus: 'synced',
-        currentFileName: 'carcontrol_db.json',
+        currentFileName: 'database_root.json',
         isReadOnly: false
       });
     }
@@ -270,7 +280,7 @@ export const pushToGoogleDrive = async <T>(
   }
 };
 
-// Puxando estado do Drive (Pull)
+// Puxando estado do Drive (Pull com Suporte a Cache e Token)
 export const fetchFromGoogleDrive = async <T>(
   url: string,
   fileName?: string
@@ -280,10 +290,12 @@ export const fetchFromGoogleDrive = async <T>(
     throw new Error(validation.error);
   }
   const cleanUrl = validation.cleanedUrl;
+  const config = getDriveConfig();
+  const tokenParam = config.apiSecret ? `&apiToken=${encodeURIComponent(config.apiSecret)}` : '';
 
   const fetchUrl = fileName
-    ? `${cleanUrl}?action=get_file&fileName=${encodeURIComponent(fileName)}`
-    : `${cleanUrl}?action=get`;
+    ? `${cleanUrl}?action=get_file&fileName=${encodeURIComponent(fileName)}${tokenParam}`
+    : `${cleanUrl}?action=get${tokenParam}`;
 
   try {
     const response = await fetch(fetchUrl, {
@@ -297,7 +309,7 @@ export const fetchFromGoogleDrive = async <T>(
       return null;
     }
 
-    if (data.status === 'error') {
+    if (data.status === 'error' || data.status === 'unauthorized') {
       throw new Error((data.message as string) || 'Erro no Google Apps Script.');
     }
 
@@ -309,36 +321,52 @@ export const fetchFromGoogleDrive = async <T>(
   }
 };
 
-// Testa a conectividade com o Apps Script
+// Testa a conectividade com o Apps Script e diagnostica segurança por Token
 export const testGoogleDriveConnection = async (
-  url: string
-): Promise<{ success: boolean; hasDatabase: boolean; message: string; folderName?: string }> => {
+  url: string,
+  tokenOverride?: string
+): Promise<{ success: boolean; hasDatabase: boolean; message: string; folderName?: string; securedWithToken?: boolean; spreadsheetUrl?: string }> => {
   const validation = validateWebAppUrl(url);
   if (!validation.isValid) {
     return { success: false, hasDatabase: false, message: validation.error || 'URL inválida.' };
   }
   const cleanUrl = validation.cleanedUrl;
+  const config = getDriveConfig();
+  const activeToken = tokenOverride !== undefined ? tokenOverride : (config.apiSecret || '');
+  const tokenParam = activeToken ? `&apiToken=${encodeURIComponent(activeToken)}` : '';
 
   try {
-    const response = await fetch(`${cleanUrl}?action=ping`, {
+    const response = await fetch(`${cleanUrl}?action=ping${tokenParam}`, {
       method: 'GET',
       redirect: 'follow'
     });
 
     const data = await handleScriptResponse(response);
 
+    if (data.status === 'unauthorized') {
+      return {
+        success: false,
+        hasDatabase: false,
+        securedWithToken: true,
+        message: 'Acesso bloqueado: Este Apps Script está protegido com API Secret. Informe o token correto nas configurações.'
+      };
+    }
+
     if (data.status === 'success') {
       if (data.spreadsheetUrl) {
         saveDriveConfig({
           spreadsheetUrl: data.spreadsheetUrl as string,
-          spreadsheetName: (data.spreadsheetName as string) || 'CARCONTROL_DATABASE'
+          spreadsheetName: (data.spreadsheetName as string) || 'MECANICAFLOW_PLANILHAS',
+          securedWithToken: Boolean(data.securedWithToken)
         });
       }
       return {
         success: true,
         hasDatabase: Boolean(data.hasDatabase),
+        securedWithToken: Boolean(data.securedWithToken),
+        spreadsheetUrl: data.spreadsheetUrl as string | undefined,
         message: (data.message as string) || 'Conexão estabelecida com sucesso!',
-        folderName: (data.folder as string) || 'CarControl_Data'
+        folderName: (data.folder as string) || 'MecanicaFlow_Data'
       };
     }
 
@@ -370,6 +398,42 @@ export const testGoogleDriveConnection = async (
       message: err instanceof Error ? err.message : 'Falha ao conectar com o Google Apps Script.'
     };
   }
+};
+
+// Configurar ou alterar o API_SECRET diretamente no Apps Script
+export const updateScriptApiSecret = async (
+  url: string,
+  newSecret: string
+): Promise<{ success: boolean; message: string }> => {
+  const validation = validateWebAppUrl(url);
+  if (!validation.isValid) throw new Error(validation.error);
+  const cleanUrl = validation.cleanedUrl;
+  const config = getDriveConfig();
+
+  const response = await fetch(cleanUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'SET_API_SECRET',
+      apiToken: config.apiSecret || undefined,
+      newSecret: newSecret.trim()
+    }),
+    redirect: 'follow'
+  });
+
+  const result = await handleScriptResponse(response);
+  if (result.status === 'error' || result.status === 'unauthorized') {
+    throw new Error((result.message as string) || 'Falha ao atualizar API Secret.');
+  }
+
+  saveDriveConfig({ 
+    apiSecret: newSecret.trim(), 
+    securedWithToken: Boolean(newSecret.trim()) 
+  });
+  return { 
+    success: true, 
+    message: (result.message as string) || 'API Secret atualizado com sucesso!' 
+  };
 };
 
 // Conecta e inicializa o Drive de forma inteligente (Resolve o problema do primeiro acesso)
@@ -413,7 +477,7 @@ export const connectAndSyncDrive = async (
 
     return {
       success: true,
-      message: 'Conectado ao Google Drive com sucesso! O banco de dados foi inicializado na pasta CarControl_Data da sua conta.',
+      message: 'Conectado ao Google Drive com sucesso! O banco de dados foi inicializado na pasta MecanicaFlow_Data da sua conta.',
       remoteData: (pushResult.mergedData as MecanicaflowData) || localData
     };
   }
@@ -426,16 +490,23 @@ export const createCheckpointInDrive = async <T>(
 ): Promise<string> => {
   const cleanUrl = cleanWebAppUrl(url);
   if (!cleanUrl) throw new Error('URL do Drive não configurada.');
+  const config = getDriveConfig();
 
   const response = await fetch(cleanUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: 'create_checkpoint', data: state }),
+    body: JSON.stringify({ 
+      action: 'create_checkpoint', 
+      apiToken: config.apiSecret || undefined,
+      data: state 
+    }),
     redirect: 'follow'
   });
 
   const result = await response.json();
-  if (result.status === 'error') throw new Error(result.message);
+  if (result.status === 'error' || result.status === 'unauthorized') {
+    throw new Error(result.message || 'Erro ao criar checkpoint.');
+  }
   return result.fileName;
 };
 
@@ -443,14 +514,18 @@ export const createCheckpointInDrive = async <T>(
 export const listDriveFiles = async (url: string): Promise<DriveFileInfo[]> => {
   const cleanUrl = cleanWebAppUrl(url);
   if (!cleanUrl) throw new Error('URL do Drive não configurada.');
+  const config = getDriveConfig();
+  const tokenParam = config.apiSecret ? `&apiToken=${encodeURIComponent(config.apiSecret)}` : '';
 
-  const response = await fetch(`${cleanUrl}?action=list_files`, {
+  const response = await fetch(`${cleanUrl}?action=list_files${tokenParam}`, {
     method: 'GET',
     redirect: 'follow'
   });
 
   const data = await response.json();
-  if (data.status === 'error') throw new Error(data.message);
+  if (data.status === 'error' || data.status === 'unauthorized') {
+    throw new Error(data.message || 'Erro ao listar arquivos.');
+  }
   return data.files || [];
 };
 
@@ -461,18 +536,25 @@ export const setDriveFileAsRoot = async <T>(
 ): Promise<T> => {
   const cleanUrl = cleanWebAppUrl(url);
   if (!cleanUrl) throw new Error('URL do Drive não configurada.');
+  const config = getDriveConfig();
 
   const response = await fetch(cleanUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: 'set_as_root', fileName }),
+    body: JSON.stringify({ 
+      action: 'set_as_root', 
+      apiToken: config.apiSecret || undefined,
+      fileName 
+    }),
     redirect: 'follow'
   });
 
   const result = await response.json();
-  if (result.status === 'error') throw new Error(result.message);
+  if (result.status === 'error' || result.status === 'unauthorized') {
+    throw new Error(result.message || 'Erro ao restaurar checkpoint.');
+  }
 
-  saveDriveConfig({ currentFileName: 'carcontrol_db.json', isReadOnly: false });
+  saveDriveConfig({ currentFileName: 'database_root.json', isReadOnly: false });
   return result.content as T;
 };
 
@@ -511,6 +593,7 @@ export async function uploadMediaToGoogleDrive(
   try {
     const payload = {
       action: 'UPLOAD_MEDIA',
+      apiToken: config.apiSecret || undefined,
       folderCategory: category,
       base64Data: base64Data,
       fileName: fileName || `${category.toLowerCase()}_${Date.now()}.jpg`,
@@ -544,57 +627,93 @@ export async function uploadMediaToGoogleDrive(
 }
 
 /**
- * Código em texto do Google Apps Script configurado especificamente para o CARCONTROL
- * Suporta Banco de Dados em Google Sheets + JSON no Drive + Sincronização Multi-Usuário
+ * Código em texto do Google Apps Script v2.0 Enterprise
+ * Ecossistema Híbrido: Google Drive (JSON NoSQL Master) + Google Sheets (Espelhamento Tabular Multi-Abas) + CacheService + LockService + Token Security
  */
 export const GOOGLE_APPS_SCRIPT_CODE = `// =========================================================================
-// CARCONTROL - ECOSSISTEMA BANCO DE DADOS GOOGLE SHEETS + GOOGLE DRIVE
-// Link direto para criar/editar o script: https://script.new ou https://script.google.com
+// MECANICAFLOW v2.0 ENTERPRISE: MOTOR UNIVERSAL (DRIVE + SHEETS + CACHE + LOCK)
+// Link para criar ou editar o script: https://script.new ou https://script.google.com
 //
-// INSTRUÇÕES PASSO A PASSO DE IMPLANTAÇÃO:
+// INSTRUÇÕES DE IMPLANTAÇÃO PASSO A PASSO:
 // 1. Acesse https://script.new e crie um "Novo Projeto".
 // 2. Apague todo o código padrão e COLE este código completo.
 // 3. Clique no botão azul "Implantar" (Deploy) > "Nova implantação" (New deployment).
 // 4. No ícone de engrenagem, escolha "App da Web" (Web app).
-// 5. Configure exatamente assim:
-//    - Descrição: CarControl Google Sheets Database API
+// 5. Configure exatamente:
+//    - Descrição: MecanicaFlow Universal Data Engine v2.0
 //    - Executar como: "Eu (seu email)"
 //    - Quem pode acessar: "Qualquer pessoa" (Anyone)
-// 6. Clique em "Implantar", conceda as permissões do Google e COPIE A URL GERADA (/exec).
-// 7. Cole a URL no Carcontrol em: Configurações > Integrações Google Drive.
+// 6. Clique em "Implantar", autorize o acesso à sua conta Google e COPIE A URL GERADA (/exec).
+// 7. Cole a URL no MecanicaFlow em: Configurações > Banco de Dados & Checkpoints no Drive.
 // =========================================================================
 
-const FOLDER_NAME = "CarControl_Data";
+const ROOT_FOLDER_NAME = "MECANICAFLOW_DATABASE";
+const DATA_FOLDER_NAME = "AppDatabase_Data";
 const BACKUP_FOLDER_NAME = "Backups";
-const SPREADSHEET_BASE_NAME = "CARCONTROL_DATABASE";
-const ROOT_FILE_NAME = "carcontrol_db.json";
+const MEDIA_FOLDER_NAME = "Midia";
+const SPREADSHEET_BASE_NAME = "MECANICAFLOW_PLANILHAS";
+const ROOT_FILE_NAME = "database_root.json";
 
+const CACHE_KEY_ROOT = "MECANICAFLOW_DB_CACHE";
+const CACHE_TTL_SECONDS = 1800; // 30 minutos em memória
+
+// =========================================================================
+// DO GET (CONSULTAS RÁPIDAS COM CACHE, PING, STATS, LISTAGEM DE CHECKPOINTS)
+// =========================================================================
 function doGet(e) {
   try {
     var params = e ? e.parameter : {};
     var action = params.action || "get";
-    var folder = getOrCreateFolder(FOLDER_NAME);
 
-    // Teste de Conectividade / Status do Banco em Google Sheets
-    if (action === "ping" || action === "test") {
+    // 0. Validação de Token de Segurança (Opcional - Ativado via API_SECRET)
+    var auth = validateSecurityToken(e, null);
+    if (!auth.valid) {
+      return jsonResponse({ status: "unauthorized", statusCode: 401, message: auth.error }, 401);
+    }
+
+    var folders = getMecanicaFolders();
+    var folder = folders.data;
+
+    // 1. PING / TESTE DE CONEXÃO & ESTATÍSTICAS
+    if (action === "ping" || action === "test" || action === "stats") {
       var ss = getOrCreateSpreadsheet(folder);
-      var rootFiles = folder.getFilesByName(ROOT_FILE_NAME);
-      var exists = rootFiles.hasNext();
-      
-      // Garante configuração de gatilho automático de backup diário
       setupDailyBackupTrigger();
+
+      var exportXlsxUrl = "https://docs.google.com/spreadsheets/d/" + ss.getId() + "/export?format=xlsx";
+      var scriptSecret = PropertiesService.getScriptProperties().getProperty("API_SECRET") || "";
+
+      var rootFiles = folder.getFilesByName(ROOT_FILE_NAME);
+      var hasRoot = rootFiles.hasNext();
+      var rootSize = 0;
+      var lastMod = 0;
+      if (hasRoot) {
+        var rFile = rootFiles.next();
+        rootSize = rFile.getSize();
+        lastMod = rFile.getLastUpdated().getTime();
+      }
 
       return jsonResponse({
         status: "success",
-        hasDatabase: true,
-        folder: FOLDER_NAME,
+        statusCode: 200,
+        hasDatabase: hasRoot,
+        securedWithToken: Boolean(scriptSecret),
+        rootFolder: ROOT_FOLDER_NAME,
+        folder: ROOT_FOLDER_NAME + "/" + DATA_FOLDER_NAME,
         spreadsheetName: ss.getName(),
         spreadsheetUrl: ss.getUrl(),
-        message: "Conexão ativa! Banco em Google Sheets pronto (" + ss.getName() + ")."
+        spreadsheetId: ss.getId(),
+        exportXlsxUrl: exportXlsxUrl,
+        cacheEnabled: true,
+        lockEnabled: true,
+        rootSizeBytes: rootSize,
+        lastUpdated: lastMod,
+        version: "2.0-Enterprise",
+        timestamp: new Date().getTime(),
+        message: "Conexão ativa! Motor v2.0 Enterprise pronto (" + ss.getName() + ")."
       });
     }
 
-    // Listar todos os arquivos e checkpoints no Drive
+    // 2. LISTAR ARQUIVOS E CHECKPOINTS
     if (action === "list_files") {
       var files = folder.getFiles();
       var list = [];
@@ -614,70 +733,122 @@ function doGet(e) {
       return jsonResponse({ status: "success", files: list });
     }
 
-    // Buscar um arquivo específico por nome
+    // 3. BUSCAR ARQUIVO ESPECÍFICO POR NOME
     if (action === "get_file") {
-      var fileName = params.fileName || ROOT_FILE_NAME;
-      var files = folder.getFilesByName(fileName);
-      if (files.hasNext()) {
-        var file = files.next();
-        var content = file.getBlob().getDataAsString("UTF-8");
-        return ContentService.createTextOutput(content).setMimeType(ContentService.MimeType.JSON);
-      } else {
-        return jsonResponse({ status: "error", message: "Arquivo não encontrado: " + fileName });
+      var targetFileName = params.fileName || ROOT_FILE_NAME;
+      var targetFiles = folder.getFilesByName(targetFileName);
+      if (targetFiles.hasNext()) {
+        var tFile = targetFiles.next();
+        return ContentService.createTextOutput(tFile.getBlob().getDataAsString("UTF-8"))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      return jsonResponse({ status: "error", statusCode: 404, message: "Arquivo não encontrado." }, 404);
+    }
+
+    // 4. GET PADRÃO COM CACHE EM MEMÓRIA (<100ms)
+    if (!params.nocache) {
+      var cachedRoot = getFromCache(CACHE_KEY_ROOT);
+      if (cachedRoot) {
+        return ContentService.createTextOutput(cachedRoot).setMimeType(ContentService.MimeType.JSON);
       }
     }
 
-    // Padrão: Buscar banco de dados principal
-    var files = folder.getFilesByName(ROOT_FILE_NAME);
-    if (files.hasNext()) {
-      var file = files.next();
-      var content = file.getBlob().getDataAsString("UTF-8");
-      return ContentService.createTextOutput(content).setMimeType(ContentService.MimeType.JSON);
+    var dbData = {};
+    var rootFilesQuery = folder.getFilesByName(ROOT_FILE_NAME);
+    if (rootFilesQuery.hasNext()) {
+      try {
+        dbData = JSON.parse(rootFilesQuery.next().getBlob().getDataAsString("UTF-8")) || {};
+      } catch (eDb) {
+        dbData = {};
+      }
     } else {
       return jsonResponse({ status: "empty", message: "Banco de dados ainda não inicializado." });
     }
+
+    var serializedData = JSON.stringify(dbData);
+    putToCache(CACHE_KEY_ROOT, serializedData, CACHE_TTL_SECONDS);
+
+    return ContentService.createTextOutput(serializedData).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
-    return jsonResponse({ status: "error", message: err.toString() });
+    return jsonResponse({ status: "error", statusCode: 500, message: err.toString() }, 500);
   }
 }
 
+// =========================================================================
+// DO POST (LOCK SERVICE ANTI-CONCORRÊNCIA + BATCH PROCESSING + MIDIA)
+// =========================================================================
 function doPost(e) {
-  // BLOQUEIO DE CONCORRÊNCIA MULTI-USUÁRIO (LOCK SERVICE)
+  var postData = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+  var payload = {};
+  try { payload = JSON.parse(postData); } catch (eParse) { payload = {}; }
+
+  // Validação de Token de Segurança
+  var auth = validateSecurityToken(e, payload);
+  if (!auth.valid) {
+    return jsonResponse({ status: "unauthorized", statusCode: 401, message: auth.error }, 401);
+  }
+
+  // LockService: Previne condições de corrida entre múltiplos usuários simultâneos
   var lock = LockService.getScriptLock();
+  var hasLock = false;
   try {
-    lock.waitLock(30000); // Aguarda até 30s se houver múltiplas requisições simultâneas
+    hasLock = lock.tryLock(30000);
   } catch (eLock) {
-    return jsonResponse({ status: "error", message: "Servidor ocupado gravando outro lançamento. Tente novamente em alguns segundos." });
+    hasLock = false;
+  }
+
+  if (!hasLock) {
+    return jsonResponse({
+      status: "error",
+      statusCode: 429,
+      message: "Servidor ocupado processando outra gravação. Tente novamente em instantes."
+    }, 429);
   }
 
   try {
-    var postData = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
-    var payload = JSON.parse(postData);
     var action = payload.action || "save";
-    var folder = getOrCreateFolder(FOLDER_NAME);
+    var folders = getMecanicaFolders();
+    var folder = folders.data;
+    var spreadsheet = getOrCreateSpreadsheet(folder);
 
-    // Criar Ponto de Restauração / Backup Manual (Checkpoint)
+    // CONFIGURAR OU ATUALIZAR API SECRET
+    if (action === "SET_API_SECRET") {
+      var newSecret = String((payload.data && payload.data.newSecret) || payload.newSecret || payload.secret || "").trim();
+      if (newSecret) {
+        PropertiesService.getScriptProperties().setProperty("API_SECRET", newSecret);
+        return jsonResponse({ status: "success", message: "API Secret configurada com sucesso!" });
+      } else {
+        PropertiesService.getScriptProperties().deleteProperty("API_SECRET");
+        return jsonResponse({ status: "success", message: "API Secret removida com sucesso." });
+      }
+    }
+
+    // CHECKPOINT MANUAL COM SNAPSHOT NO SHEETS E DRIVE
     if (action === "create_checkpoint") {
       var now = new Date();
       var timestamp = formatDate(now);
-      var checkpointName = "carcontrol_checkpoint_" + timestamp + ".json";
+      var checkpointName = "Checkpoint-" + timestamp + ".json";
       var content = JSON.stringify(payload.data || payload, null, 2);
       folder.createFile(checkpointName, content, MimeType.PLAIN_TEXT);
 
-      // Copia também uma foto do Google Sheets para a pasta de backups
-      var backupFolder = getOrCreateFolder(BACKUP_FOLDER_NAME, folder);
-      var ss = getOrCreateSpreadsheet(folder);
-      DriveApp.getFileById(ss.getId()).makeCopy("CARCONTROL_SHEETS_BACKUP_" + timestamp, backupFolder);
+      // Snapshot da Planilha na pasta Backups
+      try {
+        DriveApp.getFileById(spreadsheet.getId()).makeCopy("BACKUP_SHEETS_" + timestamp, folders.backup);
+      } catch (eCp) {}
 
-      return jsonResponse({ status: "success", fileName: checkpointName, message: "Backup de segurança e snapshot das planilhas salvos com sucesso!" });
+      return jsonResponse({ 
+        status: "success", 
+        fileName: checkpointName,
+        message: "Checkpoint salvo com sucesso no Drive e Sheets!" 
+      });
     }
 
-    // Upload de Imagens e Documentos para Pastas Organizadas por Categoria
+    // UPLOAD DE MIDIA / COMPROVANTES / VISTORIAS
     if (action === "UPLOAD_MEDIA" || action === "upload_media") {
       var mediaBase64 = payload.base64Data || payload.base64 || payload.image;
-      if (!mediaBase64) return jsonResponse({ status: "error", message: "Dados da imagem não fornecidos." });
+      if (!mediaBase64) return jsonResponse({ status: "error", message: "Dados da imagem não fornecidos." }, 400);
 
-      var category = payload.folderCategory || payload.category || "Geral"; // Comprovantes, Vistorias, Carros, RH, etc
+      var category = payload.folderCategory || payload.category || "Geral";
       var customName = payload.fileName || ("media_" + formatDate(new Date()) + ".jpg");
       var mimeTypeStr = payload.mimeType || "image/jpeg";
 
@@ -686,8 +857,7 @@ function doPost(e) {
       }
 
       var decodedBlob = Utilities.newBlob(Utilities.base64Decode(mediaBase64), mimeTypeStr, customName);
-      var midiaParentFolder = getOrCreateFolder("Midia", folder);
-      var categoryFolder = getOrCreateFolder(category, midiaParentFolder);
+      var categoryFolder = getOrCreateFolder(category, folders.media);
 
       var newFile = categoryFolder.createFile(decodedBlob);
       try {
@@ -696,132 +866,209 @@ function doPost(e) {
 
       var fileId = newFile.getId();
       var fileUrl = "https://lh3.googleusercontent.com/d/" + fileId;
-      var webViewLink = newFile.getUrl();
 
       return jsonResponse({
         status: "success",
         fileId: fileId,
         url: fileUrl,
-        webViewLink: webViewLink,
+        webViewLink: newFile.getUrl(),
         fileName: customName,
         category: category,
-        message: "Arquivo armazenado com sucesso em Midia/" + category + "!"
+        message: "Mídia armazenada com sucesso em Midia/" + category + "!"
       });
     }
 
-    // GRAVAÇÃO E SINCRONIZAÇÃO GERAL NO GOOGLE SHEETS + DRIVE
-    var incomingData = payload.data || payload;
+    // RESTAURAR CHECKPOINT COMO BANCO RAIZ
+    if (action === "set_as_root") {
+      var srcFileName = payload.fileName;
+      var srcFiles = folder.getFilesByName(srcFileName);
+      if (!srcFiles.hasNext()) return jsonResponse({ status: "error", message: "Checkpoint não encontrado." }, 404);
+      var srcContent = srcFiles.next().getBlob().getDataAsString("UTF-8");
 
-    // 1. Obter ou mesclar com banco JSON existente
+      var oldRoots = folder.getFilesByName(ROOT_FILE_NAME);
+      while (oldRoots.hasNext()) { oldRoots.next().setTrashed(true); }
+      folder.createFile(ROOT_FILE_NAME, srcContent, MimeType.PLAIN_TEXT);
+
+      var parsedContent = JSON.parse(srcContent);
+      syncDataToGoogleSheets(spreadsheet, parsedContent);
+      invalidateDatabaseCache();
+
+      return jsonResponse({ status: "success", content: parsedContent });
+    }
+
+    // SALVAR E SINCRONIZAR BANCO GERAL (DRIVE JSON + SHEETS ESPELHADO)
+    var incomingData = payload.data || payload;
     var existingData = null;
-    var files = folder.getFilesByName(ROOT_FILE_NAME);
-    if (files.hasNext()) {
-      var existingFile = files.next();
-      try {
-        existingData = JSON.parse(existingFile.getBlob().getDataAsString("UTF-8"));
-      } catch (err) {
-        existingData = null;
-      }
+    var currentRoots = folder.getFilesByName(ROOT_FILE_NAME);
+    if (currentRoots.hasNext()) {
+      try { existingData = JSON.parse(currentRoots.next().getBlob().getDataAsString("UTF-8")); } catch (eJ) {}
     }
 
     var mergedData = mergeDatabaseObjects(existingData, incomingData);
 
-    // 2. Atualizar arquivo JSON no Google Drive
-    var filesToDelete = folder.getFilesByName(ROOT_FILE_NAME);
-    while (filesToDelete.hasNext()) {
-      filesToDelete.next().setTrashed(true);
-    }
+    var toDelete = folder.getFilesByName(ROOT_FILE_NAME);
+    while (toDelete.hasNext()) { toDelete.next().setTrashed(true); }
     folder.createFile(ROOT_FILE_NAME, JSON.stringify(mergedData, null, 2), MimeType.PLAIN_TEXT);
 
-    // 3. ESTRUTURAR E ATUALIZAR TABELAS NO GOOGLE SHEETS
-    var ss = getOrCreateSpreadsheet(folder);
-    syncDataToGoogleSheets(ss, mergedData);
+    // Gravação 100% em bloco (Batch Processing Multi-Abas)
+    syncDataToGoogleSheets(spreadsheet, mergedData);
 
-    // 4. Garantir gatilho de backup diário
+    putToCache(CACHE_KEY_ROOT, JSON.stringify(mergedData), CACHE_TTL_SECONDS);
     setupDailyBackupTrigger();
 
-    return jsonResponse({ 
-      status: "success", 
-      timestamp: new Date().getTime(), 
-      spreadsheetUrl: ss.getUrl(),
-      spreadsheetName: ss.getName(),
+    return jsonResponse({
+      status: "success",
+      timestamp: new Date().getTime(),
+      spreadsheetUrl: spreadsheet.getUrl(),
+      spreadsheetName: spreadsheet.getName(),
       data: mergedData,
-      message: "Sincronizado e tabelado com sucesso no Google Sheets (" + ss.getName() + ")!" 
+      message: "Dados sincronizados com sucesso no Google Drive e Google Sheets (" + spreadsheet.getName() + ")!"
     });
 
   } catch (err) {
-    return jsonResponse({ status: "error", message: err.toString() });
+    return jsonResponse({ status: "error", statusCode: 500, message: err.toString() }, 500);
   } finally {
-    try { lock.releaseLock(); } catch(e) {}
+    if (hasLock) {
+      try { lock.releaseLock(); } catch(e) {}
+    }
   }
 }
 
 // =========================================================================
-// SINCRONIZAÇÃO E CRIAÇÃO DAS TABELAS NO GOOGLE SHEETS
+// SINCRONIZAÇÃO EM BLOCO MULTI-ABAS (BATCH PROCESSING - TODAS AS TABELAS)
 // =========================================================================
 function syncDataToGoogleSheets(ss, data) {
   if (!data || typeof data !== 'object') return;
-
   var currentYear = new Date().getFullYear();
 
-  // 1. ABA CLIENTES
-  if (Array.isArray(data.clientes)) {
-    var sheetClientes = getOrCreateSheet(ss, "Clientes", [
-      "ID", "Nome", "CPF / CNPJ", "Telefone / WhatsApp", "E-mail", "Endereço", "Cidade", "UF", "Observações", "Data Cadastro"
-    ]);
-    var rowsClientes = data.clientes.map(function(c) {
-      return [
-        c.id || "", c.nome || "", c.cpfCnpj || c.cpf || c.cnpj || "", c.telefone || c.celular || "",
-        c.email || "", c.endereco || "", c.cidade || "", c.uf || "", c.observacoes || "", c.dataCadastro || ""
-      ];
-    });
-    writeRowsToSheet(sheetClientes, rowsClientes);
-  }
-
-  // 2. ABA VEÍCULOS
-  if (Array.isArray(data.carros)) {
-    var sheetVeiculos = getOrCreateSheet(ss, "Veiculos", [
-      "ID", "Placa", "Modelo", "Marca / Fabricante", "Ano Modelo", "Cor", "Chassi", "Km Atual", "ID Cliente", "Nome Cliente", "Data Cadastro"
-    ]);
-    var rowsVeiculos = data.carros.map(function(v) {
-      return [
-        v.id || "", v.placa || "", v.modelo || "", v.marca || "", v.ano || v.anoModelo || "",
-        v.cor || "", v.chassi || "", v.quilometragem || v.km || 0, v.clienteId || "", v.clienteNome || "", v.dataCadastro || ""
-      ];
-    });
-    writeRowsToSheet(sheetVeiculos, rowsVeiculos);
-  }
-
-  // 3. ABA ORDENS DE SERVIÇO (PARTICIONADO POR ANO)
+  // 1. ABA ORDENS DE SERVIÇO
   if (Array.isArray(data.ordensServico)) {
-    var sheetOS = getOrCreateSheet(ss, "OrdensServico_" + currentYear, [
-      "ID", "Número OS", "Cliente", "Placa", "Veículo", "Status", "Valor Peças", "Valor Serviços", "Desconto", "Valor Total", "Data Entrada", "Previsão", "Data Conclusão", "Mecânico Responsável"
+    var sheetOS = getOrCreateSheet(ss, "OS_Ordens_Servico", [
+      "ID", "Número OS", "Cliente", "Placa", "Veículo", "Status", 
+      "Valor Peças (R$)", "Valor Serviços (R$)", "Desconto (R$)", "Valor Total (R$)", 
+      "Data Entrada", "Data Previsão", "Data Conclusão", "Mecânico Responsável"
     ]);
     var rowsOS = data.ordensServico.map(function(os) {
       return [
-        os.id || "", os.numero || os.numeroOS || "", os.clienteNome || os.cliente || "", os.placa || "",
-        os.veiculoModelo || os.veiculo || "", os.status || "", os.valorPecas || os.totalPecas || 0,
-        os.valorServicos || os.totalServicos || 0, os.desconto || 0, os.valorTotal || os.total || 0,
-        os.dataEntrada || os.dataAbertura || "", os.dataPrevisao || "", os.dataConclusao || os.dataFechamento || "",
-        os.mecanicoResponsavel || os.responsavel || ""
+        os.id || ("os_" + Utilities.getUuid()),
+        os.numero || os.numeroOS || "",
+        os.clienteNome || os.cliente || "",
+        os.placa || (os.carro && os.carro.placa) || "",
+        os.veiculoModelo || os.veiculo || "",
+        os.status || "aberta",
+        os.valorPecas || os.totalPecas || 0,
+        os.valorServicos || os.totalServicos || 0,
+        os.desconto || 0,
+        os.valorTotal || os.total || 0,
+        os.dataEntrada || os.dataAbertura || os.criadoEm || "",
+        os.dataPrevisao || "",
+        os.dataConclusao || os.dataFinalizacao || "",
+        os.mecanicoResponsavel || os.mecanico || ""
       ];
     });
     writeRowsToSheet(sheetOS, rowsOS);
   }
 
-  // 4. ABA FINANCEIRO (LANCAMENTOS & CAIXA PARTICIONADOS POR ANO)
+  // 2. ABA CLIENTES
+  if (Array.isArray(data.clientes)) {
+    var sheetClientes = getOrCreateSheet(ss, "Clientes", [
+      "ID", "Nome Completo", "Telefone / WhatsApp", "CPF / CNPJ", "E-mail", "Endereço", "Cidade", "Observações", "Data Cadastro"
+    ]);
+    var rowsClientes = data.clientes.map(function(c) {
+      return [
+        c.id || ("cli_" + Utilities.getUuid()),
+        c.nome || "",
+        c.telefone || c.celular || "",
+        c.cpfCnpj || c.cpf || c.cnpj || "",
+        c.email || "",
+        (c.rua || c.endereco || "") + (c.numero ? ", " + c.numero : ""),
+        c.cidade || "",
+        c.observacoes || "",
+        c.criadoEm || c.dataCadastro || ""
+      ];
+    });
+    writeRowsToSheet(sheetClientes, rowsClientes);
+  }
+
+  // 3. ABA VEÍCULOS
+  if (Array.isArray(data.carros)) {
+    var sheetVeiculos = getOrCreateSheet(ss, "Veiculos", [
+      "ID", "Placa", "Modelo", "Marca / Fabricante", "Ano", "Cor", "KM Atual", "ID Cliente", "Nome Cliente"
+    ]);
+    var rowsVeiculos = data.carros.map(function(v) {
+      return [
+        v.id || ("car_" + Utilities.getUuid()),
+        v.placa || "",
+        v.modelo || "",
+        v.marca || "",
+        v.ano || "",
+        v.cor || "",
+        v.km || v.quilometragem || 0,
+        v.clienteId || "",
+        v.clienteNome || ""
+      ];
+    });
+    writeRowsToSheet(sheetVeiculos, rowsVeiculos);
+  }
+
+  // 4. ABA ESTOQUE DE PEÇAS & PRODUTOS
+  if (Array.isArray(data.produtos)) {
+    var sheetEstoque = getOrCreateSheet(ss, "Estoque_Produtos", [
+      "ID", "Código / SKU", "Nome da Peça", "Marca", "Preço Custo (R$)", "Preço Venda (R$)", "Estoque Atual", "Estoque Mínimo", "Localização"
+    ]);
+    var rowsEstoque = data.produtos.map(function(p) {
+      return [
+        p.id || ("prod_" + Utilities.getUuid()),
+        p.codigo || p.sku || "",
+        p.nome || p.descricao || "",
+        p.marca || "",
+        p.precoCusto || p.custo || 0,
+        p.precoVenda || p.preco || 0,
+        p.estoqueAtual || p.quantidade || 0,
+        p.estoqueMinimo || 0,
+        p.localizacao || ""
+      ];
+    });
+    writeRowsToSheet(sheetEstoque, rowsEstoque);
+  }
+
+  // 5. ABA SERVIÇOS
+  if (Array.isArray(data.servicos)) {
+    var sheetServicos = getOrCreateSheet(ss, "Servicos", [
+      "ID", "Nome do Serviço", "Categoria", "Preço Base (R$)", "Tempo Estimado (Minutos)"
+    ]);
+    var rowsServicos = data.servicos.map(function(s) {
+      return [
+        s.id || ("serv_" + Utilities.getUuid()),
+        s.nome || "",
+        s.categoria || "",
+        s.precoBase || s.preco || 0,
+        s.tempoEstimado || 30
+      ];
+    });
+    writeRowsToSheet(sheetServicos, rowsServicos);
+  }
+
+  // 6. ABA FINANCEIRO (LANCAMENTOS, RECEITAS, DESPESAS)
   if (Array.isArray(data.movimentacoesCaixa) || Array.isArray(data.despesas) || Array.isArray(data.vendas)) {
-    var sheetFin = getOrCreateSheet(ss, "Financeiro_" + currentYear, [
-      "ID", "Tipo (Receita/Despesa)", "Categoria / Plano Contas", "Descrição", "Valor", "Data Vencimento", "Data Pagamento", "Status", "Forma Pagamento", "Conta Bancária"
+    var sheetFin = getOrCreateSheet(ss, "Financeiro_Lancamentos", [
+      "ID", "Tipo (Receita/Despesa)", "Categoria / Plano", "Descrição", "Valor (R$)", "Vencimento", "Pagamento", "Status", "Forma Pagamento", "Conta"
     ]);
     var allFin = [];
 
     if (Array.isArray(data.movimentacoesCaixa)) {
       data.movimentacoesCaixa.forEach(function(m) {
         allFin.push([
-          m.id || "", m.tipo || "Receita", m.categoria || "Geral", m.descricao || "",
-          m.valor || 0, m.dataVencimento || m.data || "", m.dataPagamento || m.data || "",
-          m.status || "Pago", m.formaPagamento || m.metodo || "", m.contaBancaria || "Caixa Principal"
+          m.id || ("caixa_" + Utilities.getUuid()),
+          m.tipo || "Receita",
+          m.categoria || "Operacional",
+          m.descricao || "",
+          m.valor || 0,
+          m.data || "",
+          m.data || "",
+          m.status || "Concluído",
+          m.metodo || m.formaPagamento || "",
+          m.contaBancaria || "Caixa Principal"
         ]);
       });
     }
@@ -829,9 +1076,16 @@ function syncDataToGoogleSheets(ss, data) {
     if (Array.isArray(data.despesas)) {
       data.despesas.forEach(function(d) {
         allFin.push([
-          d.id || "", "Despesa", d.categoria || "Despesas Operacionais", d.descricao || d.titulo || "",
-          d.valor || 0, d.dataVencimento || d.data || "", d.dataPagamento || "",
-          d.status || (d.pago ? "Pago" : "Pendente"), d.formaPagamento || "", d.conta || ""
+          d.id || ("desp_" + Utilities.getUuid()),
+          "Despesa",
+          d.categoria || "Despesas Gerais",
+          d.titulo || d.descricao || "",
+          d.valor || 0,
+          d.dataVencimento || d.data || "",
+          d.dataPagamento || "",
+          d.status || (d.pago ? "Pago" : "Pendente"),
+          d.formaPagamento || "",
+          d.conta || "Principal"
         ]);
       });
     }
@@ -839,75 +1093,116 @@ function syncDataToGoogleSheets(ss, data) {
     writeRowsToSheet(sheetFin, allFin);
   }
 
-  // 5. ABA OCORRÊNCIAS DE RH & FALTAS
+  // 7. ABA COTAÇÕES AVULSAS (ORÇAMENTOS RÁPIDOS)
+  if (Array.isArray(data.cotacoesAvulsas)) {
+    var sheetCotacoes = getOrCreateSheet(ss, "Cotacoes_Avulsas", [
+      "ID", "Código", "Cliente", "Telefone", "Veículo / Placa", "Valor Total (R$)", "Status", "Validade", "Vendedor Responsável"
+    ]);
+    var rowsCotacoes = data.cotacoesAvulsas.map(function(cot) {
+      return [
+        cot.id || ("cot_" + Utilities.getUuid()),
+        cot.codigo || "",
+        cot.clienteNome || "",
+        cot.clienteTelefone || "",
+        (cot.veiculoModelo || "") + " (" + (cot.veiculoPlaca || "") + ")",
+        cot.itens ? cot.itens.reduce(function(acc, it) { return acc + (it.valorUnitario * it.quantidade); }, 0) : 0,
+        cot.status || "novo",
+        cot.dataValidade || "",
+        cot.vendedorResponsavel || ""
+      ];
+    });
+    writeRowsToSheet(sheetCotacoes, rowsCotacoes);
+  }
+
+  // 8. ABA OCORRÊNCIAS DE RH & PONTO
   if (Array.isArray(data.rhOcorrencias)) {
     var sheetRH = getOrCreateSheet(ss, "Ocorrencias_RH", [
-      "ID", "Colaborador ID", "Nome Colaborador", "Tipo Ocorrência", "Data", "Minutos Atraso", "Horas Perdidas", "Motivo / Justificativa", "Aprovado Gestão"
+      "ID", "Colaborador ID", "Nome Colaborador", "Tipo", "Data", "Minutos Atraso", "Horas Perdidas", "Motivo / Justificativa", "Status"
     ]);
     var rowsRH = data.rhOcorrencias.map(function(r) {
-      var horasPerdidas = r.tipo === 'falta_injustificada' || r.tipo === 'falta_justificada' ? 8 : (r.minutosAtraso ? r.minutosAtraso / 60 : 0);
+      var horas = r.tipo === 'falta_injustificada' || r.tipo === 'falta_justificada' ? 8 : (r.minutosAtraso ? r.minutosAtraso / 60 : 0);
       return [
-        r.id || "", r.usuarioId || r.colaboradorId || "", r.usuarioNome || r.colaboradorNome || "",
-        r.tipo || "", r.data || "", r.minutosAtraso || 0, horasPerdidas, r.descricao || r.motivo || "", r.aprovado ? "Sim" : "Não"
+        r.id || ("rh_" + Utilities.getUuid()),
+        r.colaboradorId || "",
+        r.colaboradorNome || "",
+        r.tipo || "",
+        r.dataInicio || r.dataRegistro || "",
+        r.minutosAtraso || 0,
+        horas,
+        r.motivo || r.observacao || "",
+        r.status || "confirmado"
       ];
     });
     writeRowsToSheet(sheetRH, rowsRH);
   }
 
-  // 6. ABA PEÇAS E ESTOQUE
-  if (Array.isArray(data.produtos)) {
-    var sheetEstoque = getOrCreateSheet(ss, "Estoque_Produtos", [
-      "ID", "SKU / Código", "Descrição / Nome Peça", "Marca / Fabricante", "Preço Custo", "Preço Venda", "Estoque Atual", "Estoque Mínimo", "Localização"
-    ]);
-    var rowsEstoque = data.produtos.map(function(p) {
-      return [
-        p.id || "", p.sku || p.codigo || "", p.nome || p.descricao || "", p.marca || "",
-        p.precoCusto || p.custo || 0, p.precoVenda || p.preco || 0, p.estoqueAtual || p.quantidade || 0,
-        p.estoqueMinimo || 0, p.localizacao || ""
-      ];
-    });
-    writeRowsToSheet(sheetEstoque, rowsEstoque);
-  }
-
-  // 7. ABA SERVIÇOS
-  if (Array.isArray(data.servicos)) {
-    var sheetServicos = getOrCreateSheet(ss, "Servicos", [
-      "ID", "Nome Serviço", "Categoria", "Preço Base", "Tempo Estimado (Minutos)"
-    ]);
-    var rowsServicos = data.servicos.map(function(s) {
-      return [
-        s.id || "", s.nome || "", s.categoria || "", s.precoBase || s.preco || 0, s.tempoEstimado || 30
-      ];
-    });
-    writeRowsToSheet(sheetServicos, rowsServicos);
-  }
-
-  // 8. ABA AGENDAMENTOS E COMPROMISSOS
+  // 9. ABA AGENDAMENTOS
   if (Array.isArray(data.compromissos)) {
     var sheetAgenda = getOrCreateSheet(ss, "Agendamentos", [
-      "ID", "Cliente", "Placa / Veículo", "Data e Hora", "Serviço Solicitado", "Status", "Observações"
+      "ID", "Cliente", "Veículo", "Data e Hora", "Serviço", "Status", "Observações"
     ]);
     var rowsAgenda = data.compromissos.map(function(ag) {
       return [
-        ag.id || "", ag.clienteNome || ag.cliente || "", ag.veiculo || ag.placa || "",
-        ag.dataHora || ag.data || "", ag.servico || ag.titulo || "", ag.status || "", ag.observacoes || ""
+        ag.id || ("ag_" + Utilities.getUuid()),
+        ag.clienteNome || ag.cliente || "",
+        ag.veiculo || ag.placa || "",
+        ag.dataHora || ag.data || "",
+        ag.servico || ag.titulo || "",
+        ag.status || "agendado",
+        ag.observacoes || ""
       ];
     });
     writeRowsToSheet(sheetAgenda, rowsAgenda);
   }
 }
 
-// HELPERS DE GOOGLE SHEETS
-function getOrCreateSpreadsheet(folder) {
-  var files = folder.getFilesByName(SPREADSHEET_BASE_NAME);
-  if (files.hasNext()) {
-    var file = files.next();
-    return SpreadsheetApp.openById(file.getId());
+// Gravação 100% em bloco (Batch Safe - Sem células órfãs)
+function writeRowsToSheet(sheet, rows) {
+  var lastRow = sheet.getLastRow();
+  var maxCols = Math.max(sheet.getLastColumn(), (rows && rows[0]) ? rows[0].length : 1);
+  if (lastRow > 1 && maxCols > 0) {
+    sheet.getRange(2, 1, lastRow - 1, maxCols).clearContent();
   }
+  if (rows && rows.length > 0 && rows[0] && rows[0].length > 0) {
+    sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+  }
+}
+
+// =========================================================================
+// HELPERS UNIVERSAIS
+// =========================================================================
+function validateSecurityToken(e, payload) {
+  var scriptSecret = PropertiesService.getScriptProperties().getProperty("API_SECRET") || "";
+  if (!scriptSecret) return { valid: true };
+  var providedToken = (payload && (payload.apiToken || payload.token)) || 
+                      (e && e.parameter && (e.parameter.apiToken || e.parameter.token)) || "";
+  if (providedToken === scriptSecret) return { valid: true };
+  return { valid: false, error: "Acesso não autorizado: Token de Segurança (API Secret) inválido." };
+}
+
+function getFromCache(key) {
+  try { return CacheService.getScriptCache().get(key); } catch (e) { return null; }
+}
+
+function putToCache(key, valueStr, ttl) {
+  try {
+    if (!valueStr || valueStr.length > 95000) return;
+    CacheService.getScriptCache().put(key, valueStr, ttl || CACHE_TTL_SECONDS);
+  } catch (e) {}
+}
+
+function invalidateDatabaseCache() {
+  try { CacheService.getScriptCache().remove(CACHE_KEY_ROOT); } catch (e) {}
+}
+
+function getOrCreateSpreadsheet(folder) {
+  try {
+    var files = folder.getFilesByName(SPREADSHEET_BASE_NAME);
+    if (files.hasNext()) return SpreadsheetApp.openById(files.next().getId());
+  } catch (e) {}
   var newSs = SpreadsheetApp.create(SPREADSHEET_BASE_NAME);
   var ssFile = DriveApp.getFileById(newSs.getId());
-  folder.addFile(ssFile);
-  DriveApp.getRootFolder().removeFile(ssFile);
+  try { ssFile.moveTo(folder); } catch (e) { folder.addFile(ssFile); }
   return newSs;
 }
 
@@ -915,58 +1210,38 @@ function getOrCreateSheet(ss, sheetName, headers) {
   var sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
     sheet = ss.insertSheet(sheetName);
-    // Remove abas padrão desnecessárias (como 'Página1' ou 'Sheet1')
-    var defaultSheet = ss.getSheetByName("Página1") || ss.getSheetByName("Sheet1");
-    if (defaultSheet && ss.getSheets().length > 1) {
-      try { ss.deleteSheet(defaultSheet); } catch(e) {}
-    }
+    var def = ss.getSheetByName("Página1") || ss.getSheetByName("Sheet1");
+    if (def && ss.getSheets().length > 1) { try { ss.deleteSheet(def); } catch(e){} }
   }
-  
-  // Escreve os cabeçalhos se a aba for nova
   if (headers && sheet.getLastRow() === 0) {
     sheet.appendRow(headers);
     var headerRange = sheet.getRange(1, 1, 1, headers.length);
     headerRange.setFontWeight("bold");
-    headerRange.setBackground("#1E293B");
+    headerRange.setBackground("#0F172A");
     headerRange.setFontColor("#FFFFFF");
     sheet.setFrozenRows(1);
   }
   return sheet;
 }
 
-function writeRowsToSheet(sheet, rows) {
-  if (!rows || rows.length === 0) return;
-  
-  // Limpa conteúdo antigo mantendo a linha do cabeçalho
-  var lastRow = sheet.getLastRow();
-  if (lastRow > 1) {
-    sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).clearContent();
-  }
-  
-  var numRows = rows.length;
-  var numCols = rows[0].length;
-  sheet.getRange(2, 1, numRows, numCols).setValues(rows);
-}
-
-// FUSÃO MULTI-USUÁRIO DE REGISTROS
 function mergeDatabaseObjects(existing, incoming) {
   if (!existing) return incoming;
   if (!incoming) return existing;
-
-  var result = {};
-  for (var key in incoming) {
-    result[key] = incoming[key];
-  }
+  var result = Object.assign({}, incoming);
 
   if (typeof existing.contadorOS === 'number' && typeof incoming.contadorOS === 'number') {
     result.contadorOS = Math.max(existing.contadorOS, incoming.contadorOS);
+  }
+  if (typeof existing.contadorPedidoCompra === 'number' && typeof incoming.contadorPedidoCompra === 'number') {
+    result.contadorPedidoCompra = Math.max(existing.contadorPedidoCompra, incoming.contadorPedidoCompra);
   }
 
   var collections = [
     'clientes', 'carros', 'leads', 'oportunidades', 'ordensServico',
     'fornecedores', 'produtos', 'servicos', 'usuarios', 'contasBancarias',
     'checkIns', 'compromissos', 'vendas', 'compras', 'pedidosCompra',
-    'despesas', 'rhOcorrencias', 'movimentacoesCaixa', 'planoContas'
+    'despesas', 'rhOcorrencias', 'movimentacoesCaixa', 'planoContas',
+    'cotacoesAvulsas'
   ];
 
   collections.forEach(function(colKey) {
@@ -990,51 +1265,56 @@ function mergeDatabaseObjects(existing, incoming) {
   return result;
 }
 
-// BACKUP DIÁRIO AUTOMÁTICO (TRIGGER À MEIA-NOITE)
-function setupDailyBackupTrigger() {
-  var triggers = ScriptApp.getProjectTriggers();
-  var exists = false;
-  for (var i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === "runDailyBackup") {
-      exists = true;
-      break;
-    }
-  }
-  if (!exists) {
-    ScriptApp.newTrigger("runDailyBackup")
-      .timeBased()
-      .everyDays(1)
-      .atHour(0)
-      .create();
-  }
-}
-
-function runDailyBackup() {
-  try {
-    var folder = getOrCreateFolder(FOLDER_NAME);
-    var backupFolder = getOrCreateFolder(BACKUP_FOLDER_NAME, folder);
-    var ss = getOrCreateSpreadsheet(folder);
-    var timestamp = formatDate(new Date());
-
-    DriveApp.getFileById(ss.getId()).makeCopy("BACKUP_SHEETS_CARCONTROL_" + timestamp, backupFolder);
-
-    var files = folder.getFilesByName(ROOT_FILE_NAME);
-    if (files.hasNext()) {
-      var rootFile = files.next();
-      rootFile.makeCopy("BACKUP_JSON_CARCONTROL_" + timestamp + ".json", backupFolder);
-    }
-  } catch (e) {}
+function getMecanicaFolders() {
+  var rootFolder = getOrCreateFolder(ROOT_FOLDER_NAME);
+  return {
+    root: rootFolder,
+    data: getOrCreateFolder(DATA_FOLDER_NAME, rootFolder),
+    backup: getOrCreateFolder(BACKUP_FOLDER_NAME, rootFolder),
+    media: getOrCreateFolder(MEDIA_FOLDER_NAME, rootFolder)
+  };
 }
 
 function getOrCreateFolder(folderName, parentFolder) {
-  var targetFolder = parentFolder ? parentFolder : DriveApp;
-  var folders = targetFolder.getFoldersByName(folderName);
+  var target = parentFolder ? parentFolder : DriveApp;
+  var folders = target.getFoldersByName(folderName);
   if (folders.hasNext()) return folders.next();
   return parentFolder ? parentFolder.createFolder(folderName) : DriveApp.createFolder(folderName);
 }
 
-function jsonResponse(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+function setupDailyBackupTrigger() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === "runDailyBackup") return;
+  }
+  ScriptApp.newTrigger("runDailyBackup").timeBased().everyDays(1).atHour(0).create();
+}
+
+function runDailyBackup() {
+  try {
+    var folders = getMecanicaFolders();
+    var ss = getOrCreateSpreadsheet(folders.data);
+    var timestamp = formatDate(new Date());
+
+    DriveApp.getFileById(ss.getId()).makeCopy("BACKUP_SHEETS_" + timestamp, folders.backup);
+
+    var files = folders.data.getFilesByName(ROOT_FILE_NAME);
+    if (files.hasNext()) {
+      var rootFile = files.next();
+      rootFile.makeCopy("BACKUP_JSON_" + timestamp + ".json", folders.backup);
+    }
+  } catch (e) {}
+}
+
+function jsonResponse(obj, statusCode) {
+  var isErr = obj && (obj.status === "error" || obj.status === "unauthorized");
+  var response = Object.assign({
+    success: !isErr,
+    status: isErr ? (obj.status || "error") : "success",
+    statusCode: statusCode || (isErr ? 400 : 200),
+    timestamp: new Date().toISOString()
+  }, obj);
+  return ContentService.createTextOutput(JSON.stringify(response)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function formatDate(date) {
