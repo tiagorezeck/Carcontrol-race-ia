@@ -227,6 +227,23 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
     toast.success("📋 Código do Apps Script v2.0 Enterprise copiado para a área de transferência!");
   };
 
+  const handleDownloadGsFile = () => {
+    try {
+      const blob = new Blob([GOOGLE_APPS_SCRIPT_CODE], { type: 'text/javascript;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'Código.gs');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast.success("💾 Arquivo 'Código.gs' baixado! Você pode abri-lo no Bloco de Notas ou colar diretamente no Google.");
+    } catch {
+      toast.error("Erro ao gerar download do arquivo.");
+    }
+  };
+
   if (!isOpen) return null;
 
   const dateFormatted = lastSync 
@@ -271,7 +288,7 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
             </div>
             <div>
               <h3 className="font-black text-sm text-foreground flex flex-wrap items-center gap-2">
-                <span>Pasta: MECANICAFLOW_DATABASE / database_root.json</span>
+                <span>Pasta: CARCONTROL_SYS / CARCONTROL_SYS.json</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Última Sincronização: <strong className="text-foreground">{dateFormatted}</strong>
@@ -507,10 +524,18 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
             <div className="flex items-center gap-2">
               <Code2 className="w-4 h-4 text-primary" />
               <span className="text-xs font-black uppercase tracking-wider text-slate-300">
-                Código Apps Script v2.0 Enterprise (MecanicaFlow)
+                Código Apps Script v2.0 Enterprise (CarControl)
               </span>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                onClick={handleDownloadGsFile}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-black uppercase flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                title="Baixar o arquivo Código.gs diretamente para seu computador"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>BAIXAR CÓDIGO.GS</span>
+              </button>
               <a
                 href="https://script.google.com/home/start"
                 target="_blank"
@@ -552,6 +577,13 @@ export function GoogleDriveModal({ isOpen, onClose, onOpenCheckpoints }: GoogleD
               <ExternalLink className="w-3 h-3" />
               <span>script.google.com (Painel de Projetos)</span>
             </a>
+          </div>
+
+          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-xs text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+            <p className="leading-snug">
+              <strong>Atenção ao colar no Google Apps Script:</strong> No editor do script, pressione <kbd className="px-1.5 py-0.5 bg-black/40 rounded border border-amber-500/40 text-[10px] font-mono">Ctrl + A</kbd> e <strong>apague completamente</strong> qualquer texto anterior (inclusive o <code>function myFunction()</code> inicial) para não gerar erros de sintaxe ao salvar.
+            </p>
           </div>
 
           <p className="text-[11px] text-slate-400 leading-relaxed">

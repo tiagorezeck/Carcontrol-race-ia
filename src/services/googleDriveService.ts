@@ -31,10 +31,10 @@ export const DEFAULT_DRIVE_CONFIG: DriveConfig = {
   webappUrl: '',
   apiSecret: '',
   autoSync: true,
-  folderName: 'MecanicaFlow_Data',
+  folderName: 'CARCONTROL_SYS',
   lastSyncTimestamp: undefined,
   syncStatus: 'offline',
-  currentFileName: 'database_root.json',
+  currentFileName: 'CARCONTROL_SYS.json',
   isReadOnly: false,
   multiUserMerge: true,
   engineVersion: '2.0-Enterprise'
@@ -253,17 +253,17 @@ export const pushToGoogleDrive = async <T>(
         webappUrl: cleanUrl,
         lastSyncTimestamp: now,
         syncStatus: 'synced',
-        currentFileName: 'database_root.json',
+        currentFileName: 'CARCONTROL_SYS.json',
         isReadOnly: false,
         spreadsheetUrl: result.spreadsheetUrl as string,
-        spreadsheetName: (result.spreadsheetName as string) || 'MECANICAFLOW_PLANILHAS'
+        spreadsheetName: (result.spreadsheetName as string) || 'CARCONTROL_SYS_PLANILHAS'
       });
     } else {
       saveDriveConfig({
         webappUrl: cleanUrl,
         lastSyncTimestamp: now,
         syncStatus: 'synced',
-        currentFileName: 'database_root.json',
+        currentFileName: 'CARCONTROL_SYS.json',
         isReadOnly: false
       });
     }
@@ -356,7 +356,7 @@ export const testGoogleDriveConnection = async (
       if (data.spreadsheetUrl) {
         saveDriveConfig({
           spreadsheetUrl: data.spreadsheetUrl as string,
-          spreadsheetName: (data.spreadsheetName as string) || 'MECANICAFLOW_PLANILHAS',
+          spreadsheetName: (data.spreadsheetName as string) || 'CARCONTROL_SYS_PLANILHAS',
           securedWithToken: Boolean(data.securedWithToken)
         });
       }
@@ -366,7 +366,7 @@ export const testGoogleDriveConnection = async (
         securedWithToken: Boolean(data.securedWithToken),
         spreadsheetUrl: data.spreadsheetUrl as string | undefined,
         message: (data.message as string) || 'Conexão estabelecida com sucesso!',
-        folderName: (data.folder as string) || 'MecanicaFlow_Data'
+        folderName: (data.folder as string) || 'CARCONTROL_SYS'
       };
     }
 
@@ -477,7 +477,7 @@ export const connectAndSyncDrive = async (
 
     return {
       success: true,
-      message: 'Conectado ao Google Drive com sucesso! O banco de dados foi inicializado na pasta MecanicaFlow_Data da sua conta.',
+      message: 'Conectado ao Google Drive com sucesso! O banco de dados foi inicializado na pasta CARCONTROL_SYS da sua conta.',
       remoteData: (pushResult.mergedData as MecanicaflowData) || localData
     };
   }
@@ -554,7 +554,7 @@ export const setDriveFileAsRoot = async <T>(
     throw new Error(result.message || 'Erro ao restaurar checkpoint.');
   }
 
-  saveDriveConfig({ currentFileName: 'database_root.json', isReadOnly: false });
+  saveDriveConfig({ currentFileName: 'CARCONTROL_SYS.json', isReadOnly: false });
   return result.content as T;
 };
 
@@ -631,7 +631,7 @@ export async function uploadMediaToGoogleDrive(
  * Ecossistema Híbrido: Google Drive (JSON NoSQL Master) + Google Sheets (Espelhamento Tabular Multi-Abas) + CacheService + LockService + Token Security
  */
 export const GOOGLE_APPS_SCRIPT_CODE = `// =========================================================================
-// MECANICAFLOW v2.0 ENTERPRISE: MOTOR UNIVERSAL (DRIVE + SHEETS + CACHE + LOCK)
+// CARCONTROL v2.0 ENTERPRISE: MOTOR UNIVERSAL (DRIVE + SHEETS + CACHE + LOCK)
 // Link para criar ou editar o script: https://script.new ou https://script.google.com
 //
 // INSTRUÇÕES DE IMPLANTAÇÃO PASSO A PASSO:
@@ -640,22 +640,22 @@ export const GOOGLE_APPS_SCRIPT_CODE = `// =====================================
 // 3. Clique no botão azul "Implantar" (Deploy) > "Nova implantação" (New deployment).
 // 4. No ícone de engrenagem, escolha "App da Web" (Web app).
 // 5. Configure exatamente:
-//    - Descrição: MecanicaFlow Universal Data Engine v2.0
+//    - Descrição: CarControl Universal Data Engine v2.0
 //    - Executar como: "Eu (seu email)"
 //    - Quem pode acessar: "Qualquer pessoa" (Anyone)
 // 6. Clique em "Implantar", autorize o acesso à sua conta Google e COPIE A URL GERADA (/exec).
-// 7. Cole a URL no MecanicaFlow em: Configurações > Banco de Dados & Checkpoints no Drive.
+// 7. Cole a URL no CarControl em: Configurações > Banco de Dados & Checkpoints no Drive.
 // =========================================================================
 
-const ROOT_FOLDER_NAME = "MECANICAFLOW_DATABASE";
-const DATA_FOLDER_NAME = "AppDatabase_Data";
-const BACKUP_FOLDER_NAME = "Backups";
-const MEDIA_FOLDER_NAME = "Midia";
-const SPREADSHEET_BASE_NAME = "MECANICAFLOW_PLANILHAS";
-const ROOT_FILE_NAME = "database_root.json";
+var ROOT_FOLDER_NAME = "CARCONTROL_SYS";
+var DATA_FOLDER_NAME = "AppDatabase_Data";
+var BACKUP_FOLDER_NAME = "Backups";
+var MEDIA_FOLDER_NAME = "Midia";
+var SPREADSHEET_BASE_NAME = "CARCONTROL_SYS_PLANILHAS";
+var ROOT_FILE_NAME = "CARCONTROL_SYS.json";
 
-const CACHE_KEY_ROOT = "MECANICAFLOW_DB_CACHE";
-const CACHE_TTL_SECONDS = 1800; // 30 minutos em memória
+var CACHE_KEY_ROOT = "CARCONTROL_SYS_CACHE";
+var CACHE_TTL_SECONDS = 1800; // 30 minutos em memória
 
 // =========================================================================
 // DO GET (CONSULTAS RÁPIDAS COM CACHE, PING, STATS, LISTAGEM DE CHECKPOINTS)
@@ -671,7 +671,7 @@ function doGet(e) {
       return jsonResponse({ status: "unauthorized", statusCode: 401, message: auth.error }, 401);
     }
 
-    var folders = getMecanicaFolders();
+    var folders = getCarcontrolFolders();
     var folder = folders.data;
 
     // 1. PING / TESTE DE CONEXÃO & ESTATÍSTICAS
@@ -683,6 +683,9 @@ function doGet(e) {
       var scriptSecret = PropertiesService.getScriptProperties().getProperty("API_SECRET") || "";
 
       var rootFiles = folder.getFilesByName(ROOT_FILE_NAME);
+      if (!rootFiles.hasNext()) {
+        rootFiles = folder.getFilesByName("database_root.json");
+      }
       var hasRoot = rootFiles.hasNext();
       var rootSize = 0;
       var lastMod = 0;
@@ -755,6 +758,13 @@ function doGet(e) {
 
     var dbData = {};
     var rootFilesQuery = folder.getFilesByName(ROOT_FILE_NAME);
+    if (!rootFilesQuery.hasNext()) {
+      rootFilesQuery = folder.getFilesByName("database_root.json");
+    }
+    if (!rootFilesQuery.hasNext()) {
+      rootFilesQuery = folder.getFilesByName("carcontrol_db.json");
+    }
+
     if (rootFilesQuery.hasNext()) {
       try {
         dbData = JSON.parse(rootFilesQuery.next().getBlob().getDataAsString("UTF-8")) || {};
@@ -807,7 +817,7 @@ function doPost(e) {
 
   try {
     var action = payload.action || "save";
-    var folders = getMecanicaFolders();
+    var folders = getCarcontrolFolders();
     var folder = folders.data;
     var spreadsheet = getOrCreateSpreadsheet(folder);
 
@@ -900,14 +910,24 @@ function doPost(e) {
     var incomingData = payload.data || payload;
     var existingData = null;
     var currentRoots = folder.getFilesByName(ROOT_FILE_NAME);
+    if (!currentRoots.hasNext()) {
+      currentRoots = folder.getFilesByName("database_root.json");
+    }
+    if (!currentRoots.hasNext()) {
+      currentRoots = folder.getFilesByName("carcontrol_db.json");
+    }
     if (currentRoots.hasNext()) {
       try { existingData = JSON.parse(currentRoots.next().getBlob().getDataAsString("UTF-8")); } catch (eJ) {}
     }
 
     var mergedData = mergeDatabaseObjects(existingData, incomingData);
 
-    var toDelete = folder.getFilesByName(ROOT_FILE_NAME);
-    while (toDelete.hasNext()) { toDelete.next().setTrashed(true); }
+    // Substitui arquivos raiz antigos por CARCONTROL_SYS.json
+    var namesToClear = [ROOT_FILE_NAME, "database_root.json", "carcontrol_db.json"];
+    for (var n = 0; n < namesToClear.length; n++) {
+      var toDelete = folder.getFilesByName(namesToClear[n]);
+      while (toDelete.hasNext()) { toDelete.next().setTrashed(true); }
+    }
     folder.createFile(ROOT_FILE_NAME, JSON.stringify(mergedData, null, 2), MimeType.PLAIN_TEXT);
 
     // Gravação 100% em bloco (Batch Processing Multi-Abas)
@@ -1227,7 +1247,10 @@ function getOrCreateSheet(ss, sheetName, headers) {
 function mergeDatabaseObjects(existing, incoming) {
   if (!existing) return incoming;
   if (!incoming) return existing;
-  var result = Object.assign({}, incoming);
+  var result = {};
+  for (var k in incoming) {
+    result[k] = incoming[k];
+  }
 
   if (typeof existing.contadorOS === 'number' && typeof incoming.contadorOS === 'number') {
     result.contadorOS = Math.max(existing.contadorOS, incoming.contadorOS);
@@ -1252,7 +1275,11 @@ function mergeDatabaseObjects(existing, incoming) {
     existList.forEach(function(item) { if (item && item.id) itemMap[item.id] = item; });
     incList.forEach(function(item) {
       if (item && item.id) {
-        itemMap[item.id] = Object.assign({}, itemMap[item.id] || {}, item);
+        var baseItem = itemMap[item.id] || {};
+        var merged = {};
+        for (var p in baseItem) { merged[p] = baseItem[p]; }
+        for (var p2 in item) { merged[p2] = item[p2]; }
+        itemMap[item.id] = merged;
       }
     });
 
@@ -1265,7 +1292,7 @@ function mergeDatabaseObjects(existing, incoming) {
   return result;
 }
 
-function getMecanicaFolders() {
+function getCarcontrolFolders() {
   var rootFolder = getOrCreateFolder(ROOT_FOLDER_NAME);
   return {
     root: rootFolder,
@@ -1292,7 +1319,7 @@ function setupDailyBackupTrigger() {
 
 function runDailyBackup() {
   try {
-    var folders = getMecanicaFolders();
+    var folders = getCarcontrolFolders();
     var ss = getOrCreateSpreadsheet(folders.data);
     var timestamp = formatDate(new Date());
 
@@ -1308,18 +1335,32 @@ function runDailyBackup() {
 
 function jsonResponse(obj, statusCode) {
   var isErr = obj && (obj.status === "error" || obj.status === "unauthorized");
-  var response = Object.assign({
+  var response = {
     success: !isErr,
     status: isErr ? (obj.status || "error") : "success",
     statusCode: statusCode || (isErr ? 400 : 200),
     timestamp: new Date().toISOString()
-  }, obj);
+  };
+  if (obj) {
+    for (var prop in obj) {
+      response[prop] = obj[prop];
+    }
+  }
   return ContentService.createTextOutput(JSON.stringify(response)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function formatDate(date) {
   var pad = function(n) { return n < 10 ? '0' + n : n; };
   return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "_" + pad(date.getHours()) + "-" + pad(date.getMinutes());
+}
+
+// =========================================================================
+// FUNÇÃO DE TESTE MANUAL (Clique em "Executar" para testar no Google Apps Script)
+// =========================================================================
+function testPing() {
+  var output = doGet({ parameter: { action: "ping" } });
+  Logger.log("Resultado do Teste Ping:");
+  Logger.log(output.getContent());
 }
 `;
 
