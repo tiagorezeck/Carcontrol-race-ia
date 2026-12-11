@@ -1,20 +1,26 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Sun, CloudRain, Moon, ZoomIn, ZoomOut, RefreshCw, Sparkles, CheckCircle, Clock, Volume2, Flame, AlertTriangle, Trophy, Calendar, Wrench, ShieldCheck, ArrowRight, Play, Maximize2, Minimize2, Eye, Compass, X } from 'lucide-react';
-import { CometVehicle, WeatherMode, VehicleStage } from '@/types/cometRace';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { Sun, CloudRain, Moon, Sunset, ZoomIn, ZoomOut, RefreshCw, Sparkles, CheckCircle, Clock, Volume2, Flame, AlertTriangle, Trophy, Calendar, Wrench, ShieldCheck, ArrowRight, Play, Maximize2, Minimize2, Eye, Compass, X } from 'lucide-react';
+import { CometVehicle, CometMechanic, TelemetryEvent, WeatherMode, VehicleStage } from '@/types/cometRace';
 import { cometAudio } from '@/utils/cometAudio';
 import { toast } from 'sonner';
+import { CometCircuit3DCanvas } from './CometCircuit3DCanvas';
 
 interface CometCircuitCanvasProps {
   vehicles: CometVehicle[];
   onSelectVehicle: (vehicle: CometVehicle) => void;
-  onMoveStage?: (vehicleId: string, newStage: VehicleStage) => void;
+  onMoveStage?: (vehicleId: string, newStage: VehicleStage, targetBoxSlot?: string) => void;
   onCancelScheduled?: (vehicle: CometVehicle) => void;
   onOpenAgenda?: (vehicle: CometVehicle) => void;
   onNewAgendamento?: () => void;
   isSimulating: boolean;
+  onToggleSimulation?: () => void;
   weather: WeatherMode;
   setWeather: (w: WeatherMode) => void;
   isLightMode?: boolean;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
+  mechanics?: CometMechanic[];
+  onAddTelemetryEvent?: (event: Omit<TelemetryEvent, 'id' | 'hora'>) => void;
   isExpandedView?: boolean;
   onToggleExpandView?: () => void;
 }
@@ -148,17 +154,39 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
   onOpenAgenda,
   onNewAgendamento,
   isSimulating,
+  onToggleSimulation,
   weather,
   setWeather,
   isLightMode = false,
+  soundEnabled = true,
+  onToggleSound,
+  mechanics = [],
+  onAddTelemetryEvent,
   isExpandedView = false,
   onToggleExpandView,
 }) => {
   const [zoom, setZoom] = useState<number>(1);
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [focusedStage, setFocusedStage] = useState<string | null>(null);
+  const [is3DMode, setIs3DMode] = useState<boolean>(() => {
+    const saved = localStorage.getItem('comet_race_3d_mode');
+    return saved === null ? true : saved === 'true';
+  });
 
-  const [boxCount, setBoxCount] = useState<number>(6);
+  useEffect(() => {
+    localStorage.setItem('comet_race_3d_mode', String(is3DMode));
+  }, [is3DMode]);
+
+  const [boxCount, setBoxCount] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('comet_race_box_count') || '5');
+    return Number.isFinite(saved) && saved >= 5 && saved <= 20 ? saved : 5;
+  });
+
+  const handleChangeBoxCount = (nextCount: number) => {
+    const clamped = Math.max(5, Math.min(20, nextCount));
+    setBoxCount(clamped);
+    localStorage.setItem('comet_race_box_count', String(clamped));
+  };
   const [hoveredVehicle, setHoveredVehicle] = useState<CometVehicle | null>(null);
   const [podiumModalTier, setPodiumModalTier] = useState<'ouro' | 'prata' | 'bronze' | null>(null);
   const [bouncingTier, setBouncingTier] = useState<'ouro' | 'prata' | 'bronze' | null>(null);
@@ -593,6 +621,32 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
 
   const activeFocusCfg = focusedStage ? STAGE_FOCUS_CONFIGS[focusedStage] : null;
 
+  if (is3DMode) {
+    return (
+      <CometCircuit3DCanvas
+        vehicles={vehicles}
+        onSelectVehicle={onSelectVehicle}
+        onMoveStage={onMoveStage}
+        onOpenAgenda={onOpenAgenda}
+        onNewAgendamento={onNewAgendamento}
+        isSimulating={isSimulating}
+        onToggleSimulation={onToggleSimulation}
+        weather={weather}
+        setWeather={setWeather}
+        isLightMode={isLightMode}
+        boxCount={boxCount}
+        onChangeBoxCount={handleChangeBoxCount}
+        soundEnabled={soundEnabled}
+        onToggleSound={onToggleSound}
+        mechanics={mechanics}
+        onAddTelemetryEvent={onAddTelemetryEvent}
+        isExpandedView={isExpandedView}
+        onToggleExpandView={onToggleExpandView}
+        onSwitchTo2D={() => setIs3DMode(false)}
+      />
+    );
+  }
+
   return (
     <div className={`transition-all duration-300 flex flex-col ${
       isExpandedView
@@ -608,22 +662,29 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
             <Sparkles className="w-3.5 h-3.5" />
             RACE CONTROL CIRCUIT
           </span>
+          <button
+            onClick={() => setIs3DMode(true)}
+            className="bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-black text-[11px] px-2.5 py-1 rounded-md tracking-wider uppercase shadow-md flex items-center gap-1.5 hover:opacity-90 transition-all cursor-pointer ml-1"
+            title="Alternar para Simulador 3D Game"
+          >
+            🎮 3D Game
+          </button>
           <div className="flex items-center gap-2 text-xs font-mono ml-1 sm:ml-2">
             <span className={isLightMode ? "text-slate-300" : "text-slate-700"}>|</span>
             <span className={`font-semibold text-[11px] sm:text-xs ${isLightMode ? "text-slate-700" : "text-slate-300"}`}>BOXES:</span>
             <select
               value={boxCount}
               onChange={(e) => {
-                setBoxCount(Number(e.target.value));
+                handleChangeBoxCount(Number(e.target.value));
                 cometAudio.playPitWrenchSound();
               }}
               className={`border font-bold rounded-lg px-2 py-0.5 text-xs focus:outline-none focus:border-amber-500 cursor-pointer shadow-inner ${
                 isLightMode ? 'bg-slate-50 border-slate-300 text-amber-700' : 'bg-slate-900 border-slate-700 text-amber-400'
               }`}
             >
-              <option value={4}>4 BOXES</option>
-              <option value={6}>6 BOXES</option>
-              <option value={8}>8 BOXES</option>
+              {Array.from({ length: 16 }, (_, i) => i + 5).map(n => (
+                <option key={n} value={n}>{n} BOXES</option>
+              ))}
             </select>
           </div>
         </div>
@@ -672,6 +733,13 @@ export const CometCircuitCanvas: React.FC<CometCircuitCanvasProps> = ({
               title="Modo Dia"
             >
               <Sun className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setWeather('sunset')}
+              className={`p-1.5 rounded-md transition-all cursor-pointer ${weather === 'sunset' ? 'bg-orange-500 text-slate-950 font-bold shadow' : 'hover:text-slate-900 dark:hover:text-slate-200'}`}
+              title="Modo Sunset"
+            >
+              <Sunset className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => setWeather('rain')}

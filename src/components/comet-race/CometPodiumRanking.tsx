@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { Trophy, Clock, User, Wrench } from 'lucide-react';
+import { Trophy, Clock, User, Wrench, CheckCircle2 } from 'lucide-react';
 import { CometVehicle } from '../../types/cometRace';
 
 interface CometPodiumRankingProps {
   vehicles: CometVehicle[];
   onSelectVehicle?: (vehicle: CometVehicle) => void;
+  onDeliverVehicle?: (vehicle: CometVehicle) => void;
   isLightMode?: boolean;
 }
 
 export const CometPodiumRanking: React.FC<CometPodiumRankingProps> = ({
   vehicles,
   onSelectVehicle,
+  onDeliverVehicle,
   isLightMode = false,
 }) => {
   const [filterTier, setFilterTier] = useState<'all' | 'ouro' | 'prata' | 'bronze'>('all');
@@ -252,6 +254,28 @@ export const CometPodiumRanking: React.FC<CometPodiumRankingProps> = ({
               }`}>
                 "{criterio}"
               </div>
+
+              {/* Pós-Pódio: Entregue (Sair da Pista) */}
+              {v.entregueAoCliente ? (
+                <div className="mt-2 py-1.5 px-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Entregue • Saiu da Pista</span>
+                </div>
+              ) : (
+                onDeliverVehicle && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeliverVehicle(v);
+                    }}
+                    className="mt-2 w-full py-1.5 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 shadow transition-all active:scale-95 cursor-pointer"
+                    title="Marcar veículo como entregue para sair da pista"
+                  >
+                    <span>🚗 Entregue (Sair da Pista)</span>
+                  </button>
+                )
+              )}
             </div>
           );
         })}

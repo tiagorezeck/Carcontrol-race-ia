@@ -189,10 +189,11 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
 
   // Derive real vehicles and mechanics directly from system AppContext
   const vehicles = convertAppOSToCometVehicles(data);
+  const trackVehicles = vehicles.filter(v => !v.entregueAoCliente);
   const mechanics = convertAppUsuariosToMechanics(data.usuarios || []);
 
-  // Filtered vehicles based on search
-  const filteredVehicles = vehicles.filter(v => 
+  // Filtered vehicles on track based on search
+  const filteredVehicles = trackVehicles.filter(v => 
     v.placa.toLowerCase().includes(searchTerm.toLowerCase()) ||
     v.modelo.toLowerCase().includes(searchTerm.toLowerCase()) ||
     v.osNumber.includes(searchTerm)
@@ -355,7 +356,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
     setTelemetryEvents(prev => [newEvent, ...prev]);
   };
 
-  const handleMoveStageKanban = (vehicleId: string, newStage: VehicleStage) => {
+  const handleMoveStageKanban = (vehicleId: string, newStage: VehicleStage, targetBoxSlot?: string) => {
     const targetVehicle = vehicles.find(v => v.id === vehicleId);
 
     // Farol Vermelho 🔴 Rule: Moving to Execução requires Farol Verde 🟢
@@ -371,9 +372,32 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
     const targetStatus = STAGE_TO_WORKFLOW_MAP[newStage] || newStage;
     if (targetStatus) {
       updateOSStatus(vehicleId, targetStatus, `Movido via Race Control para ${newStage}`);
+
+      if (targetBoxSlot && (targetStatus === 'wf_execucao' || newStage === 'execucao')) {
+        const boxNum = parseInt(targetBoxSlot.replace(/\D/g, ''), 10);
+        const assignedMech = !targetVehicle?.mecanicoId && mechanics.length > 0 && !isNaN(boxNum)
+          ? mechanics[(boxNum - 1) % mechanics.length]
+          : null;
+
+        setData(prev => ({
+          ...prev,
+          ordensServico: prev.ordensServico.map(os => {
+            if (os.id === vehicleId) {
+              return {
+                ...os,
+                boxSlot: targetBoxSlot,
+                mecanicoId: os.mecanicoId || assignedMech?.id
+              };
+            }
+            return os;
+          })
+        }));
+      }
+
       playPitWallBeep(soundEnabled);
 
-      toast.info(`🏎️ Veículo #${targetVehicle?.osNumber || ''} [${targetVehicle?.placa || ''}] movido para ${newStage.toUpperCase()}!`, {
+      const boxNotice = targetBoxSlot ? ` (${targetBoxSlot.toUpperCase()})` : '';
+      toast.info(`🏎️ Veículo #${targetVehicle?.osNumber || ''} [${targetVehicle?.placa || ''}] movido para ${newStage.toUpperCase()}${boxNotice}!`, {
         description: 'Status sincronizado no Kanban de Oficina e no Race Control.'
       });
 
@@ -385,11 +409,68 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
         hora: timeStr,
         tipo: 'box',
         titulo: 'Movimentação no Pit Wall',
-        descricao: `OS #${targetVehicle?.osNumber || ''} [${targetVehicle?.placa || ''}] avançou para ${newStage.toUpperCase()}.`,
+        descricao: `OS #${targetVehicle?.osNumber || ''} [${targetVehicle?.placa || ''}] avançou para ${newStage.toUpperCase()}${boxNotice}.`,
         veiculoPlaca: targetVehicle?.placa
       };
       setTelemetryEvents(prev => [newEvent, ...prev]);
     }
+  };
+
+  const handleToggleSimulation = () => {
+    setIsSimulating(prev => {
+      const next = !prev;
+      if (next && soundEnabled) {
+        cometAudio.playRaceStart();
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSoundFromCanvas = () => {
+    setSoundEnabled(prev => {
+      const next = !prev;
+      cometAudio.setMuted(!next);
+      if (next) cometAudio.playEngineRev();
+      return next;
+    });
+  };
+
+  const handleAddTelemetryEvent = (event: Omit<TelemetryEvent, 'id' | 'hora'>) => {
+    const now = new Date();
+    const hora = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    setTelemetryEvents(prev => [
+      { id: `t-${Date.now()}`, hora, ...event },
+      ...prev.slice(0, 14)
+    ]);
+  };
+
+  const handleDeliverVehicle = (veh: CometVehicle) => {
+    const nowIso = new Date().toISOString();
+    setData(prev => ({
+      ...prev,
+      ordensServico: prev.ordensServico.map(os =>
+        os.id === veh.id
+          ? {
+              ...os,
+              statusId: 'wf_finalizado',
+              entregueAoCliente: true,
+              dataEntrega: nowIso,
+              dataFinalizacao: os.dataFinalizacao || nowIso,
+              timerAtivo: false
+            }
+          : os
+      )
+    }));
+    cometAudio.playEngineRev(undefined, 0.8);
+    toast.success(`🚗 Veículo ${veh.placa} entregue ao cliente!`, {
+      description: `OS #${veh.osNumber} saiu da pista e foi concluída.`
+    });
+    handleAddTelemetryEvent({
+      tipo: 'podio',
+      titulo: 'Entregue · Saiu da Pista',
+      descricao: `OS #${veh.osNumber} [${veh.placa}] foi entregue ao cliente e deixou o circuito.`,
+      veiculoPlaca: veh.placa
+    });
   };
 
   const [tvSubView, setTvSubView] = useState<'track' | 'timing' | 'boxes' | 'podium'>('track');
@@ -484,7 +565,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
       )}
 
       {/* Main KPI Bar */}
-      <CometKpiBar vehicles={vehicles} mechanics={mechanics} isLightMode={isLightMode} />
+      <CometKpiBar vehicles={trackVehicles} mechanics={mechanics} isLightMode={isLightMode} />
 
       {/* Main Content Body */}
       <main className={`flex-1 ${isGestaoAVista ? 'p-1.5 overflow-y-auto' : 'p-4 space-y-4'}`}>
@@ -505,9 +586,14 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                       onOpenAgenda={(veh) => setSelectedAgendaVehicle(veh)}
                       onNewAgendamento={() => setIsNewAgendamentoModalOpen(true)}
                       isSimulating={isSimulating}
+                      onToggleSimulation={handleToggleSimulation}
                       weather={weather}
                       setWeather={setWeather}
                       isLightMode={isLightMode}
+                      soundEnabled={soundEnabled}
+                      onToggleSound={handleToggleSoundFromCanvas}
+                      mechanics={mechanics}
+                      onAddTelemetryEvent={handleAddTelemetryEvent}
                     />
                   </div>
                 )}
@@ -515,7 +601,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                 {tvSubView === 'timing' && (
                   <div className="w-full">
                     <CometLiveTiming
-                      vehicles={vehicles}
+                      vehicles={trackVehicles}
                       onSelectVehicle={setSelectedInspectVehicle}
                       isLightMode={isLightMode}
                     />
@@ -526,7 +612,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                   <div className="w-full">
                     <CometBoxesAndRanking
                       boxes={boxes}
-                      vehicles={vehicles}
+                      vehicles={trackVehicles}
                       mechanics={mechanics}
                       onSelectVehicle={setSelectedInspectVehicle}
                       isLightMode={isLightMode}
@@ -539,6 +625,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                     <CometPodiumRanking
                       vehicles={vehicles}
                       onSelectVehicle={setSelectedInspectVehicle}
+                      onDeliverVehicle={handleDeliverVehicle}
                       isLightMode={isLightMode}
                     />
                     <CometMissionsAndTelemetry
@@ -563,9 +650,14 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                   onOpenAgenda={(veh) => setSelectedAgendaVehicle(veh)}
                   onNewAgendamento={() => setIsNewAgendamentoModalOpen(true)}
                   isSimulating={isSimulating}
+                  onToggleSimulation={handleToggleSimulation}
                   weather={weather}
                   setWeather={setWeather}
                   isLightMode={isLightMode}
+                  soundEnabled={soundEnabled}
+                  onToggleSound={handleToggleSoundFromCanvas}
+                  mechanics={mechanics}
+                  onAddTelemetryEvent={handleAddTelemetryEvent}
                   isExpandedView={isCircuitExpanded}
                   onToggleExpandView={() => setIsCircuitExpanded(!isCircuitExpanded)}
                 />
@@ -584,9 +676,14 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                     onOpenAgenda={(veh) => setSelectedAgendaVehicle(veh)}
                     onNewAgendamento={() => setIsNewAgendamentoModalOpen(true)}
                     isSimulating={isSimulating}
+                    onToggleSimulation={handleToggleSimulation}
                     weather={weather}
                     setWeather={setWeather}
                     isLightMode={isLightMode}
+                    soundEnabled={soundEnabled}
+                    onToggleSound={handleToggleSoundFromCanvas}
+                    mechanics={mechanics}
+                    onAddTelemetryEvent={handleAddTelemetryEvent}
                     isExpandedView={isCircuitExpanded}
                     onToggleExpandView={() => setIsCircuitExpanded(!isCircuitExpanded)}
                   />
@@ -595,7 +692,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                 {/* 2. Full-Width Live Timing */}
                 <div className="w-full">
                   <CometLiveTiming
-                    vehicles={vehicles}
+                    vehicles={trackVehicles}
                     onSelectVehicle={setSelectedInspectVehicle}
                     isLightMode={isLightMode}
                   />
@@ -605,7 +702,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                 <div className="w-full">
                   <CometBoxesAndRanking
                     boxes={boxes}
-                    vehicles={vehicles}
+                    vehicles={trackVehicles}
                     mechanics={mechanics}
                     onSelectVehicle={setSelectedInspectVehicle}
                     isLightMode={isLightMode}
@@ -625,6 +722,7 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
                 <CometPodiumRanking
                   vehicles={vehicles}
                   onSelectVehicle={setSelectedInspectVehicle}
+                  onDeliverVehicle={handleDeliverVehicle}
                   isLightMode={isLightMode}
                 />
               </>
@@ -659,11 +757,13 @@ export default function CometRacePage({ isGestaoAVista = false }: { isGestaoAVis
       />
 
       <CometVehicleDetailsModal
+        key={selectedInspectVehicle?.id || 'no-vehicle'}
         vehicle={selectedInspectVehicle}
         onClose={() => setSelectedInspectVehicle(null)}
         mechanics={mechanics}
         boxes={boxes}
         onUpdateVehicle={handleUpdateVehicle}
+        onDeliverVehicle={handleDeliverVehicle}
         onPlaySound={() => playPitWallBeep(soundEnabled)}
         onOpenRealOS={handleOpenRealOS}
         onOpenTasksOverlay={(os) => setSelectedTaskOS(os)}

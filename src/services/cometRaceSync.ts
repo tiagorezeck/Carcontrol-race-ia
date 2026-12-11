@@ -148,7 +148,7 @@ export function convertAppOSToCometVehicles(data: MecanicaflowData): CometVehicl
     const osNumber = String(os.numero).padStart(4, '0');
     const statusTexto = os.descricaoDiagnostico || (os.itens && os.itens[0]?.descricao) || 'Em andamento na oficina';
 
-    const assignedBox = os.boxSlot as ('box-01' | 'box-02' | 'box-03') | undefined;
+    const assignedBox = os.boxSlot;
     const fallbackBox = (idx % 3 === 0) ? 'box-01' : (idx % 3 === 1) ? 'box-02' : 'box-03';
     const boxSlot = assignedBox || fallbackBox;
 
@@ -221,7 +221,8 @@ export function convertAppOSToCometVehicles(data: MecanicaflowData): CometVehicl
       dataHora,
       dataAgendamentoFormatada: dataHora,
       isLiberado,
-      semaphoro
+      semaphoro,
+      entregueAoCliente: Boolean(os.entregueAoCliente)
     };
   });
 }

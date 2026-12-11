@@ -178,6 +178,8 @@ export interface OrdemServico {
   
   dataInicioReal?: string; 
   dataFimReal?: string;    
+  entregueAoCliente?: boolean;
+  dataEntrega?: string;
   
   tempoDecorrido: number; 
   timerAtivo: boolean;

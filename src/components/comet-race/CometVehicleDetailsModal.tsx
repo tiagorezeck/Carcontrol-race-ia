@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   X, 
   Wrench, 
@@ -30,6 +30,7 @@ interface CometVehicleDetailsModalProps {
   mechanics: CometMechanic[];
   boxes: CometBox[];
   onUpdateVehicle: (updated: CometVehicle) => void;
+  onDeliverVehicle?: (vehicle: CometVehicle) => void;
   onPlaySound?: () => void;
   onOpenRealOS?: (osId: string) => void;
   onOpenTasksOverlay?: (os: OrdemServico) => void;
@@ -51,6 +52,7 @@ export const CometVehicleDetailsModal: React.FC<CometVehicleDetailsModalProps> =
   mechanics,
   boxes,
   onUpdateVehicle,
+  onDeliverVehicle,
   onPlaySound,
   onOpenRealOS,
   onOpenTasksOverlay
@@ -60,7 +62,7 @@ export const CometVehicleDetailsModal: React.FC<CometVehicleDetailsModalProps> =
   const [currentStage, setCurrentStage] = useState<VehicleStage>(vehicle?.stage || 'entrada');
   const [currentProgress, setCurrentProgress] = useState<number>(vehicle?.progress || 0);
   const [selectedMechanicId, setSelectedMechanicId] = useState<string>(vehicle?.mecanicoId || '');
-  const [selectedBox, setSelectedBox] = useState<'box-01' | 'box-02' | 'box-03' | undefined>(vehicle?.boxSlot);
+  const [selectedBox, setSelectedBox] = useState<string | undefined>(vehicle?.boxSlot);
   const [statusTexto, setStatusTexto] = useState<string>(vehicle?.statusTexto || '');
 
   // Mode: 'qualidade' (Checklist de Qualidade) vs 'tarefas' (Tarefas dos Serviços orçados)
@@ -92,6 +94,20 @@ export const CometVehicleDetailsModal: React.FC<CometVehicleDetailsModalProps> =
     lavagem: false,
     fotosAnexadas: false,
   });
+
+  useEffect(() => {
+    if (!vehicle) return;
+    setCurrentStage(vehicle.stage || 'entrada');
+    setCurrentProgress(vehicle.progress || 0);
+    setSelectedMechanicId(vehicle.mecanicoId || '');
+    setSelectedBox(vehicle.boxSlot);
+    setStatusTexto(vehicle.statusTexto || '');
+    setActiveChecklistMode(
+      vehicle.stage === 'wf_execucao' || vehicle.stage === 'wf_testes' || vehicle.stage === 'execucao'
+        ? 'tarefas'
+        : 'qualidade'
+    );
+  }, [vehicle?.id, vehicle?.stage, vehicle?.progress, vehicle?.mecanicoId, vehicle?.boxSlot, vehicle?.statusTexto]);
 
   if (!vehicle) return null;
 
@@ -254,7 +270,7 @@ export const CometVehicleDetailsModal: React.FC<CometVehicleDetailsModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex justify-end">
+    <div className="fixed inset-0 z-[10050] bg-slate-950/70 backdrop-blur-sm flex justify-end">
       {/* Click outside backdrop */}
       <div className="flex-1" onClick={onClose} />
 
@@ -355,6 +371,54 @@ export const CometVehicleDetailsModal: React.FC<CometVehicleDetailsModalProps> =
                 <span>IR PRO BOX (EXECUÇÃO 🏎️)</span>
               </button>
             </div>
+
+            {/* Quick progression to Pista de Testes / Pódio */}
+            {(currentStage === 'wf_execucao' || currentStage === 'execucao' || currentStage === 'wf_testes' || currentStage === 'finalizacao') && (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentStage('wf_testes');
+                    toast.success('🏎️ Veículo enviado para Testes na Pista! Ele já começou a rodar o circuito.');
+                  }}
+                  className={`py-2 px-3 rounded-lg text-[11px] font-extrabold uppercase tracking-wider border flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                    currentStage === 'wf_testes' || currentStage === 'finalizacao'
+                      ? 'bg-purple-500 text-slate-950 border-purple-300 shadow-lg'
+                      : 'bg-purple-950/50 hover:bg-purple-900/60 border-purple-800/80 text-purple-300'
+                  }`}
+                >
+                  <span>TESTAR NA PISTA 🏁</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentStage('wf_finalizado');
+                    setCurrentProgress(100);
+                    toast.success('🏆 Veículo enviado para o Pódio Oficial!');
+                  }}
+                  className="py-2 px-3 rounded-lg text-[11px] font-extrabold uppercase tracking-wider border bg-amber-950/50 hover:bg-amber-900/60 border-amber-700/80 text-amber-300 flex items-center justify-center gap-1 transition-all cursor-pointer"
+                >
+                  <span>IR P/ PÓDIO 🏆</span>
+                </button>
+              </div>
+            )}
+
+            {/* Pós-Pódio: Botão Entregue para o carro sair da pista */}
+            {(currentStage === 'wf_finalizado' || currentStage === 'podio') && !vehicle.entregueAoCliente && onDeliverVehicle && (
+              <div className="pt-2 border-t border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeliverVehicle(vehicle);
+                    onClose();
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300 shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>🚗 ENTREGUE AO CLIENTE (SAIR DA PISTA)</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Mecânico & Box Selector */}
@@ -376,13 +440,22 @@ export const CometVehicleDetailsModal: React.FC<CometVehicleDetailsModalProps> =
               </select>
               <select
                 value={selectedBox || ''}
-                onChange={(e) => setSelectedBox((e.target.value as 'box-01' | 'box-02' | 'box-03') || undefined)}
+                onChange={(e) => setSelectedBox(e.target.value || undefined)}
                 className="w-full bg-slate-900 border border-slate-800 focus:border-amber-500 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
               >
                 <option value="">Nenhum Box</option>
-                <option value="box-01">Box 01 - Performance</option>
-                <option value="box-02">Box 02 - Suspensão</option>
-                <option value="box-03">Box 03 - Diagnóstico</option>
+                {Array.from({ length: 20 }, (_, i) => {
+                  const id = `box-${String(i + 1).padStart(2, '0')}`;
+                  const matchedBox = boxes.find(b => b.id === id);
+                  const label = matchedBox
+                    ? matchedBox.nome
+                    : `BOX ${String(i + 1).padStart(2, '0')} - Execução`;
+                  return (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
@@ -679,14 +752,29 @@ export const CometVehicleDetailsModal: React.FC<CometVehicleDetailsModalProps> =
           )}
         </div>
 
-        {/* Action Button: Salvar & Ver Kanban */}
-        <button
-          onClick={handleSave}
-          className="w-full py-3 bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 mt-4 cursor-pointer"
-        >
-          <ArrowRight className="w-4 h-4" />
-          <span>SALVAR & ATUALIZAR STATUS</span>
-        </button>
+        {/* Footer Action Buttons */}
+        <div className="space-y-2 mt-4">
+          {(currentStage === 'wf_finalizado' || currentStage === 'podio') && !vehicle.entregueAoCliente && onDeliverVehicle && (
+            <button
+              type="button"
+              onClick={() => {
+                onDeliverVehicle(vehicle);
+                onClose();
+              }}
+              className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 border border-emerald-300 cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>🚗 ENTREGUE • SAIR DA PISTA</span>
+            </button>
+          )}
+          <button
+            onClick={handleSave}
+            className="w-full py-3 bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <ArrowRight className="w-4 h-4" />
+            <span>SALVAR & ATUALIZAR STATUS</span>
+          </button>
+        </div>
       </div>
     </div>
   );

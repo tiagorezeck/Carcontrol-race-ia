@@ -26,7 +26,7 @@ export interface CometVehicle {
   mecanicoId?: string;
   mecanicoNome?: string;
   stage: VehicleStage;
-  boxSlot?: 'box-01' | 'box-02' | 'box-03';
+  boxSlot?: string;
   progress: number; // 0 to 100%
   tempoMinutos: number;
   statusTexto: string;
@@ -38,10 +38,11 @@ export interface CometVehicle {
   dataAgendamentoFormatada?: string;
   isLiberado?: boolean;
   semaphoro?: 'red' | 'green';
+  entregueAoCliente?: boolean;
 }
 
 export interface CometBox {
-  id: 'box-01' | 'box-02' | 'box-03';
+  id: string;
   nome: string;
   especialidade: string;
   mecanicoPadrao: string;
@@ -129,6 +130,6 @@ export interface TelemetryEvent {
   veiculoPlaca?: string;
 }
 
-export type WeatherMode = 'day' | 'rain' | 'night';
+export type WeatherMode = 'day' | 'sunset' | 'rain' | 'night';
 export type RaceTheme = 'race-theme' | 'neon-circuit' | 'dark-pitwall' | 'cyberpunk';
 export type ActiveTab = 'race-control' | 'kanban' | 'flow-platform';
